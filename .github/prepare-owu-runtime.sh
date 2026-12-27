@@ -27,7 +27,7 @@ for name in ['libagora_llama.so', 'libagora_proot.so', 'libproot_exec.so']:
 PY
 
 # The unchanged original UI is tested on an x86_64 Android emulator.
-if [[ ! -f app/src/main/jniLibs/x86_64/libagora_llama.so || ! -f app/src/main/jniLibs/x86_64/libagora_proot.so ]]; then
+if [[ ! -f app/src/main/jniLibs/x86_64/libagora_llama.so || ! -f app/src/main/jniLibs/x86_64/libagora_proot.so || ! -f .build-owu-runtime/x86_64/bin/libllama-common.so ]]; then
 cmake -S app/src/main/cpp -B .build-owu-runtime/x86_64 -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_shared \
@@ -35,5 +35,23 @@ cmake -S app/src/main/cpp -B .build-owu-runtime/x86_64 -G Ninja \
   -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/app/src/main/jniLibs/x86_64"
 cmake --build .build-owu-runtime/x86_64 --target agora_llama agora_proot --parallel 2
 fi
+cp .build-owu-runtime/x86_64/bin/*.so app/src/main/jniLibs/x86_64/
 cp "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" \
   app/src/main/jniLibs/x86_64/
+python - <<'PY'
+import os
+import re
+import subprocess
+from pathlib import Path
+reader = Path(os.environ['ANDROID_HOME']) / 'ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
+system = {'libandroid.so', 'libc.so', 'libdl.so', 'liblog.so', 'libm.so', 'libz.so'}
+for abi in ['arm64-v8a', 'x86_64']:
+    directory = Path('app/src/main/jniLibs') / abi
+    packaged = {library.name for library in directory.glob('*.so')}
+    for library in directory.glob('*.so'):
+        dynamic = subprocess.check_output([str(reader), '-d', str(library)], text=True)
+        needed = set(re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic))
+        missing = needed - system - packaged
+        assert not missing, f'{abi}/{library.name}: missing dependencies {sorted(missing)}'
+    print(f'Verified {len(packaged)} original native libraries for {abi}')
+PY

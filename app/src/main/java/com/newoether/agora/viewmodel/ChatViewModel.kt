@@ -754,10 +754,7 @@ class ChatViewModel(
             conversationId = owningConversationId,
             messageId = messageId,
             snapshot = renderStore.allMessages,
-            onResult = { success ->
-                if (success) openWebUi.deleteMessage(owningConversationId, messageId)
-                onResult?.invoke(success)
-            },
+            onResult = openWebUi.messageDeletionCallback(owningConversationId, messageId, onResult),
         )
     }
 

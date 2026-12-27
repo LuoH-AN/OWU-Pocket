@@ -255,6 +255,10 @@ class OpenWebUiBridge(
     fun deleteMessage(local: String?, message: String) { if (local != null) scope.launch { remoteChat(local)?.let {
         api?.json("api/v1/chats/$it/messages/${remoteMessage(local, message)}", method = "DELETE")
     } } }
+    fun messageDeletionCallback(local: String?, message: String, callback: ((Boolean) -> Unit)?): (Boolean) -> Unit = { success ->
+        if (success) deleteMessage(local, message)
+        callback?.invoke(success)
+    }
     fun stop(local: String?) { if (local != null) scope.launch { remoteChat(local)?.let { api?.cancel(it) }; owned.remove(local); mutableActive.update { it - local }; load(local) } }
     private val pending = ConcurrentHashMap.newKeySet<String>()
     internal fun handlePending(local: String, chat: OwuChat, call: JsonObject) {
