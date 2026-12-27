@@ -148,6 +148,19 @@ fun OwuScreen(state: OwuState, vm: OwuViewModel) {
     if (settings) SettingsSheet(state, vm) { settings = false }
     if (options) OptionsSheet(state, vm) { options = false }
     if (rename) TextEntryDialog("重命名对话", state.chat?.title.orEmpty(), "保存", { rename = false }) { vm.rename(it); rename = false }
+    state.interaction?.let { interaction ->
+        when (interaction.kind) {
+            "request:user_input" -> OwuQuestionDialog(interaction.payload,
+                { vm.answerInteraction(jsonObject("status" to "cancelled".j(), "answers" to JsonObject(emptyMap()))) }) {
+                vm.answerInteraction(jsonObject("status" to "answered".j(), "answers" to it))
+            }
+            "confirmation" -> AlertDialog(onDismissRequest = { vm.answerInteraction(JsonPrimitive(false)) }, title = { Text("允许 OWU 执行？") },
+                text = { Text(interaction.payload.obj("tool_call").string("name").ifBlank { interaction.payload.string("message") }) },
+                confirmButton = { TextButton(onClick = { vm.answerInteraction(JsonPrimitive(true)) }) { Text("允许") } },
+                dismissButton = { TextButton(onClick = { vm.answerInteraction(JsonPrimitive(false)) }) { Text("拒绝") } })
+            "input" -> TextEntryDialog("OWU 需要输入", "", "提交", { vm.answerInteraction(JsonPrimitive("")) }) { vm.answerInteraction(it.j()) }
+        }
+    }
 }
 
 @Composable

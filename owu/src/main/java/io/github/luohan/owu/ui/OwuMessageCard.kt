@@ -82,9 +82,9 @@ fun OwuMessageCard(raw: JsonObject, state: OwuState, vm: OwuViewModel) {
                     Text(call.string("arguments").take(1500), style = MaterialTheme.typography.bodySmall)
                     val callId = call.string("call_id").ifBlank { call.string("id") }
                     Row {
-                        TextButton(onClick = { vm.resolve(raw.string("id"), callId, "approve") }, enabled = !state.busy) { Text("允许") }
+                        if (call.string("name") != "ask_user") TextButton(onClick = { vm.resolve(raw.string("id"), callId, "approve") }, enabled = !state.busy) { Text("允许") }
                         TextButton(onClick = { vm.resolve(raw.string("id"), callId, "reject") }, enabled = !state.busy) { Text("拒绝") }
-                        TextButton(onClick = { answerCall = call }, enabled = !state.busy) { Text("回答") }
+                        if (call.string("name") == "ask_user") TextButton(onClick = { answerCall = call }, enabled = !state.busy) { Text("回答") }
                     }
                 }
             }
@@ -105,7 +105,10 @@ fun OwuMessageCard(raw: JsonObject, state: OwuState, vm: OwuViewModel) {
         }
     }
     if (edit) TextEntryDialog("编辑并创建分支", model.text, "发送", { edit = false }) { vm.editMessage(raw, it); edit = false }
-    answerCall?.let { call -> TextEntryDialog("回答 OWU 的工具问题（JSON）", "{}", "提交", { answerCall = null }) {
-        vm.resolve(raw.string("id"), call.string("call_id").ifBlank { call.string("id") }, "answer", it); answerCall = null
-    } }
+    answerCall?.let { call ->
+        val payload = remember(call) { runCatching { wireJson.parseToJsonElement(call.string("arguments")).jsonObject }.getOrDefault(JsonObject(emptyMap())) }
+        OwuQuestionDialog(payload, { answerCall = null }) {
+            vm.resolve(raw.string("id"), call.string("call_id").ifBlank { call.string("id") }, "answer", it.toString()); answerCall = null
+        }
+    }
 }

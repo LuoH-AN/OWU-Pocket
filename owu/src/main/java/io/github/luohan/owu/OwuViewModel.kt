@@ -35,6 +35,7 @@ data class OwuState(
     val draft: String = "",
     val page: Int = 1,
     val moreChats: Boolean = true,
+    val interaction: OwuInteraction? = null,
 )
 
 class OwuViewModel(application: Application) : AndroidViewModel(application) {
@@ -52,6 +53,7 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch { socket.connected.collect { value -> mutable.update { it.copy(connected = value) } } }
         viewModelScope.launch { socket.events.collect { event -> acceptEvent(event) } }
+        viewModelScope.launch { socket.interactions.collect { prompt -> mutable.update { it.copy(interaction = prompt) } } }
         session?.let { socket.connect(it); refresh() }
     }
     private fun client(): OwuApi = requireNotNull(api) { "请先登录 OWU" }
@@ -69,6 +71,10 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(error = error.message?.take(500) ?: "无法连接 OWU，请检查服务是否运行") }
     }
     fun dismissError() { mutable.update { it.copy(error = null) } }
+    fun answerInteraction(answer: JsonElement) {
+        state.value.interaction?.respond?.invoke(answer)
+        mutable.update { it.copy(interaction = null) }
+    }
     fun draft(value: String) { mutable.update { it.copy(draft = value) } }
 
     fun login(root: String, email: String, password: String, token: String) = action {
@@ -293,6 +299,10 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
     }
     private fun acceptEvent(envelope: JsonObject) {
         val event = envelope.obj("data"); val type = event.string("type")
+        if (type == "request:interaction:done") {
+            if (event.obj("data").string("interaction_id") == state.value.interaction?.id) mutable.update { it.copy(interaction = null) }
+            return
+        }
         if (type == "client:reconnected") { state.value.chat?.let { action(false) { loadChat(it.id) } }; return }
         val id = envelope.string("chat_id")
         if (id != state.value.chat?.id) return
