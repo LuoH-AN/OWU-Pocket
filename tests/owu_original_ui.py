@@ -48,6 +48,7 @@ def screenshot(name):
 
 if __name__ == "__main__":
     try:
+        tap(text("Authorize Open Web UI"))
         tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
         tap(text("Socket.IO 网页对话"))
         text("之前的回答")

@@ -2,6 +2,9 @@
 import asyncio
 import copy
 import uuid
+import base64
+import hashlib
+from urllib.parse import urlencode
 
 from aiohttp import web
 import socketio
@@ -11,6 +14,9 @@ app = web.Application()
 sio.attach(app, socketio_path="ws/socket.io")
 chats = {}
 tasks = {}
+grants = {}
+API_KEY = "sk-fixture-token"
+SESSION_TOKEN = "fixture-session-token"
 
 
 def reset():
@@ -31,7 +37,7 @@ reset()
 
 @sio.event
 async def connect(sid, environ, auth):
-    return (auth or {}).get("token") == "fixture-token"
+    return (auth or {}).get("token") == SESSION_TOKEN
 
 
 @sio.on("events:chat")
@@ -73,14 +79,39 @@ async def complete(body, chat, sid, mid, run_id):
 
 async def handle(request):
     path = request.path
+    if path == "/api/v1/auths/sessions/requests":
+        body = await request.json()
+        key = str(uuid.uuid4())
+        grants[key] = body
+        return web.json_response({"session_id": key})
+    if path.startswith("/auth/sessions/"):
+        key = path.rsplit("/", 1)[1]
+        assert key in grants
+        return web.Response(text=f'<!doctype html><html><body><h1>OWU native login</h1><a href="/test/native-authorize?session_id={key}">Authorize Open Web UI</a></body></html>', content_type="text/html")
+    if path == "/test/native-authorize":
+        key = request.query["session_id"]
+        grant = grants[key]
+        grant["approved"] = True
+        return web.HTTPFound(grant["redirect_uri"] + "?" + urlencode({"state": grant["state"], "code": key}))
+    if path == "/api/v1/auths/sessions/exchange":
+        body = await request.json()
+        grant = grants[body["session_id"]]
+        assert grant.get("approved") is True and body["code"] == body["session_id"]
+        assert body["redirect_uri"] == grant["redirect_uri"]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(body["code_verifier"].encode()).digest()).decode().rstrip("=")
+        assert challenge == grant["code_challenge"]
+        print("Native session: human authorization and PKCE exchange passed", flush=True)
+        return web.json_response({"token": SESSION_TOKEN, "refresh_token": "fixture-refresh", "expires_at": int(__import__('time').time()) + 900})
     if path == "/test/reset":
         reset()
         return web.json_response({"ok": True})
     if path == "/api/v1/auths/signin":
         return web.json_response({"token": "fixture-token", "id": "fixture-user", "name": "测试账号"})
-    if request.headers.get("Authorization") != "Bearer fixture-token":
+    if request.headers.get("Authorization") not in {f"Bearer {API_KEY}", f"Bearer {SESSION_TOKEN}"}:
         return web.json_response({"detail": "Unauthorized"}, status=401)
     if path == "/api/v1/auths/":
+        if request.headers.get("Authorization") == f"Bearer {API_KEY}":
+            return web.json_response({"detail": "A human session is required."}, status=403)
         return web.json_response({"id": "fixture-user", "name": "测试账号"})
     if path == "/api/v1/auths/signout":
         return web.json_response({"status": True})

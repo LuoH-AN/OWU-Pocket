@@ -29,6 +29,8 @@ class OpenWebUiBridge(
     internal val scope: CoroutineScope,
 ) {
     internal var api: OwuApi? = null
+    private val nativeAuth = OwuNativeAuth(context)
+    private var configuredKey = ""
     internal val socket = OwuSocket()
     internal val remoteChats = ConcurrentHashMap<String, OwuChat>()
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
@@ -66,8 +68,10 @@ class OpenWebUiBridge(
                 if (config == null || key.isBlank()) return@collect
                 syncJob = scope.launch {
                     try {
-                        val connected = createClient(url, key)
-                        val user = connected.user()
+                        val access = nativeAuth.connect(createClient(url, key), interactive = false)
+                        val connected = access.api
+                        val user = access.user
+                        configuredKey = key
                         identity = connected.endpoint.root + "|" + user.string("id")
                         chatIds.clear(); messageIds.clear(); libraryNames.clear()
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
@@ -76,10 +80,11 @@ class OpenWebUiBridge(
                         api = connected
                         toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
                         knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
-                        socket.connect(OwuSession(connected.endpoint, key, user))
+                        socket.connect(OwuSession(connected.endpoint, connected.token, user))
                         userSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
                         refreshModels(connected, config.name)
                         while (isActive) {
+                            if (!keepSession(url, key, connected)) break
                             try { refreshChats() }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { delay(5000) }
@@ -100,13 +105,44 @@ class OpenWebUiBridge(
         OwuEndpoint.parse(baseUrl.ifBlank { OwuEndpoint.LOCAL }), key,
         HttpClient.client.newBuilder().retryOnConnectionFailure(false).build(),
     )
-    internal suspend fun connection(baseUrl: String, key: String): OwuApi {
-        api?.takeIf { it.token == key && it.endpoint == OwuEndpoint.parse(baseUrl) }?.let { return it }
-        val connected = createClient(baseUrl, key)
-        val user = connected.user()
-        api = connected; identity = connected.endpoint.root + "|" + user.string("id")
-        if (!socket.connected.value) socket.connect(OwuSession(connected.endpoint, key, user))
+    internal fun discovery(baseUrl: String, key: String): OwuApi = createClient(baseUrl, key)
+    internal suspend fun connection(baseUrl: String, key: String, interactive: Boolean = false): OwuApi {
+        val access = nativeAuth.connect(createClient(baseUrl, key), interactive)
+        val connected = access.api
+        api?.takeIf { it.token == connected.token && configuredKey == key && it.endpoint == connected.endpoint }?.let { return it }
+        val user = access.user
+        val nextIdentity = connected.endpoint.root + "|" + user.string("id")
+        if (identity != nextIdentity) {
+            identity = nextIdentity
+            chatIds.clear(); messageIds.clear(); libraryNames.clear()
+            runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
+            runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
+            runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":libraries", "{}")!!) }.getOrNull()?.let(libraryNames::putAll)
+        }
+        api = connected; configuredKey = key
+        socket.connect(OwuSession(connected.endpoint, connected.token, user))
+        syncJob?.cancel()
+        syncJob = scope.launch {
+            toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
+            knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
+            userSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
+            refreshModels(connected, OPEN_WEB_UI_NAME)
+            while (isActive && api === connected) {
+                if (!keepSession(baseUrl, key, connected)) break
+                runCatching { refreshChats() }
+                withContext(mirroringLibraries.asContextElement(true)) {
+                    runCatching { syncLibraries(connected, settings, memory, skills, context, libraryNames) }
+                }
+                delay(if (mutableActive.value.isNotEmpty() || owned.isNotEmpty()) 2000 else 10000)
+            }
+        }
         return connected
+    }
+    private suspend fun keepSession(baseUrl: String, key: String, current: OwuApi): Boolean {
+        val next = nativeAuth.connect(createClient(baseUrl, key), interactive = false)
+        if (next.api.token == current.token) return true
+        scope.launch { connection(baseUrl, key) }
+        return false
     }
     internal fun bindChat(local: String, remote: String) { chatIds[local] = remote; saveIndex() }
     internal fun remoteChat(local: String): String? = chatIds[local]

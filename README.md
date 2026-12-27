@@ -4,7 +4,9 @@
 
 [下载 APK](https://github.com/LuoH-AN/OWU-Pocket/releases/latest) · [构建 APK](https://github.com/LuoH-AN/OWU-Pocket/actions/workflows/owu.yml) · [Agora 原始说明](README.agora.md) · [GPL-3.0](LICENSE)
 
-首次安装会在原有“提供商”页面加入 **Open Web UI**，默认地址 `http://127.0.0.1:8080`。填写 OWU 用户自己的 API Key，获取模型后即可使用；连接电脑时填写手机可访问的 OWU 地址。
+首次安装会在原有“提供商”页面加入 **Open Web UI**，默认地址 `http://127.0.0.1:8080`。填写 OWU 用户自己的 API Key，点击原来的获取模型操作。对于要求人类会话的新版本 OWU，应用会打开 OWU 自己的登录授权页；在浏览器里登录并允许 **Open Web UI Android** 后返回应用即可使用。连接电脑时填写手机可访问的 OWU 地址。
+
+API Key 可以访问模型接口，但不一定能访问 `/api/v1/auths/` 或建立已认证的 Socket.IO 会话。应用通过 OWU 原生会话的 PKCE 授权与刷新接口处理这一区别，登录凭据加密保存，原有设置页和聊天界面不改动。服务端需要允许原生 Bearer 会话；应用不会修改服务端权限配置。
 
 OWU 服务端保存聊天与运行，原版 Agora 界面显示远端聊天、分支、回复、思考、工具和用户问题。移动端的重命名、置顶、删除和停止操作会提交到 OWU。OWU 的提示词、记忆和技能进入原来的相应页面；附件上传给 OWU，已有聊天的知识库与工具配置随聊天继续使用。机器模型来自 OWU 的 machine 接口。
 

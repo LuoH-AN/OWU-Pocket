@@ -14,13 +14,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-class OwuHttpException(val status: Int, message: String) : IOException(message)
+class OwuHttpException(val status: Int, message: String, val detail: String = "") : IOException(message) {
+    val requiresHumanSession: Boolean get() = status == 403 && detail == "A human session is required."
+}
 
 class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(12, TimeUnit.SECONDS).readTimeout(5, TimeUnit.MINUTES).retryOnConnectionFailure(false).build()) {
     private fun request(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): Request {
         val builder = Request.Builder().url(endpoint.url(path)).header("Accept", "application/json")
-            .header("User-Agent", "Open-Web-UI/1.1.0 Android Agora")
+            .header("User-Agent", "Open-Web-UI/1.1.1 Android Agora")
         if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
         val requestBody = body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         return builder.method(method, requestBody).build()
@@ -30,12 +32,18 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         if (response.isSuccessful) return
         val text = response.body.string().take(4096)
         val detail = runCatching { wireJson.parseToJsonElement(text).jsonObject["detail"] }.getOrNull()
+        val serverDetail = contentText(detail)
+        val route = response.request.url.encodedPath
         val message = when (response.code) {
             401 -> "登录已失效，请重新登录 OWU"
-            403 -> "OWU 拒绝访问；请检查账号权限或 API Key 的接口范围"
+            403 -> when (serverDetail) {
+                "A human session is required." -> "此 OWU 接口需要网页登录授权，API Key 不能代替登录（$route）"
+                "Use of API key is not enabled in the environment." -> "OWU 服务端未允许此账号使用 API Key（$route）"
+                else -> "OWU 拒绝访问 $route；请检查账号权限或 API Key 的接口范围"
+            }
             else -> contentText(detail).ifBlank { "OWU 请求失败（${response.code}）" }
         }
-        throw OwuHttpException(response.code, message)
+        throw OwuHttpException(response.code, message, serverDetail)
     }
 
     suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
@@ -48,6 +56,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     }
 
     suspend fun login(email: String, password: String): JsonObject = json("api/v1/auths/signin", jsonObject("email" to email.j(), "password" to password.j())).jsonObject
+    fun withToken(value: String): OwuApi = OwuApi(endpoint, value, client)
     suspend fun user(): JsonObject = json("api/v1/auths/").jsonObject
     suspend fun version(): String = json("api/version").jsonObject.string("version")
     suspend fun models(machineId: String = ""): List<OwuChoice> {

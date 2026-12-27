@@ -10,6 +10,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwuApiTest {
+    @Test fun humanSessionRequirementIsNotMisreportedAsApiScopeRestriction() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"A human session is required."}"""))
+            server.start()
+            try { OwuApi(OwuEndpoint.parse(server.url("/").toString()), "sk-test").user(); fail("must require human session") }
+            catch (error: OwuHttpException) {
+                assertTrue(error.requiresHumanSession)
+                assertTrue(error.message!!.contains("网页登录授权"))
+                assertTrue(error.message!!.contains("/api/v1/auths/"))
+            }
+        }
+    }
     @Test fun compactFetchesServerCheckpointWithoutStartingAnotherChatTurn() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"ok":true,"compacted":true,"summary_chars":4}"""))

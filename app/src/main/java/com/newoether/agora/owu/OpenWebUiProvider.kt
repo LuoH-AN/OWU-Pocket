@@ -16,7 +16,9 @@ class OpenWebUiProvider(
 ) : LlmProvider {
     override val nativeTextParsingAuthoritative: Boolean = true
     override suspend fun fetchModels(apiKey: String, baseUrl: String?): List<String> {
-        val client = bridge.connection(baseUrl ?: defaultBaseUrl, apiKey)
+        // Validate API-key access through the model endpoint before requesting a human session.
+        bridge.discovery(baseUrl ?: defaultBaseUrl, apiKey).models()
+        val client = bridge.connection(baseUrl ?: defaultBaseUrl, apiKey, interactive = true)
         val models = client.models().toMutableList()
         runCatching { client.machines() }.getOrDefault(emptyList()).forEach { machine ->
             models += runCatching { client.models(machine.id) }.getOrDefault(emptyList())
@@ -26,7 +28,7 @@ class OpenWebUiProvider(
     override fun generateResponse(messages: List<ChatMessage>, config: ProviderConfig): Flow<StreamEvent> {
         if (config.responseMessageId?.startsWith(ModelConstants.COMPACT_MSG_PREFIX) == true) {
             return flow {
-                val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey)
+                val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
                 val local = checkNotNull(config.conversationId) { "OWU 压缩请求缺少会话" }
                 val remote = checkNotNull(bridge.remoteChat(local)) { "请先将此会话同步到 OWU，再压缩上下文" }
                 emit(StreamEvent.TextChunk(client.compactSummary(remote, config.modelId)))
@@ -38,7 +40,7 @@ class OpenWebUiProvider(
                 .generateResponse(messages, config.copy(baseUrl = endpoint.url("api/v1"), responsesApiEnabled = false))
         }
         return channelFlow {
-        val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey)
+        val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
         val resolved = config.requestResolver?.resolve(messages, config)
         val input = resolved?.messages ?: messages
         val systemPrompt = resolved?.systemPrompt ?: config.systemPrompt
