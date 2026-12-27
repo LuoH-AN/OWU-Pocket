@@ -72,6 +72,9 @@ def authorize_native_login():
 if __name__ == "__main__":
     try:
         authorize_native_login()
+        text("登录成功")
+        # Returning to the app is a user action; Android can block background activity launches.
+        adb("shell", "am", "start", "-n", "io.github.luohan.openwebui.screenshots/com.newoether.agora.MainActivity")
         tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
         tap(text("Socket.IO 网页对话"))
         text("之前的回答")
