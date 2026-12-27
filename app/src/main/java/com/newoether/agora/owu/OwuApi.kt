@@ -73,6 +73,15 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     suspend fun tools(): List<OwuChoice> = choices(json("api/v1/tools/"))
     suspend fun knowledge(page: Int = 1): List<OwuChoice> = choices(json("api/v1/knowledge/?page=$page"))
     suspend fun signOut() { json("api/v1/auths/signout", JsonObject(emptyMap())) }
+    suspend fun file(id: String): ByteArray = withContext(Dispatchers.IO) {
+        require(id.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid OWU file identifier" }
+        client.newCall(request("api/v1/files/$id/content")).execute().use { response ->
+            requireSuccess(response)
+            val source = response.body.source()
+            require(!source.request(32L * 1024 * 1024 + 1)) { "OWU 附件超过 32 MiB" }
+            source.readByteArray()
+        }
+    }
 
     suspend fun upload(name: String, mime: String, bytes: ByteArray): JsonObject = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)

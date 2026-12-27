@@ -19,6 +19,10 @@ object ScreenshotFixture {
 
     @JvmStatic
     fun seed(application: AgoraApplication, destination: String) = runBlocking {
+        if (destination == "owu-live") {
+            OpenWebUiFixture.seed(application)
+            return@runBlocking
+        }
         val container = application.awaitContainer() ?: error("Database unavailable")
         val settings = container.settingsManager
 

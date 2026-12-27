@@ -8,6 +8,8 @@ import java.io.File
 import java.io.IOException
 
 class MemoryManager(context: Context) {
+    internal var openWebUiCreated: ((String, String, String) -> Unit)? = null
+    internal var openWebUiMoved: ((String, String?) -> Unit)? = null
     @Volatile internal var activeBlocked = false
     @Volatile internal var blockedPrompts: Set<String> = emptySet()
     @Volatile internal var blockedNames: Set<String> = emptySet()
@@ -156,6 +158,7 @@ class MemoryManager(context: Context) {
             throw error
         }
         _catalogRevision.value += 1
+        openWebUiCreated?.invoke(file.name, content, description)
         return "Created ${file.name}"
     }
 
@@ -249,7 +252,7 @@ class MemoryManager(context: Context) {
         if (replacementContent != null || renamed || metadataChanged) {
             _catalogRevision.value += 1
         }
-        if (renamed) libraryMoved?.invoke(file.name, targetName)
+        if (renamed) { libraryMoved?.invoke(file.name, targetName); openWebUiMoved?.invoke(file.name, targetName) }
         return if (replacementContent != null || renamed || metadataChanged) {
             "Updated ${target.name}"
         } else {
@@ -280,6 +283,7 @@ class MemoryManager(context: Context) {
         }
         _catalogRevision.value += 1
         libraryMoved?.invoke(file.name, null)
+        openWebUiMoved?.invoke(file.name, null)
         return "Deleted ${file.name}"
     }
 

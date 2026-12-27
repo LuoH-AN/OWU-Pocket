@@ -8,6 +8,9 @@ plugins {
 
 import java.util.Properties
 
+val openWebUiPrebuiltRuntime = providers.gradleProperty("openWebUiPrebuiltRuntime").isPresent
+val openWebUiTestOnly = providers.gradleProperty("openWebUiTestOnly").isPresent
+
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("local.properties")
 if (keystorePropertiesFile.exists()) {
@@ -44,7 +47,7 @@ android {
             abiFilters += listOf("arm64-v8a")
         }
 
-        externalNativeBuild {
+        if (!openWebUiPrebuiltRuntime) externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
                 arguments += listOf("-DANDROID_STL=c++_shared")
@@ -119,6 +122,7 @@ android {
     @Suppress("UnstableApiUsage")
     packaging {
         jniLibs {
+            pickFirsts += "lib/**/libc++_shared.so"
             useLegacyPackaging = true
             // The upstream sherpa-onnx static-link AAR ships a stray x86 libonnxruntime.so that
             // collides with onnxruntime-android during merge (relevant for local development,
@@ -133,11 +137,14 @@ android {
         }
     }
 
-    externalNativeBuild {
+    if (!openWebUiPrebuiltRuntime) externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
         }
     }
+    if (openWebUiTestOnly) sourceSets.getByName("test").java.setSrcDirs(
+        listOf("src/test/java/com/newoether/agora/owu"),
+    )
 }
 
 // Proot binaries (libproot_exec.so, libproot_loader.so, libtalloc.so) are

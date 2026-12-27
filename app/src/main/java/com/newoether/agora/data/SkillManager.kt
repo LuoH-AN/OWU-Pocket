@@ -8,6 +8,8 @@ import java.io.File
 import java.io.IOException
 
 class SkillManager(context: Context) {
+    internal var openWebUiCreated: ((String, String, String) -> Unit)? = null
+    internal var openWebUiMoved: ((String, String?) -> Unit)? = null
     @Volatile internal var blockedNames: Set<String> = emptySet()
     internal fun available(name: String): Boolean {
         if (blockedNames.isEmpty()) return true
@@ -102,6 +104,7 @@ class SkillManager(context: Context) {
             throw error
         }
         _catalogRevision.value += 1
+        openWebUiCreated?.invoke(file.name, content, description)
         return "Created ${file.name}"
     }
 
@@ -195,7 +198,7 @@ class SkillManager(context: Context) {
         if (replacementContent != null || renamed || metadataChanged) {
             _catalogRevision.value += 1
         }
-        if (renamed) libraryMoved?.invoke(file.name, targetName)
+        if (renamed) { libraryMoved?.invoke(file.name, targetName); openWebUiMoved?.invoke(file.name, targetName) }
         return if (replacementContent != null || renamed || metadataChanged) {
             "Updated ${target.name}"
         } else {
@@ -226,6 +229,7 @@ class SkillManager(context: Context) {
         }
         _catalogRevision.value += 1
         libraryMoved?.invoke(file.name, null)
+        openWebUiMoved?.invoke(file.name, null)
         return "Deleted ${file.name}"
     }
 

@@ -33,6 +33,8 @@ class OpenWebUiBridge(
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
     private val chatIds = ConcurrentHashMap<String, String>()
     private val messageIds = ConcurrentHashMap<String, String>()
+    private val libraryNames = ConcurrentHashMap<String, String>()
+    private val mirroringLibraries = ThreadLocal.withInitial { false }
     internal val owned = ConcurrentHashMap.newKeySet<String>()
     private val mutableActive = MutableStateFlow<Set<String>>(emptySet())
     val active: StateFlow<Set<String>> = mutableActive.asStateFlow()
@@ -46,6 +48,10 @@ class OpenWebUiBridge(
     fun start() {
         if (started) return
         started = true
+        memory.openWebUiCreated = { name, content, description -> createLibrary("memory", name, content, description) }
+        skills.openWebUiCreated = { name, content, description -> createLibrary("skill", name, content, description) }
+        memory.openWebUiMoved = { old, new -> moveLibrary("memory", old, new) }
+        skills.openWebUiMoved = { old, new -> moveLibrary("skill", old, new) }
         scope.launch {
             settings.awaitInitialLoad()
             combine(settings.customProviders, settings.providerBaseUrls, settings.apiKeys, settings.activeApiKeyIds) { customs, urls, _, _ ->
@@ -62,9 +68,10 @@ class OpenWebUiBridge(
                         val connected = OwuApi(OwuEndpoint.parse(url.ifBlank { OwuEndpoint.LOCAL }), key)
                         val user = connected.user()
                         identity = connected.endpoint.root + "|" + user.string("id")
-                        chatIds.clear(); messageIds.clear()
+                        chatIds.clear(); messageIds.clear(); libraryNames.clear()
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
+                        runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":libraries", "{}")!!) }.getOrNull()?.let(libraryNames::putAll)
                         api = connected
                         toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
                         knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
@@ -75,8 +82,10 @@ class OpenWebUiBridge(
                             try { refreshChats() }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { delay(5000) }
-                            runCatching { syncLibraries(connected, settings, memory, skills, context) }
-                            delay(10000)
+                            withContext(mirroringLibraries.asContextElement(true)) {
+                                runCatching { syncLibraries(connected, settings, memory, skills, context, libraryNames) }
+                            }
+                            delay(if (mutableActive.value.isNotEmpty() || owned.isNotEmpty()) 2000 else 10000)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: Exception) { com.newoether.agora.util.DebugLog.w("OpenWebUI", "OWU synchronization paused: ${error.javaClass.simpleName}") }
@@ -96,6 +105,10 @@ class OpenWebUiBridge(
     }
     internal fun bindChat(local: String, remote: String) { chatIds[local] = remote; saveIndex() }
     internal fun remoteChat(local: String): String? = chatIds[local]
+    internal suspend fun selectedKnowledge(local: String): String? {
+        val prompt = conversations.getConversation(local)?.systemPromptId ?: settings.activeSystemPromptId.value
+        return prompt?.takeIf { it.startsWith("owu-knowledge-") }?.removePrefix("owu-knowledge-")
+    }
     internal fun bindMessage(chat: String, local: String, remote: String) { messageIds["$chat|$local"] = remote; saveIndex() }
     internal fun remoteMessage(chat: String, local: String): String = messageIds["$chat|$local"] ?: local
     private fun localChat(remote: String): String = chatIds.entries.firstOrNull { it.value == remote }?.key
@@ -104,7 +117,36 @@ class OpenWebUiBridge(
         ?: stable("message:$chat:$remote").also { bindMessage(chat, it, remote) }
     private fun stable(value: String): String = UUID.nameUUIDFromBytes(("$identity|$value").toByteArray()).toString()
     private fun saveIndex() { indexPrefs.edit().putString(identity + ":chats", wireJson.encodeToString(chatIds.toMap()))
-        .putString(identity + ":messages", wireJson.encodeToString(messageIds.toMap())).apply() }
+        .putString(identity + ":messages", wireJson.encodeToString(messageIds.toMap()))
+        .putString(identity + ":libraries", wireJson.encodeToString(libraryNames.toMap())).apply() }
+    private fun createLibrary(kind: String, name: String, content: String, description: String) {
+        if (mirroringLibraries.get()) return
+        val client = api ?: return
+        scope.launch {
+            runCatching {
+                val created = if (kind == "memory") client.json("api/v1/memories/add", jsonObject("content" to content.j(), "path" to name.removeSuffix(".md").j()))
+                else client.json("api/v1/skills/create", jsonObject("id" to UUID.randomUUID().toString().j(), "name" to name.removeSuffix(".md").j(), "content" to content.j(), "description" to description.j(), "meta" to JsonObject(emptyMap())))
+                val id = created.jsonObject.string("id")
+                if (id.isNotBlank() && api === client) { libraryNames["$kind:$id"] = name; saveIndex() }
+            }
+        }
+    }
+    private fun moveLibrary(kind: String, old: String, new: String?) {
+        if (mirroringLibraries.get()) return
+        val id = libraryNames.entries.firstOrNull { it.key.startsWith("$kind:") && it.value.removeSuffix(".md") == old.removeSuffix(".md") }?.key?.substringAfter(':')
+            ?: old.removeSuffix(".md").takeIf { it.startsWith("owu-") }?.removePrefix("owu-") ?: return
+        libraryNames["$kind:$id"] = new ?: "__deleted__"; saveIndex()
+        if (new == null) scope.launch { runCatching {
+            api?.json(if (kind == "memory") "api/v1/memories/$id" else "api/v1/skills/id/$id/delete", method = "DELETE")
+        } }
+        if (new != null) scope.launch { runCatching {
+            if (kind == "memory") api?.json("api/v1/memories/$id/update", jsonObject("path" to new.removeSuffix(".md").j()))
+            else {
+                val remote = api?.json("api/v1/skills/id/$id")?.jsonObject ?: return@runCatching
+                api?.json("api/v1/skills/id/$id/update", JsonObject(remote + ("name" to new.removeSuffix(".md").j())))
+            }
+        } }
+    }
     private suspend fun refreshModels(client: OwuApi, provider: String) {
         val models = client.models().toMutableList()
         runCatching { client.machines() }.getOrDefault(emptyList()).forEach { machine ->
@@ -125,7 +167,7 @@ class OpenWebUiBridge(
         for (row in rows.distinctBy { it.id }) {
             val local = localChat(row.id)
             if (row.raw.flag("active")) remoteActive += local
-            if (local in owned) continue
+            if (local in owned || conversations.getLiveRun(local) != null) continue
             val cached = remoteChats[local]
             if (cached != null && cached.raw["updated_at"] == row.raw["updated_at"] && !row.raw.flag("active") && !row.raw.flag("pending_approval")) continue
             val chat = client.chat(row.id)
@@ -140,40 +182,62 @@ class OpenWebUiBridge(
         mutableActive.value = remoteActive + owned
     }
     internal suspend fun project(local: String, remote: OwuChat) {
-        if (local in owned) return
-        val root = stable("run:$local")
+        if (local in owned || conversations.getLiveRun(local) != null) return
         val stamp = (remote.raw["updated_at"] as? JsonPrimitive)?.longOrNull?.times(1000) ?: System.currentTimeMillis()
         val old = conversations.getConversation(local)
-        val nativeMessages = remote.messages.map { (id, raw) ->
+        val ordered = mutableListOf<Pair<String, JsonObject>>()
+        val seen = mutableSetOf<String>()
+        fun visit(id: String) {
+            if (!seen.add(id)) return
+            val raw = remote.messages[id] ?: return
+            raw.string("parentId").takeIf(String::isNotBlank)?.let(::visit)
+            ordered += id to raw
+        }
+        remote.messages.keys.forEach(::visit)
+        val nativeMessages = mutableListOf<MessageEntity>()
+        val runs = mutableListOf<RunEntity>()
+        ordered.forEach { (id, raw) ->
             val localId = localMessage(local, id)
             val previous = conversations.getMessage(localId)
             val model = agoraMessage(raw)
             val segments = model.segments.orEmpty() + MessageSegment("answer", model.text)
-            (previous ?: MessageEntity(id = localId, conversationId = local,
-                parentId = raw.string("parentId").takeIf(String::isNotBlank)?.let { localMessage(local, it) },
+            val attachments = remoteAttachments(checkNotNull(api), raw, context)
+            val parent = raw.string("parentId").takeIf { it in remote.messages }?.let { localMessage(local, it) }
+            val root = previous?.runId ?: stable("run:$local:$id")
+            val parentRun = parent?.let { parentId -> nativeMessages.firstOrNull { it.id == parentId }?.runId ?: conversations.getMessage(parentId)?.runId }
+            if (previous == null) runs += RunEntity(root, local, parentRun, RunStatus.COMPLETED, null, stamp, stamp,
+                endedAt = stamp, endReason = RunEndReason.MODEL_COMPLETED)
+            nativeMessages += (previous ?: MessageEntity(id = localId, conversationId = local,
+                parentId = parent,
                 text = model.text, participant = model.participant,
                 timestamp = (raw["timestamp"] as? JsonPrimitive)?.longOrNull?.times(1000) ?: stamp,
-                runId = root, runSequence = 0, consumedAtPass = if (model.participant == Participant.USER) 0 else null)).copy(
+                runId = root, runSequence = if (model.participant == Participant.USER) 0 else 1, consumedAtPass = if (model.participant == Participant.USER) 0 else null)).copy(
                 text = model.text, thoughts = model.thoughts,
+                images = attachments.first,
+                attachmentMeta = wireJson.encodeToString(attachments.second),
                 status = if (raw.obj("error").isNotEmpty()) MessageStatus.ERROR else MessageStatus.SUCCESS,
                 modelName = raw.string("model").takeIf(String::isNotBlank)?.let { "$OPEN_WEB_UI_ID:$it" },
                 toolCallJson = wireJson.encodeToString(segments),
             )
-        }.sortedWith(compareBy<MessageEntity> { it.timestamp }.thenBy { it.participant != Participant.USER }).mapIndexed { i, row ->
-            if (row.runId == root) row.copy(runSequence = i.toLong()) else row
         }
         val selections = remote.branch().drop(1).associate { raw ->
             localMessage(local, raw.string("parentId")) to localMessage(local, raw.string("id"))
         }
+        val runSelections = linkedMapOf<String, String>()
+        remote.branch().forEach { raw ->
+            val row = nativeMessages.firstOrNull { it.id == localMessage(local, raw.string("id")) } ?: return@forEach
+            val parentRun = row.parentId?.let { parentId -> nativeMessages.firstOrNull { it.id == parentId }?.runId }
+            if (parentRun != row.runId) runSelections[parentRun ?: "null"] = row.runId
+        }
         val conversation = (old ?: ChatEntity(local, remote.title)).copy(title = remote.title, lastUpdated = stamp, dataChangedAt = stamp,
             modelId = remote.modelId.takeIf(String::isNotBlank)?.let { "$OPEN_WEB_UI_ID:$it" },
-            isPinned = remote.raw.flag("pinned"), selectedBranchesJson = wireJson.encodeToString(selections))
-        val run = RunEntity(root, local, null, RunStatus.COMPLETED, null, stamp, stamp, endedAt = stamp, endReason = RunEndReason.MODEL_COMPLETED)
-        conversations.importExternalConversationGraph(listOf(conversation), listOf(run), nativeMessages, replace = false)
+            isPinned = remote.raw.flag("pinned"), selectedBranchesJson = wireJson.encodeToString(selections),
+            selectedRunBranchesJson = wireJson.encodeToString(runSelections))
+        conversations.importExternalConversationGraph(listOf(conversation), runs, nativeMessages, replace = false)
     }
     internal suspend fun load(local: String): OwuChat? {
         val id = remoteChat(local) ?: return null
-        return api?.chat(id)?.also { remoteChats[local] = it; project(local, it) }
+        return api?.chat(id)?.also { if (conversations.getLiveRun(local) == null) { project(local, it); remoteChats[local] = it } }
     }
     fun open(local: String) { scope.launch { runCatching { load(local); remoteChat(local)?.let(socket::join) } } }
     fun rename(local: String, title: String) { scope.launch { remoteChat(local)?.let { api?.updateChat(it, jsonObject("title" to title.j())) } } }

@@ -1,0 +1,58 @@
+"""Exercise the unchanged Agora UI against an isolated OWU Socket.IO service in Actions."""
+import re
+import subprocess
+import time
+from pathlib import Path
+from xml.etree import ElementTree
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], stderr=subprocess.STDOUT)
+
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/owu-window.xml")
+    xml = adb("shell", "cat", "/sdcard/owu-window.xml")
+    return ElementTree.fromstring(xml).iter("node")
+
+
+def find(predicate, timeout=45):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for node in nodes():
+            if predicate(node):
+                return node
+        time.sleep(1)
+    raise AssertionError("Expected original Agora UI element was not found")
+
+
+def tap(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def text(value):
+    return find(lambda n: value in n.attrib.get("text", ""))
+
+
+def screenshot(name):
+    Path("screenshots").mkdir(exist_ok=True)
+    Path(f"screenshots/{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+if __name__ == "__main__":
+    tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
+    tap(text("Socket.IO 网页对话"))
+    text("之前的回答")
+    screenshot("owu-history-original-ui")
+    tap(find(lambda n: n.attrib.get("class") == "android.widget.EditText"))
+    adb("shell", "input", "text", "Continue")
+    adb("shell", "input", "keyevent", "4")
+    tap(find(lambda n: n.attrib.get("content-desc", "").lower() in {"action", "send", "send message"}))
+    text("这次希望怎样回答")
+    screenshot("owu-question-original-ui")
+    tap(text("简洁回答"))
+    tap(find(lambda n: n.attrib.get("text", "").lower() in {"send", "send answers", "submit"}))
+    text("Socket.IO 原生续聊成功")
+    screenshot("owu-reply-original-ui")
+    print("Original Agora UI: remote history, Socket.IO run and native question passed")

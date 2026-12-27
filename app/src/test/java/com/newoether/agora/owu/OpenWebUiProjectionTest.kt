@@ -1,0 +1,79 @@
+package com.newoether.agora.owu
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.newoether.agora.data.*
+import com.newoether.agora.data.local.*
+import com.newoether.agora.data.repository.*
+import com.newoether.agora.model.*
+import com.newoether.agora.viewmodel.AskUserController
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class OpenWebUiProjectionTest {
+    private lateinit var database: ChatDatabase
+    private lateinit var repository: ConversationRepository
+    private lateinit var bridge: OpenWebUiBridge
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Before fun prepare() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        database = Room.inMemoryDatabaseBuilder(context, ChatDatabase::class.java).allowMainThreadQueries().build()
+        repository = ConversationRepository(database.chatDao(), database, scheduleMaintenance = {})
+        bridge = OpenWebUiBridge(context, SettingsRepository(SettingsManager(context), scope), repository,
+            AskUserController(), MemoryManager(context), SkillManager(context), scope)
+        bridge.api = OwuApi(OwuEndpoint.parse("http://127.0.0.1:8089"), "fixture")
+    }
+    @After fun close() { scope.cancel(); database.close() }
+    private fun chat(extra: Map<String, JsonObject> = emptyMap(), current: String = "b"): OwuChat {
+        val messages = mapOf(
+            "u" to jsonObject("id" to "u".j(), "role" to "user".j(), "content" to "Question".j(), "parentId" to JsonNull),
+            "a" to jsonObject("id" to "a".j(), "role" to "assistant".j(), "content" to "First".j(), "parentId" to "u".j(), "done" to JsonPrimitive(true)),
+            "b" to jsonObject("id" to "b".j(), "role" to "assistant".j(), "content" to "Second".j(), "parentId" to "u".j(), "done" to JsonPrimitive(true)),
+        ) + extra
+        return OwuChat.parse(jsonObject("id" to "remote-chat".j(), "title" to "OWU history".j(), "pinned" to JsonPrimitive(true),
+            "chat" to jsonObject("models" to JsonArray(listOf("model".j())), "history" to jsonObject("currentId" to current.j(), "messages" to JsonObject(messages)))))
+    }
+    @Test fun remoteAlternativesHaveValidNativeRunAncestryAndSelectedBranch() = runBlocking {
+        bridge.project("local", chat())
+        val row = repository.getAllConversations().first().single()
+        assertEquals("OWU history", row.title); assertTrue(row.isPinned)
+        val u = repository.getMessage(bridge.localMessage("local", "u"))!!
+        val a = repository.getMessage(bridge.localMessage("local", "a"))!!
+        val b = repository.getMessage(bridge.localMessage("local", "b"))!!
+        assertEquals(u.id, a.parentId); assertEquals(u.id, b.parentId)
+        assertEquals(u.runId, repository.getRun(a.runId)!!.parentRunId)
+        assertEquals(u.runId, repository.getRun(b.runId)!!.parentRunId)
+        val selected = wireJson.parseToJsonElement(repository.getConversation("local")!!.selectedRunBranchesJson!!).jsonObject
+        assertEquals(b.runId, selected.string(u.runId))
+    }
+    @Test fun webContinuationKeepsTheRunOwnedByNativeGeneration() = runBlocking {
+        bridge.project("local", chat())
+        val parent = repository.getMessage(bridge.localMessage("local", "b"))!!
+        val native = RunEntity("native-run", "local", parent.runId, RunStatus.COMPLETED, null, 1, 1, endedAt = 2, endReason = RunEndReason.MODEL_COMPLETED)
+        database.chatDao().insertRun(native)
+        database.chatDao().upsertMessage(MessageEntity("native-user", "local", parent.id, "Next", participant = Participant.USER, timestamp = 2,
+            runId = native.id, runSequence = 0, consumedAtPass = 0))
+        database.chatDao().upsertMessage(MessageEntity("native-answer", "local", "native-user", "Native", participant = Participant.MODEL, timestamp = 3,
+            runId = native.id, runSequence = 1))
+        bridge.bindMessage("local", "native-user", "nu"); bridge.bindMessage("local", "native-answer", "na")
+        val updated = chat(mapOf(
+            "nu" to jsonObject("role" to "user".j(), "content" to "Next".j(), "parentId" to "b".j()),
+            "na" to jsonObject("role" to "assistant".j(), "content" to "Native".j(), "parentId" to "nu".j()),
+            "web-u" to jsonObject("role" to "user".j(), "content" to "Web follow-up".j(), "parentId" to "na".j()),
+        ), "web-u")
+        bridge.project("local", updated)
+        assertEquals(native.id, repository.getMessage("native-answer")!!.runId)
+        val web = repository.getMessage(bridge.localMessage("local", "web-u"))!!
+        assertEquals("native-answer", web.parentId)
+        assertEquals(native.id, repository.getRun(web.runId)!!.parentRunId)
+    }
+}

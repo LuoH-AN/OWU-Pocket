@@ -51,7 +51,13 @@ class OpenWebUiProvider(
         bridge.bindMessage(local, user.id, serverUserId)
         bridge.bindMessage(local, responseId, responseId)
         val files = remoteChat.raw.obj("chat").array("files").toMutableList()
+        bridge.selectedKnowledge(local)?.let { id ->
+            if (files.none { (it as? JsonObject)?.string("id") == id }) files += jsonObject("type" to "collection".j(), "id" to id.j())
+        }
         for (path in user.images) bridge.uploadImage(client, path)?.let(files::add)
+        user.attachmentMeta?.items.orEmpty().filter { it.type != "image" }.forEach { item ->
+            item.originalUri?.let { bridge.uploadFile(client, it, item.mimeType, item.fileName)?.let(files::add) }
+        }
         val serverMessage = jsonObject("id" to serverUserId.j(), "role" to "user".j(), "content" to user.text.j(),
             "parentId" to (user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull),
             "timestamp" to JsonPrimitive(System.currentTimeMillis() / 1000), "files" to JsonArray(files))

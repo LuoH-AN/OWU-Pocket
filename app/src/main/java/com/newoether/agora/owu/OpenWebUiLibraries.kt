@@ -10,10 +10,11 @@ import java.io.File
 
 /** Existing Memory, Skills and Prompt screens receive OWU records rather than a second UI. */
 private val mirrored = java.util.concurrent.ConcurrentHashMap<String, String>()
-internal suspend fun syncLibraries(client: OwuApi, settings: SettingsRepository, memory: MemoryManager, skills: SkillManager, context: android.content.Context) {
+internal suspend fun syncLibraries(client: OwuApi, settings: SettingsRepository, memory: MemoryManager, skills: SkillManager, context: android.content.Context, names: Map<String, String>) {
     val memories = runCatching { client.json("api/v1/memories/") as? JsonArray }.getOrNull().orEmpty().mapNotNull { it as? JsonObject }
     memories.forEach { remote ->
-        val name = "owu-${remote.string("id")}"
+        val name = names["memory:${remote.string("id")}"] ?: "owu-${remote.string("id")}"
+        if (name == "__deleted__") { client.json("api/v1/memories/${remote.string("id")}", method = "DELETE"); return@forEach }
         val content = remote.string("content")
         val local = runCatching { memory.readFile(name) }.getOrNull()
         val previous = mirrored[client.endpoint.root + name]
@@ -26,7 +27,8 @@ internal suspend fun syncLibraries(client: OwuApi, settings: SettingsRepository,
     }
     val remoteSkills = runCatching { client.json("api/v1/skills/") as? JsonArray }.getOrNull().orEmpty().mapNotNull { it as? JsonObject }
     remoteSkills.forEach { remote ->
-        val name = "owu-${remote.string("id")}"
+        val name = names["skill:${remote.string("id")}"] ?: "owu-${remote.string("id")}"
+        if (name == "__deleted__") { client.json("api/v1/skills/id/${remote.string("id")}/delete", method = "DELETE"); return@forEach }
         val full = if (remote["content"] !is JsonPrimitive) runCatching { client.json("api/v1/skills/id/${remote.string("id")}").jsonObject }.getOrDefault(remote) else remote
         val content = full.string("content")
         val local = runCatching { skills.readFile(name) }.getOrNull()
@@ -39,11 +41,33 @@ internal suspend fun syncLibraries(client: OwuApi, settings: SettingsRepository,
         mirrored[client.endpoint.root + name] = if (local != null && previous != null && local != previous && content == previous) local else content
     }
     val prompts = runCatching { client.json("api/v1/prompts/") as? JsonArray }.getOrNull().orEmpty().mapNotNull { it as? JsonObject }
-    val current = settings.systemPrompts.value
-    val entries = prompts.map { prompt -> SystemPromptEntry(id = "owu-prompt-${prompt.string("command")}",
-        title = prompt.string("name"), content = prompt.string("content")) }
-    val added = entries.filter { incoming -> current.none { it.id == incoming.id } }
-    if (added.isNotEmpty()) SettingsManager(context).saveSystemPrompts(current + added)
+    val current = settings.systemPrompts.value.toMutableList()
+    var changed = false
+    for (prompt in prompts) {
+        val id = "owu-prompt-${prompt.string("command")}"; val content = prompt.string("content")
+        val index = current.indexOfFirst { it.id == id }
+        val local = current.getOrNull(index)
+        val localContent = local?.content?.takeIf(String::isNotBlank) ?: local?.systemItems?.joinToString("\n") { it.value }
+        val key = client.endpoint.root + id; val previous = mirrored[key]
+        if (local != null && previous != null && localContent != previous && content == previous) {
+            client.json("api/v1/prompts/id/${prompt.string("id")}/update", JsonObject(prompt + mapOf("name" to local.title.j(), "content" to localContent.orEmpty().j())))
+            mirrored[key] = localContent.orEmpty()
+        } else if (local == null || (localContent != content && (previous == null || localContent == previous))) {
+            val incoming = SystemPromptEntry(id = id, title = prompt.string("name"), content = content)
+            if (index < 0) current += incoming else current[index] = incoming
+            changed = true; mirrored[key] = content
+        } else mirrored[key] = content
+    }
+    val knowledge = mutableListOf<OwuChoice>()
+    for (page in 1..20) { val rows = runCatching { client.knowledge(page) }.getOrDefault(emptyList()); if (rows.isEmpty()) break; knowledge += rows }
+    knowledge.distinctBy { it.id }.forEach { item ->
+        val id = "owu-knowledge-${item.id}"
+        if (current.none { it.id == id }) {
+            current += SystemPromptEntry(id = id, title = "知识库 · ${item.name}", content = item.raw.string("description"))
+            changed = true
+        }
+    }
+    if (changed) SettingsManager(context).saveSystemPrompts(current)
 }
 
 internal suspend fun OpenWebUiBridge.uploadImage(client: OwuApi, path: String): JsonObject? = withContext(Dispatchers.IO) {
