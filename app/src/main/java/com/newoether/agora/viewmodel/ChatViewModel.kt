@@ -728,7 +728,7 @@ class ChatViewModel(
         expectedMessageIds: Set<String>? = null,
         onResult: (Boolean) -> Unit = {},
     ): Boolean = chatRuntime.conversationLifecycle.delete(phoneClient, id, expectedMessageIds) { success ->
-        if (success) openWebUi.archive(id)
+        if (success) openWebUi.delete(id)
         onResult(success)
     }
 
@@ -748,12 +748,16 @@ class ChatViewModel(
             onResult?.invoke(false)
             return 0
         }
+        val owningConversationId = currentConversationId.value
         return generationController.deleteMessage(
             origin = phoneClient,
-            conversationId = currentConversationId.value,
+            conversationId = owningConversationId,
             messageId = messageId,
             snapshot = renderStore.allMessages,
-            onResult = onResult,
+            onResult = { success ->
+                if (success) openWebUi.deleteMessage(owningConversationId, messageId)
+                onResult?.invoke(success)
+            },
         )
     }
 

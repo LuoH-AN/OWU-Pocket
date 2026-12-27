@@ -85,7 +85,7 @@ class OpenWebUiProvider(
         bridge.socket.join(remoteChat.id)
         val stored = remoteChat.raw.obj("chat")
         val preferredTools = stored.array("tool_ids").ifEmpty { bridge.userSettings.obj("ui").array("tool_ids") }
-        val toolIds = preferredTools.ifEmpty { bridge.toolCatalog.filter { it.raw["is_active"] != JsonPrimitive(false) }.map { it.id.j() } }
+        val toolIds = preferredTools
         val body = JsonObject(buildMap {
             put("model", config.modelId.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
             put("id", responseId.j()); put("session_id", sid.j()); put("user_message", serverMessage)
@@ -98,6 +98,8 @@ class OpenWebUiProvider(
                 config.temperature?.let { put("temperature", JsonPrimitive(it)) }
                 config.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
                 config.topP?.let { put("top_p", JsonPrimitive(it)) }
+                config.frequencyPenalty?.let { put("frequency_penalty", JsonPrimitive(it)) }
+                config.presencePenalty?.let { put("presence_penalty", JsonPrimitive(it)) }
             }))
             put("messages", JsonArray(buildList {
                 systemPrompt?.takeIf(String::isNotBlank)?.let { add(jsonObject("role" to "system".j(), "content" to it.j())) }

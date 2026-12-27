@@ -251,6 +251,7 @@ class OpenWebUiBridge(
         if (remote.raw.flag("pinned") != pinned) api?.pin(id)
     } } }
     fun archive(local: String) { scope.launch { remoteChat(local)?.let { api?.archive(it) } } }
+    fun delete(local: String) { scope.launch { remoteChat(local)?.let { api?.json("api/v1/chats/$it", method = "DELETE") } } }
     fun deleteMessage(local: String?, message: String) { if (local != null) scope.launch { remoteChat(local)?.let {
         api?.json("api/v1/chats/$it/messages/${remoteMessage(local, message)}", method = "DELETE")
     } } }
