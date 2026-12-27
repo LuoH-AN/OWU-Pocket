@@ -3,6 +3,7 @@ set -euo pipefail
 
 # The Android JNI sources and pinned submodules exactly match the official release.
 # Reuse those ARM64 binaries; keep the complete matching source in this repository.
+git fetch --no-tags --depth=1 https://github.com/newo-ether/Agora.git refs/tags/v2.4.1:refs/tags/v2.4.1
 git diff --exit-code v2.4.1 HEAD -- app/src/main/cpp .gitmodules
 test "$(git rev-parse v2.4.1:thirdparty/llama.cpp)" = "$(git rev-parse HEAD:thirdparty/llama.cpp)"
 test "$(git rev-parse v2.4.1:thirdparty/proot)" = "$(git rev-parse HEAD:thirdparty/proot)"

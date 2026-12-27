@@ -42,6 +42,18 @@ class OpenWebUiProvider(
         if (chat == null) {
             chat = client.createChat(config.modelId, machine)
             bridge.bindChat(local, chat.id)
+            // Forks and restored native transcripts keep their context when they first reach OWU.
+            val previous = input.filter { it.id != user.id && it.participant in setOf(Participant.USER, Participant.MODEL) }
+            if (previous.isNotEmpty()) {
+                val history = previous.associate { message ->
+                    bridge.bindMessage(local, message.id, message.id)
+                    message.id to jsonObject("id" to message.id.j(), "role" to (if (message.participant == Participant.USER) "user" else "assistant").j(),
+                        "content" to message.text.j(), "parentId" to (message.parentId?.takeIf { id -> previous.any { it.id == id } }?.j() ?: JsonNull),
+                        "done" to JsonPrimitive(true), "timestamp" to JsonPrimitive(message.timestamp / 1000))
+                }
+                chat = client.updateChat(chat!!.id, jsonObject("history" to jsonObject("messages" to JsonObject(history),
+                    "currentId" to previous.last().id.j())))
+            }
             bridge.conversations.getConversation(local)?.title?.takeIf { it.isNotBlank() }?.let {
                 chat = client.updateChat(chat!!.id, jsonObject("title" to it.j()))
             }

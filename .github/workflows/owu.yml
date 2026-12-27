@@ -44,8 +44,8 @@ jobs:
       - name: Verify OWU protocols and build the original Android application
         run: |
           chmod +x gradlew
-          ./gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest --tests 'com.newoether.agora.owu.*' --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
-          ./gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease :app:assembleFdroidDebug --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          ./gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest --tests 'com.newoether.agora.owu.*' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          ./gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease :app:assembleFdroidDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: Open-Web-UI-APK
