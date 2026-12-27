@@ -2,6 +2,9 @@ name: Open Web UI Android
 on:
   push:
     branches: [owu-client]
+    paths-ignore:
+      - 'tests/**'
+      - '.github/workflows/owu-ui.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +43,7 @@ jobs:
             .build-owu-runtime
             app/src/main/jniLibs
           key: open-web-ui-native-v1-${{ hashFiles('app/src/main/cpp/**', '.github/prepare-owu-runtime.sh') }}
+          restore-keys: open-web-ui-native-v1-
       - name: Prepare verified original native runtimes
         run: bash .github/prepare-owu-runtime.sh
       - uses: actions/cache/save@v4

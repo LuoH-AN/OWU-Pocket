@@ -27,11 +27,13 @@ for name in ['libagora_llama.so', 'libagora_proot.so', 'libproot_exec.so']:
 PY
 
 # The unchanged original UI is tested on an x86_64 Android emulator.
+if [[ ! -f app/src/main/jniLibs/x86_64/libagora_llama.so || ! -f app/src/main/jniLibs/x86_64/libagora_proot.so ]]; then
 cmake -S app/src/main/cpp -B .build-owu-runtime/x86_64 -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_shared \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/app/src/main/jniLibs/x86_64"
 cmake --build .build-owu-runtime/x86_64 --target agora_llama agora_proot --parallel 2
+fi
 cp "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" \
   app/src/main/jniLibs/x86_64/

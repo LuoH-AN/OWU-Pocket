@@ -19,9 +19,12 @@ def nodes():
 def find(predicate, timeout=45):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        for node in nodes():
-            if predicate(node):
-                return node
+        try:
+            for node in nodes():
+                if predicate(node):
+                    return node
+        except subprocess.CalledProcessError:
+            pass
         time.sleep(1)
     screenshot("owu-ui-failure")
     Path("screenshots/owu-ui-failure.xml").write_bytes(adb("shell", "cat", "/sdcard/owu-window.xml"))
@@ -44,18 +47,22 @@ def screenshot(name):
 
 
 if __name__ == "__main__":
-    tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
-    tap(text("Socket.IO 网页对话"))
-    text("之前的回答")
-    screenshot("owu-history-original-ui")
-    tap(find(lambda n: n.attrib.get("class") == "android.widget.EditText"))
-    adb("shell", "input", "text", "Continue")
-    adb("shell", "input", "keyevent", "4")
-    tap(find(lambda n: n.attrib.get("content-desc", "").lower() in {"action", "send", "send message"}))
-    text("这次希望怎样回答")
-    screenshot("owu-question-original-ui")
-    tap(text("简洁回答"))
-    tap(find(lambda n: n.attrib.get("text", "").lower() in {"send", "send answers", "submit"}))
-    text("Socket.IO 原生续聊成功")
-    screenshot("owu-reply-original-ui")
-    print("Original Agora UI: remote history, Socket.IO run and native question passed")
+    try:
+        tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
+        tap(text("Socket.IO 网页对话"))
+        text("之前的回答")
+        screenshot("owu-history-original-ui")
+        tap(find(lambda n: n.attrib.get("class") == "android.widget.EditText"))
+        adb("shell", "input", "text", "Continue")
+        adb("shell", "input", "keyevent", "4")
+        tap(find(lambda n: n.attrib.get("content-desc", "").lower() in {"action", "send", "send message"}))
+        text("这次希望怎样回答")
+        screenshot("owu-question-original-ui")
+        tap(text("简洁回答"))
+        tap(find(lambda n: n.attrib.get("text", "").lower() in {"send", "send answers", "submit"}))
+        text("Socket.IO 原生续聊成功")
+        screenshot("owu-reply-original-ui")
+        print("Original Agora UI: remote history, Socket.IO run and native question passed")
+    finally:
+        screenshot("owu-final-screen")
+        Path("android-crashes.txt").write_bytes(adb("logcat", "-d", "-s", "AndroidRuntime:E"))
