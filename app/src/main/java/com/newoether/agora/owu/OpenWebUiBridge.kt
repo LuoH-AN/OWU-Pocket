@@ -107,9 +107,12 @@ class OpenWebUiBridge(
     )
     internal fun discovery(baseUrl: String, key: String): OwuApi = createClient(baseUrl, key)
     internal suspend fun connection(baseUrl: String, key: String, interactive: Boolean = false): OwuApi {
+        if (interactive && api == null) syncJob?.cancel()
         val access = nativeAuth.connect(createClient(baseUrl, key), interactive)
         val connected = access.api
-        api?.takeIf { it.token == connected.token && configuredKey == key && it.endpoint == connected.endpoint }?.let { return it }
+        api?.takeIf { it.token == connected.token && configuredKey == key && it.endpoint == connected.endpoint &&
+            syncJob?.isActive == true && socket.connected.value }?.let { return it }
+        syncJob?.cancel()
         val user = access.user
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
@@ -121,7 +124,6 @@ class OpenWebUiBridge(
         }
         api = connected; configuredKey = key
         socket.connect(OwuSession(connected.endpoint, connected.token, user))
-        syncJob?.cancel()
         syncJob = scope.launch {
             toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
             knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
