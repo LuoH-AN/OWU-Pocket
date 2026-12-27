@@ -33,11 +33,11 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "com.newoether.agora"
+        applicationId = "io.github.luohan.openwebui"
         minSdk = 26
         targetSdk = 36
-        versionCode = 43
-        versionName = "2.4.1"
+        versionCode = 44
+        versionName = "1.1.0"
 
 
         ndk {
@@ -219,6 +219,9 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation("com.google.zxing:core:3.5.3")
     implementation(libs.okhttp)
+    implementation("io.socket:socket.io-client:2.1.2") {
+        exclude(group = "org.json", module = "json")
+    }
     implementation(libs.material.color.utilities)
     implementation(libs.lottie.compose)
     implementation(libs.work.runtime.ktx)
@@ -235,6 +238,7 @@ dependencies {
 
     // Unit tests
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     testImplementation("io.mockk:mockk:1.13.12")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("androidx.arch.core:core-testing:2.2.0")

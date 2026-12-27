@@ -1,0 +1,154 @@
+package com.newoether.agora.owu
+
+import com.newoether.agora.api.*
+import com.newoether.agora.data.OPEN_WEB_UI_ID
+import com.newoether.agora.model.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.*
+import java.util.UUID
+
+/** Native Agora generation delegates the entire run and tools to OWU, not a model relay. */
+class OpenWebUiProvider(
+    override val name: String,
+    override val defaultBaseUrl: String,
+    private val bridge: OpenWebUiBridge,
+) : LlmProvider {
+    override val nativeTextParsingAuthoritative: Boolean = true
+    override suspend fun fetchModels(apiKey: String, baseUrl: String?): List<String> {
+        val client = bridge.connection(baseUrl ?: defaultBaseUrl, apiKey)
+        val models = client.models().toMutableList()
+        runCatching { client.machines() }.getOrDefault(emptyList()).forEach { machine ->
+            models += runCatching { client.models(machine.id) }.getOrDefault(emptyList())
+        }
+        return models.map { it.id }.distinct()
+    }
+    override fun generateResponse(messages: List<ChatMessage>, config: ProviderConfig): Flow<StreamEvent> {
+        if (config.responseMessageId == null) {
+            val endpoint = OwuEndpoint.parse(config.baseUrl ?: defaultBaseUrl)
+            return com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api/v1"))
+                .generateResponse(messages, config.copy(baseUrl = endpoint.url("api/v1"), responsesApiEnabled = false))
+        }
+        return channelFlow {
+        val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey)
+        val resolved = config.requestResolver?.resolve(messages, config)
+        val input = resolved?.messages ?: messages
+        val systemPrompt = resolved?.systemPrompt ?: config.systemPrompt
+        val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
+        val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
+        val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OWU 请求需要用户消息")
+        var chat = bridge.remoteChat(local)?.let { client.chat(it) }
+        val machine = if (config.modelId.startsWith("agent:")) config.modelId.split(':').getOrNull(1).orEmpty() else chat?.machineId.orEmpty()
+        if (chat == null) {
+            chat = client.createChat(config.modelId, machine)
+            bridge.bindChat(local, chat.id)
+            bridge.conversations.getConversation(local)?.title?.takeIf { it.isNotBlank() }?.let {
+                chat = client.updateChat(chat!!.id, jsonObject("title" to it.j()))
+            }
+        }
+        val remoteChat = checkNotNull(chat)
+        val serverUserId = bridge.remoteMessage(local, user.id)
+        bridge.bindMessage(local, user.id, serverUserId)
+        bridge.bindMessage(local, responseId, responseId)
+        val files = remoteChat.raw.obj("chat").array("files").toMutableList()
+        for (path in user.images) bridge.uploadImage(client, path)?.let(files::add)
+        val serverMessage = jsonObject("id" to serverUserId.j(), "role" to "user".j(), "content" to user.text.j(),
+            "parentId" to (user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull),
+            "timestamp" to JsonPrimitive(System.currentTimeMillis() / 1000), "files" to JsonArray(files))
+        val sid = bridge.socket.sessionId() ?: error("无法建立 OWU 实时连接，请检查服务和 WebSocket 设置")
+        bridge.socket.join(remoteChat.id)
+        val stored = remoteChat.raw.obj("chat")
+        val preferredTools = stored.array("tool_ids").ifEmpty { bridge.userSettings.obj("ui").array("tool_ids") }
+        val toolIds = preferredTools.ifEmpty { bridge.toolCatalog.filter { it.raw["is_active"] != JsonPrimitive(false) }.map { it.id.j() } }
+        val body = JsonObject(buildMap {
+            put("model", config.modelId.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
+            put("id", responseId.j()); put("session_id", sid.j()); put("user_message", serverMessage)
+            put("parent_id", user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull)
+            put("message_ids", JsonArray(listOf(jsonObject("model_id" to config.modelId.j(), "message_id" to responseId.j()))))
+            if (machine.isNotBlank()) put("machine_id", machine.j())
+            put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
+            put("features", JsonObject(stored.obj("features") + config.remoteFeatures.orEmpty()))
+            put("params", JsonObject(stored.obj("params") + buildMap {
+                config.temperature?.let { put("temperature", JsonPrimitive(it)) }
+                config.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
+                config.topP?.let { put("top_p", JsonPrimitive(it)) }
+            }))
+            put("messages", JsonArray(buildList {
+                systemPrompt?.takeIf(String::isNotBlank)?.let { add(jsonObject("role" to "system".j(), "content" to it.j())) }
+                addAll(input.map { msg -> jsonObject("role" to (if (msg.participant == Participant.USER) "user" else "assistant").j(), "content" to msg.text.j()) })
+            }))
+        })
+        val done = CompletableDeferred<Unit>()
+        var text = ""; var thought = ""
+        var receipt = false
+        val seenTools = mutableMapOf<String, String>()
+        suspend fun snapshot(raw: JsonObject) {
+            raw.obj("error").string("content").takeIf(String::isNotBlank)?.let { error(it) }
+            val answer = messageAnswer(raw)
+            if (answer.startsWith(text) && answer.length > text.length) { send(StreamEvent.TextChunk(answer.substring(text.length))); text = answer }
+            val reasoning = messageThought(raw)
+            if (reasoning.startsWith(thought) && reasoning.length > thought.length) { send(StreamEvent.ThoughtChunk(reasoning.substring(thought.length))); thought = reasoning }
+            val output = raw.array("output").mapNotNull { it as? JsonObject }
+            output.filter { it.string("type") == "function_call" }.forEach { call ->
+                val id = call.string("call_id").ifBlank { call.string("id") }
+                val result = output.lastOrNull { it.string("type") == "function_call_output" && it.string("call_id") == id }
+                val update = call.toString() + result.toString()
+                if (seenTools[id] != update) {
+                    seenTools[id] = update
+                    send(StreamEvent.HostedToolCallUpdate(id, call.string("name"), call.string("arguments"),
+                        result = result?.let { contentText(it["output"]).ifBlank { it.toString() } }, isError = result?.string("status") in setOf("failed", "rejected")))
+                }
+            }
+            (raw.array("sources") + raw.array("citations")).mapNotNull { it as? JsonObject }.forEach { source ->
+                val info = source.obj("source")
+                CitationPolicy.create("open_web_ui", "web", title = info.string("name"), url = info.string("url"),
+                    providerSourceId = source.string("id").ifBlank { info.string("id") })?.let { send(StreamEvent.CitationUpdate(it)) }
+            }
+            val pending = pendingCalls(raw)
+            if (pending.isNotEmpty()) bridge.handlePending(local, remoteChat.copy(currentId = responseId), pending.first())
+            if (raw.flag("done") && pending.isEmpty()) done.complete(Unit)
+        }
+        bridge.owned += local
+        val events = launch {
+            bridge.socket.events.collect { envelope ->
+                if (envelope.string("chat_id") != remoteChat.id || envelope.string("message_id") != responseId) return@collect
+                val event = envelope.obj("data")
+                val payload = event["data"] as? JsonObject ?: JsonObject(emptyMap())
+                when (event.string("type")) {
+                    "chat:completion", "response:completion" -> snapshot(payload)
+                    "chat:message:error" -> done.completeExceptionally(IllegalStateException(payload.obj("error").string("content")))
+                    "chat:runs:cancel" -> done.complete(Unit)
+                }
+            }
+        }
+        val poll = launch {
+            var failures = 0
+            while (isActive && !done.isCompleted) {
+                delay(2000)
+                try { client.chat(remoteChat.id).messages[responseId]?.let { snapshot(it) }; failures = 0 }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { if (++failures >= 5) done.completeExceptionally(error) }
+            }
+        }
+        var completed = false
+        try {
+            client.completion(body).collect { frame ->
+                if (frame.containsKey("run_ids")) { receipt = true; if (frame.array("run_ids").isEmpty()) done.complete(Unit) }
+                else {
+                    val delta = parseStreamDelta(frame)
+                    delta.error?.let { error(it) }
+                    if (delta.content.isNotEmpty()) { text += delta.content; send(StreamEvent.TextChunk(delta.content)) }
+                    if (delta.thought.isNotEmpty()) { thought += delta.thought; send(StreamEvent.ThoughtChunk(delta.thought)) }
+                    if (delta.done) done.complete(Unit)
+                }
+            }
+            check(receipt || done.isCompleted) { "OWU 未确认接收请求" }
+            done.await(); completed = true
+        } finally {
+            events.cancel(); poll.cancel(); bridge.owned -= local
+            if (!completed && receipt) withContext(NonCancellable) { runCatching { client.cancel(remoteChat.id) } }
+            bridge.scope.launch { delay(1500); runCatching { bridge.load(local) } }
+        }
+        }.flowOn(Dispatchers.IO)
+    }
+}

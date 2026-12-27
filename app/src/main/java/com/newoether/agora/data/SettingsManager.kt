@@ -344,7 +344,10 @@ class SettingsManager(internal val context: Context) {
     suspend fun initializeFirstInstallDefaults(
         locale: Locale = Locale.getDefault(),
         now: Long = System.currentTimeMillis()
-    ) = systemPromptStore.initialize(locale, now)
+    ) {
+        systemPromptStore.initialize(locale, now)
+        initializeOpenWebUi()
+    }
 
     suspend fun setActiveSystemPromptId(id: String?) = systemPromptStore.setActive(id)
     suspend fun saveMaxContextWindow(window: Int) {

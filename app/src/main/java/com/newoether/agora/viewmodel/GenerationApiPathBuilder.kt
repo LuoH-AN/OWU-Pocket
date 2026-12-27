@@ -18,6 +18,7 @@ internal data class GenerationApiPathRequest(
     val config: GenerationConfig,
     val context: GenerationContext,
     val loadedMessages: List<MessageEntity>? = null,
+    val responseMessageId: String? = null,
 )
 
 internal data class GenerationApiPath(
@@ -149,6 +150,12 @@ internal class GenerationApiPathBuilder(
                             config.providerName == Constants.PROVIDER_CHATGPT
                     },
                     requestResolver = config.requestResolver,
+                    conversationId = request.conversationId,
+                    responseMessageId = request.responseMessageId,
+                    remoteFeatures = kotlinx.serialization.json.buildJsonObject {
+                        put("web_search", kotlinx.serialization.json.JsonPrimitive(request.context.webSearchEnabled))
+                        put("code_interpreter", kotlinx.serialization.json.JsonPrimitive(config.codeExecutionEnabled))
+                    },
                 ),
             )
         }

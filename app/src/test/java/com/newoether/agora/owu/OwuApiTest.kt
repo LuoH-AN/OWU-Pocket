@@ -1,6 +1,6 @@
-package io.github.luohan.owu
+package com.newoether.agora.owu
 
-import io.github.luohan.owu.data.*
+
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*

@@ -133,6 +133,7 @@ class AppContainer(
     fun startProcessServices() {
         if (processServicesStarted) return
         providerRegistry.ensureStarted()
+        openWebUi.start()
         taskManager.start()
         automationScheduler.start()
         processServicesStarted = true
@@ -252,6 +253,11 @@ class AppContainer(
 
     private val accountJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
+    val openWebUi: com.newoether.agora.owu.OpenWebUiBridge by lazy {
+        com.newoether.agora.owu.OpenWebUiBridge(appContext, settingsRepository, conversationRepository,
+            askUserController, memoryManager, skillManager, appScope)
+    }
+
     val providerRegistry: ProviderRegistry by lazy {
         ProviderRegistry(
             settingsRepository,
@@ -267,6 +273,10 @@ class AppContainer(
                 com.newoether.agora.util.Constants.PROVIDER_OPENCODE_ACCOUNT to
                     com.newoether.agora.api.openai.OpenCodeAccountProvider(openCodeAccount, currentAppVersion()),
             ),
+            customProviderFactory = { config, url ->
+                if (config.id == com.newoether.agora.data.OPEN_WEB_UI_ID) openWebUi.provider(config.name, url)
+                else com.newoether.agora.viewmodel.createCustomProvider(config, url)
+            },
         )
     }
 

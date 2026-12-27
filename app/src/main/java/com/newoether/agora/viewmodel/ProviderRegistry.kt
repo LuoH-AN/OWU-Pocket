@@ -139,6 +139,7 @@ class ProviderRegistry(
     private val scope: CoroutineScope,
     appVersion: String = "?",
     accountProviders: Map<String, LlmProvider> = emptyMap(),
+    private val customProviderFactory: (CustomProviderConfig, String) -> LlmProvider? = ::createCustomProvider,
 ) {
     private val builtInProviders: Map<String, LlmProvider> = accountProviders + mapOf(
         Constants.PROVIDER_GOOGLE to GeminiProvider(),
@@ -258,7 +259,7 @@ class ProviderRegistry(
             protocol = protocol,
             id = CustomProviderIdentityPolicy.newId(),
         )
-        val provider = createCustomProvider(config, baseUrl) ?: return
+        val provider = customProviderFactory(config, baseUrl) ?: return
         runtimeEndpointResolutions.remove(normalizedName)
         providers[normalizedName] = provider
         settings.addCustomProvider(config, baseUrl)
@@ -278,7 +279,7 @@ class ProviderRegistry(
         val oldConfig = settings.customProviders.value.firstOrNull { it.name == oldName }
             ?: return false
         val newConfig = oldConfig.copy(name = normalizedNewName)
-        val provider = createCustomProvider(newConfig, url)
+        val provider = customProviderFactory(newConfig, url)
         // Keep the old connection key until the DataStore-backed collector observes the rename.
         // During that short handoff model IDs still resolve through the old config snapshot; eager
         // removal would create a transient "provider not registered" failure for an accepted Send.
@@ -295,7 +296,7 @@ class ProviderRegistry(
         val current = settings.customProviders.value.firstOrNull { it.name == name } ?: return
         val updated = current.copy(protocol = protocol)
         val url = settings.providerBaseUrls.value[name].orEmpty()
-        val provider = createCustomProvider(updated, url)
+        val provider = customProviderFactory(updated, url)
         if (provider == null) providers.remove(name) else providers[name] = provider
         runtimeEndpointResolutions.remove(name)
         settings.updateCustomProviderProtocol(name, protocol)
@@ -323,7 +324,7 @@ class ProviderRegistry(
             anthropicCacheEnabled = draft.cacheEnabled,
             anthropicCacheTtl = draft.cacheTtl,
         )
-        val provider = createCustomProvider(updated, newUrl)
+        val provider = customProviderFactory(updated, newUrl)
         if (provider != null) providers[newName] = provider
         else if (newName == originalName) providers.remove(originalName)
         val resolution = runtimeEndpointResolutions.remove(originalName)
@@ -346,7 +347,7 @@ class ProviderRegistry(
             name = name,
             protocol = draft.protocol ?: CustomEndpointProtocol.OPENAI,
         )
-        createCustomProvider(config, draft.baseUrl.trim())?.let { providers[name] = it }
+        customProviderFactory(config, draft.baseUrl.trim())?.let { providers[name] = it }
         runtimeEndpointResolutions.remove(name)
         return result
     }
@@ -362,7 +363,7 @@ class ProviderRegistry(
     fun ensureCustomProvidersRegistered() {
         settings.customProviders.value.forEach { config ->
             if (config.name !in providers) {
-                createCustomProvider(
+                customProviderFactory(
                     config,
                     settings.providerBaseUrls.value[config.name].orEmpty(),
                 )?.let { providers[config.name] = it }
@@ -486,7 +487,7 @@ class ProviderRegistry(
                     providers.keys.filter { !isBuiltIn(it) }.forEach { providers.remove(it) }
                     val baseUrls = settings.getProviderBaseUrls()
                     custom.forEach { config ->
-                        createCustomProvider(
+                        customProviderFactory(
                             config,
                             baseUrls[config.name] ?: "",
                         )?.let { providers[config.name] = it }

@@ -1,5 +1,4 @@
 package com.newoether.agora.viewmodel
-
 import android.app.Application
 import com.newoether.agora.data.dataStore
 import android.content.Context
@@ -37,7 +36,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ChatViewModel(
     application: Application,
@@ -71,9 +69,8 @@ class ChatViewModel(
     // Process-scoped chat runtime shared by every client (see [ChatRuntime]).
     private val chatRuntime: ChatRuntime,
 ) : AndroidViewModel(application) {
-
     val settings: SettingsRepository = settingsRepository
-
+    private val openWebUi get() = (getApplication<Application>() as com.newoether.agora.AgoraApplication).requireContainer().openWebUi
     /**
      * Conversation/message persistence behind the repository layer. CRUD, cascade-delete,
      * branch-selection and stuck-message logic live in [ConversationRepository]; managers
@@ -142,7 +139,6 @@ class ChatViewModel(
         scope = viewModelScope,
         emitSnackbar = { emitSnackbar(it) },
     )
-
     /**
      * Data export/import orchestration (native backup + Claude + GPT formats).
      * [chatDao] and [settingsManager] are passed through to [DataExporter]/[DataImporter]
@@ -167,7 +163,6 @@ class ChatViewModel(
         },
         resumeAutomationScheduling = taskManager::refreshSchedulingAfterImport,
     )
-
     /** Local (on-device) chat-model configuration CRUD. */
     val modelManager = ModelManager(settings, viewModelScope)
     internal val customModelConfiguration = CustomModelConfigurationController(
@@ -179,7 +174,6 @@ class ChatViewModel(
             selectionController.replaceActiveModelReference(oldModelId, newModelId)
         },
     )
-
     // [providerRegistry] is a constructor-injected, process-scoped singleton (see AppContainer)
     // so background task execution shares the same instance.
 
@@ -498,7 +492,9 @@ class ChatViewModel(
     }
 
     val messages: StateFlow<List<ChatMessage>> = conversationUi.messages
-    val isLoading: StateFlow<Boolean> = conversationUi.isLoading
+    val isLoading: StateFlow<Boolean> = combine(conversationUi.isLoading, openWebUi.active, currentConversationId) { local, remote, id ->
+        local || id in remote
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val generatingInConversationId: StateFlow<String?> =
         conversationUi.generatingInConversationId
     val generationSnapshot: StateFlow<ConversationGenerationSnapshot> =
@@ -699,7 +695,7 @@ class ChatViewModel(
     fun selectConversation(
         id: String,
         hapticOnCompletion: Boolean = true,
-    ) = selectionController.selectConversation(id, hapticOnCompletion)
+    ) = selectionController.selectConversation(id, hapticOnCompletion).also { openWebUi.open(id) }
 
     internal fun restoreConversationDestination(id: String, onFailure: (() -> Unit)? = null) =
         selectionController.restoreConversationDestination(id, onFailure)
@@ -714,10 +710,10 @@ class ChatViewModel(
         chatRuntime.conversationForkShare.shareMessages(phoneClient, messageIds)
 
     fun renameConversation(id: String, newTitle: String) =
-        chatRuntime.conversationLifecycle.rename(id, newTitle)
+        chatRuntime.conversationLifecycle.rename(id, newTitle).also { openWebUi.rename(id, newTitle) }
 
     fun setConversationPinned(id: String, pinned: Boolean) =
-        chatRuntime.conversationLifecycle.setPinned(id, pinned)
+        chatRuntime.conversationLifecycle.setPinned(id, pinned).also { openWebUi.pin(id, pinned) }
 
     fun generateTitle(conversationId: String) =
         generationController.generateTitle(conversationId, phoneClient, includeReply = true)
@@ -731,7 +727,10 @@ class ChatViewModel(
         id: String,
         expectedMessageIds: Set<String>? = null,
         onResult: (Boolean) -> Unit = {},
-    ): Boolean = chatRuntime.conversationLifecycle.delete(phoneClient, id, expectedMessageIds, onResult)
+    ): Boolean = chatRuntime.conversationLifecycle.delete(phoneClient, id, expectedMessageIds) { success ->
+        if (success) openWebUi.archive(id)
+        onResult(success)
+    }
 
     fun isConversationDeleteLocked(id: String): Boolean = chatRuntime.clients.isSubmissionFrozen(id)
 
@@ -769,7 +768,7 @@ class ChatViewModel(
     fun removeQueuedSend(id: String) = currentRuntimeFacade.removeQueuedSend(id)
     fun sendQueuedNow() = currentRuntimeFacade.requestQueueDrain()
 
-    fun stopGeneration() = chatRuntime.generationStop.stop(currentConversationId.value, phoneClient)
+    fun stopGeneration() = chatRuntime.generationStop.stop(currentConversationId.value, phoneClient).also { openWebUi.stop(currentConversationId.value) }
 
     fun regenerate(messageId: String): Boolean = generationController.regenerate(
         origin = phoneClient,

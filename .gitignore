@@ -17,6 +17,8 @@ local.properties
 /core/*/build/
 /data/*/build/
 /provider/*/build/
+/app/build/
+/artifacts/
 app/release/
 build_output.txt
 build_*.log

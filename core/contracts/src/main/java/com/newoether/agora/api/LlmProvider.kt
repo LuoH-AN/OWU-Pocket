@@ -131,6 +131,10 @@ data class ProviderConfig(
     val sessionId: String? = null,
     /** Resolves ordinary-generation prompt variables and rollout immediately before dispatch. */
     val requestResolver: ProviderRequestResolver? = null,
+    /** OWU's server-owned chat transport needs stable native identifiers, independent of credentials. */
+    val conversationId: String? = null,
+    val responseMessageId: String? = null,
+    val remoteFeatures: JsonObject? = null,
 )
 
 @Serializable

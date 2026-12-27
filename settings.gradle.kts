@@ -22,8 +22,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Agora"
-include(":core:model", ":core:contracts", ":core:presentation", ":owu")
-// The dedicated OWU client does not package on-device inference or shell runtimes.
-if (!providers.gradleProperty("owuOnly").isPresent) {
-    include(":app", ":data:database", ":provider:cloud")
-}
+include(":app", ":core:model", ":core:contracts", ":core:presentation", ":data:database", ":provider:cloud")

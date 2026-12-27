@@ -273,6 +273,7 @@ class GenerationManager(
                     conversationId = conversationId,
                     config = config,
                     context = ctx,
+                    responseMessageId = modelMessageId,
                 ),
             )
             requestTrace?.mark(

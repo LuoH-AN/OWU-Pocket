@@ -1,4 +1,4 @@
-package io.github.luohan.owu.data
+package com.newoether.agora.owu
 
 import io.socket.client.IO
 import io.socket.client.Socket
@@ -11,6 +11,7 @@ import kotlinx.serialization.json.*
 import org.json.JSONObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
+data class OwuSession(val endpoint: OwuEndpoint, val token: String, val user: JsonObject)
 data class OwuInteraction(val id: String, val kind: String, val payload: JsonObject, val respond: (JsonElement) -> Unit)
 
 class OwuSocket {
@@ -47,7 +48,7 @@ class OwuSocket {
                     val ack = args.lastOrNull() as? Ack
                     val event = envelope.obj("data")
                     if (ack != null && event.string("type") in setOf("request:user_input", "confirmation", "input")) {
-                        val payload = event.obj("data")
+                        val payload = JsonObject(event.obj("data") + ("chat_id" to envelope.string("chat_id").j()))
                         interactions.tryEmit(OwuInteraction(payload.string("interaction_id"), event.string("type"), payload) { answer ->
                             val value: Any = when (answer) {
                                 is JsonPrimitive -> answer.booleanOrNull ?: answer.content

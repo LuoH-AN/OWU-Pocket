@@ -1,4 +1,4 @@
-package io.github.luohan.owu.data
+package com.newoether.agora.owu
 
 import com.newoether.agora.model.ChatMessage
 import com.newoether.agora.model.MessageSegment

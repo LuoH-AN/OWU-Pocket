@@ -1,6 +1,6 @@
-package io.github.luohan.owu
+package com.newoether.agora.owu
 
-import io.github.luohan.owu.data.*
+
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
