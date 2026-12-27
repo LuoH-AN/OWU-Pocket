@@ -1,0 +1,133 @@
+package io.github.luohan.owu.data
+
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
+import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+
+class OwuHttpException(val status: Int, message: String) : IOException(message)
+
+class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(12, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()) {
+    private fun request(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): Request {
+        val builder = Request.Builder().url(endpoint.url(path)).header("Accept", "application/json")
+            .header("User-Agent", "OWU-Pocket/1.0 Android Agora")
+        if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
+        val requestBody = body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
+        return builder.method(method, requestBody).build()
+    }
+
+    private fun requireSuccess(response: Response) {
+        if (response.isSuccessful) return
+        val text = response.body.string().take(4096)
+        val detail = runCatching { wireJson.parseToJsonElement(text).jsonObject["detail"] }.getOrNull()
+        val message = when (response.code) {
+            401 -> "登录已失效，请重新登录 OWU"
+            403 -> "OWU 拒绝访问；请检查账号权限或 API Key 的接口范围"
+            else -> contentText(detail).ifBlank { "OWU 请求失败（${response.code}）" }
+        }
+        throw OwuHttpException(response.code, message)
+    }
+
+    suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
+        client.newCall(request(path, body, method)).execute().use { response ->
+            requireSuccess(response)
+            val source = response.body.source()
+            require(!source.request(16L * 1024 * 1024 + 1)) { "OWU 返回的数据过大，请缩小请求范围" }
+            wireJson.parseToJsonElement(source.readUtf8().ifBlank { "{}" })
+        }
+    }
+
+    suspend fun login(email: String, password: String): JsonObject = json("api/v1/auths/signin", jsonObject("email" to email.j(), "password" to password.j())).jsonObject
+    suspend fun user(): JsonObject = json("api/v1/auths/").jsonObject
+    suspend fun version(): String = json("api/version").jsonObject.string("version")
+    suspend fun models(machineId: String = ""): List<OwuChoice> {
+        val url = endpoint.url("api/models").toHttpUrl().newBuilder()
+        if (machineId.isNotBlank()) url.addQueryParameter("machine_id", machineId)
+        val path = url.build().toString().removePrefix(endpoint.root + "/")
+        return choices(json(path))
+    }
+    suspend fun chats(page: Int = 1): List<OwuChoice> = choices(json("api/v1/chats/?page=$page&include_pinned=true&include_folders=true"), title = true)
+    suspend fun chat(id: String): OwuChat = OwuChat.parse(json("api/v1/chats/$id").jsonObject)
+    suspend fun createChat(model: String, machine: String): OwuChat = OwuChat.parse(json("api/v1/chats/new", jsonObject("chat" to jsonObject(
+        "title" to "新对话".j(), "models" to JsonArray(listOf(model.j())), "machine_id" to machine.j(),
+        "history" to jsonObject("currentId" to JsonNull, "messages" to JsonObject(emptyMap())), "files" to JsonArray(emptyList())))).jsonObject)
+    suspend fun updateChat(id: String, patch: JsonObject): OwuChat = OwuChat.parse(json("api/v1/chats/$id", jsonObject("chat" to patch)).jsonObject)
+    suspend fun cancel(id: String) { json("api/v1/chats/$id/runs/cancel", JsonObject(emptyMap())) }
+    suspend fun pin(id: String) { json("api/v1/chats/$id/pin", JsonObject(emptyMap())) }
+    suspend fun archive(id: String) { json("api/v1/chats/$id/archive", JsonObject(emptyMap())) }
+    suspend fun resolve(id: String, messageId: String, callId: String, action: String, answers: JsonElement? = null): JsonObject = json(
+        "api/v1/chats/$id/messages/$messageId/resolve", JsonObject(buildMap {
+            put("call_id", callId.j()); put("action", action.j()); if (answers != null) put("answers", answers)
+        })).jsonObject
+    suspend fun machines(): List<OwuChoice> = choices(json("api/v1/machines/"))
+    suspend fun tools(): List<OwuChoice> = choices(json("api/v1/tools/"))
+    suspend fun knowledge(page: Int = 1): List<OwuChoice> = choices(json("api/v1/knowledge/?page=$page"))
+    suspend fun signOut() { json("api/v1/auths/signout", JsonObject(emptyMap())) }
+
+    suspend fun upload(name: String, mime: String, bytes: ByteArray): JsonObject = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", name, bytes.toRequestBody(mime.toMediaType())).build()
+        val request = request("api/v1/files/?process_in_background=false").newBuilder().post(body).build()
+        client.newCall(request).execute().use { response -> requireSuccess(response); wireJson.parseToJsonElement(response.body.string()).jsonObject }
+    }
+
+    /** The current OWU returns run_ids with Socket.IO; compatible versions can return SSE. */
+    fun completion(body: JsonObject): Flow<JsonObject> = callbackFlow {
+        val call = client.newCall(request("api/chat/completions", body))
+        val reader = launch(Dispatchers.IO) {
+            try {
+                call.execute().use { response ->
+                    requireSuccess(response)
+                    if (!response.header("Content-Type").orEmpty().contains("event-stream")) {
+                        send(wireJson.parseToJsonElement(response.body.string()).jsonObject)
+                    } else {
+                        val source = response.body.source()
+                        val data = StringBuilder()
+                        suspend fun dispatch(): Boolean {
+                            val payload = data.toString().trim(); data.setLength(0)
+                            if (payload == "[DONE]") { send(jsonObject("done" to JsonPrimitive(true))); return true }
+                            if (payload.isNotEmpty()) send(wireJson.parseToJsonElement(payload).jsonObject)
+                            return false
+                        }
+                        while (!source.exhausted()) {
+                            val line = source.readUtf8LineStrict(limit = 1024 * 1024)
+                            if (line.isEmpty()) { if (dispatch()) break }
+                            else if (line.startsWith("data:")) {
+                                if (data.isNotEmpty()) data.append('\n')
+                                data.append(line.removePrefix("data:").trimStart())
+                                require(data.length <= 1024 * 1024) { "OWU 流事件过大" }
+                            }
+                        }
+                        if (data.isNotEmpty()) dispatch()
+                    }
+                }
+                close()
+            } catch (error: Exception) { close(error) }
+        }
+        awaitClose { call.cancel(); reader.cancel() }
+    }
+
+    companion object {
+        fun choices(value: JsonElement, title: Boolean = false): List<OwuChoice> {
+            val array = when (value) {
+                is JsonArray -> value
+                is JsonObject -> (value["data"] ?: value["items"] ?: value["tools"]) as? JsonArray ?: JsonArray(emptyList())
+                else -> JsonArray(emptyList())
+            }
+            return array.mapNotNull { it as? JsonObject }.mapNotNull { item ->
+                val id = item.string("id"); if (id.isBlank()) null else OwuChoice(id,
+                    item.string(if (title) "title" else "name").ifBlank { id }, item)
+            }
+        }
+    }
+}

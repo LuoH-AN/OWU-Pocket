@@ -17,6 +17,7 @@ internal val allowedModuleDependencies = mapOf(
     ":data" to emptySet(),
     ":provider" to emptySet(),
     ":app" to setOf(":core:model", ":core:contracts", ":core:presentation", ":data:database", ":provider:cloud"),
+    ":owu" to setOf(":core:model", ":core:presentation"),
     ":core:model" to emptySet(),
     ":core:contracts" to setOf(":core:model"),
     ":core:presentation" to setOf(":core:model", ":core:contracts"),
