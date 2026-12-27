@@ -59,7 +59,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     suspend fun chats(page: Int = 1): List<OwuChoice> = choices(json("api/v1/chats/?page=$page&include_pinned=true&include_folders=true"), title = true)
     suspend fun chat(id: String): OwuChat = OwuChat.parse(json("api/v1/chats/$id").jsonObject)
     suspend fun createChat(model: String, machine: String): OwuChat = OwuChat.parse(json("api/v1/chats/new", jsonObject("chat" to jsonObject(
-        "title" to "新对话".j(), "models" to JsonArray(listOf(model.j())), "machine_id" to machine.j(),
+        "title" to "New Chat".j(), "models" to JsonArray(listOf(model.j())), "machine_id" to machine.j(),
         "history" to jsonObject("currentId" to JsonNull, "messages" to JsonObject(emptyMap())), "files" to JsonArray(emptyList())))).jsonObject)
     suspend fun updateChat(id: String, patch: JsonObject): OwuChat = OwuChat.parse(json("api/v1/chats/$id", jsonObject("chat" to patch)).jsonObject)
     suspend fun cancel(id: String) { json("api/v1/chats/$id/runs/cancel", JsonObject(emptyMap())) }

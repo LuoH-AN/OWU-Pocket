@@ -110,6 +110,7 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
         val machineRequest = async { runCatching { currentApi.machines() }.getOrDefault(emptyList()) }
         val models = modelRequest.await(); val chats = chatsRequest.await()
         val version = versionRequest.await(); val machines = machineRequest.await()
+        if (api !== currentApi) return@coroutineScope
         mutable.update { old -> old.copy(models = models, chats = chats,
             model = old.model.takeIf { id -> models.any { it.id == id } } ?: models.firstOrNull()?.id.orEmpty(),
             version = version, machines = machines, page = 1, moreChats = chats.isNotEmpty()) }
@@ -132,9 +133,11 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(draft = "", attachments = emptyList()) }
     }
     private suspend fun loadChat(id: String, epoch: Int = conversationEpoch) {
-        val chat = client().chat(id)
-        if (epoch != conversationEpoch) return
-        val models = if (chat.machineId != state.value.machine) client().models(chat.machineId) else state.value.models
+        val currentApi = client()
+        val chat = currentApi.chat(id)
+        if (epoch != conversationEpoch || api !== currentApi) return
+        val models = if (chat.machineId != state.value.machine) currentApi.models(chat.machineId) else state.value.models
+        if (api !== currentApi) return
         mutable.update { old -> old.copy(chat = chat, models = models, machine = chat.machineId,
             model = chat.modelId.takeIf { selected -> models.any { it.id == selected } } ?: old.model) }
         session?.let { store.cache(it, chat) }
@@ -237,12 +240,14 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
                     saveDirect(chat.id)
                     finishGeneration()
                 } else if (ended) finishGeneration() else startPolling(chat.id)
-                loadChat(chat.id)
+                loadChat(chat.id); loadHome()
             } catch (error: CancellationException) {
                 if (direct && chatId != null) withContext(NonCancellable) { runCatching { finishLocalMessage(); saveDirect(chatId) } }
                 throw error
             } catch (error: Exception) {
-                if (direct && chatId != null) runCatching { finishLocalMessage(); saveDirect(chatId) }
+                generatingMessage?.let { applyDelta(it, OwuStreamDelta(snapshot = jsonObject("done" to JsonPrimitive(true),
+                    "error" to jsonObject("content" to (error.message ?: "连接中断").j())))) }
+                if (direct && chatId != null) runCatching { saveDirect(chatId) }
                 report(error); finishGeneration()
             }
         }
@@ -312,6 +317,7 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
             "chat:completion", "response:completion", "chat:message" -> {
                 val delta = parseStreamDelta(payload)
                 applyDelta(messageId, delta)
+                if (delta.error != null) { mutable.update { it.copy(error = delta.error) }; finishGeneration() }
                 if (delta.done) { finishGeneration(); action(false) { loadChat(id); loadHome() } }
             }
             "chat:message:error" -> { mutable.update { it.copy(error = payload.obj("error").string("content").ifBlank { "OWU 生成失败" }) }; finishGeneration(); action(false) { loadChat(id) } }

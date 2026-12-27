@@ -70,7 +70,7 @@ fun OwuScreen(state: OwuState, vm: OwuViewModel) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
             TopAppBar(title = {
                 Column {
-                    Text(state.chat?.title ?: "新对话", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(state.chat?.title?.takeUnless { it == "New Chat" } ?: "新对话", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                     Text(if (state.connected) "Open WebUI · 已连接" else "Open WebUI · 正在连接", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

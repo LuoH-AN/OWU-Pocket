@@ -39,7 +39,7 @@ fun OwuMessageCard(raw: JsonObject, state: OwuState, vm: OwuViewModel) {
             SelectionContainer { Text(model.text, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge) }
         } else {
             if (presentation.detailSegments.isNotEmpty()) {
-                OutlinedCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = { detail = !detail }) {
+                OutlinedCard(onClick = { detail = !detail }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp)); Text("思考与工具", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                         Icon(if (detail) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
