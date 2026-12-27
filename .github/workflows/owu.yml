@@ -30,13 +30,15 @@ jobs:
       - name: Test and build the dedicated OWU client
         run: |
           chmod +x gradlew
-          ./gradlew -PowuOnly :owu:testDebugUnitTest :owu:lintRelease :owu:assembleRelease :owu:assembleDebug :owu:assembleDebugAndroidTest --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          ./gradlew -PowuOnly :owu:testDebugUnitTest :owu:lintRelease :owu:assembleRelease :owu:assembleDebug --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: OWU-Pocket-APK
           path: owu/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Build Android verification package
+        run: ./gradlew -PowuOnly :owu:assembleDebugAndroidTest --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: OWU-test-APKs
