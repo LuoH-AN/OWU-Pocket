@@ -46,9 +46,32 @@ def screenshot(name):
     Path(f"screenshots/{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def authorize_native_login():
+    deadline = time.monotonic() + 90
+    onboarding = {"Accept & continue", "Use without an account", "No thanks", "Got it"}
+    while time.monotonic() < deadline:
+        try:
+            visible = list(nodes())
+        except subprocess.CalledProcessError:
+            time.sleep(1)
+            continue
+        for node in visible:
+            label = node.attrib.get("text", "") or node.attrib.get("content-desc", "")
+            if "Authorize Open Web UI" in label:
+                screenshot("owu-native-authorization")
+                tap(node)
+                return
+        for node in visible:
+            if node.attrib.get("text", "") in onboarding:
+                tap(node)
+                break
+        time.sleep(1)
+    raise AssertionError("OWU native authorization page was not displayed")
+
+
 if __name__ == "__main__":
     try:
-        tap(text("Authorize Open Web UI"))
+        authorize_native_login()
         tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
         tap(text("Socket.IO 网页对话"))
         text("之前的回答")
