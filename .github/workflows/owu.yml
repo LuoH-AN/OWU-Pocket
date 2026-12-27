@@ -57,20 +57,23 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest --tests 'com.newoether.agora.owu.*' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
-      - name: Build the original Android application
+      - name: Build the original Android application for emulator verification
         run: |
-          ./gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease :app:assembleFdroidDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          ./gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Original-UI-Debug-APK
+          path: app/build/outputs/apk/fdroid/debug/*.apk
+          if-no-files-found: error
+      - name: Build the original Android application for ARM64 phones
+        run: |
+          ./gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: Open-Web-UI-APK
           path: app/build/outputs/apk/fdroid/release/*.apk
           if-no-files-found: error
           retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Original-UI-Debug-APK
-          path: app/build/outputs/apk/fdroid/debug/*.apk
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
