@@ -49,10 +49,12 @@ jobs:
             .build-owu-runtime
             app/src/main/jniLibs
           key: open-web-ui-native-v1-${{ hashFiles('app/src/main/cpp/**', '.github/prepare-owu-runtime.sh') }}
-      - name: Verify OWU protocols and build the original Android application
+      - name: Verify OWU protocols and native conversation projection
         run: |
           chmod +x gradlew
           ./gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest --tests 'com.newoether.agora.owu.*' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Build the original Android application
+        run: |
           ./gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease :app:assembleFdroidDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - uses: actions/upload-artifact@v4
         with:
