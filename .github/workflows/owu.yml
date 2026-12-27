@@ -33,7 +33,8 @@ jobs:
           key: open-web-ui-signing-v1
       - name: Fetch speech runtime
         run: bash .github/fetch-sherpa-aar.sh
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: native-runtime
         with:
           path: |
             .build-owu-runtime
@@ -41,6 +42,13 @@ jobs:
           key: open-web-ui-native-v1-${{ hashFiles('app/src/main/cpp/**', '.github/prepare-owu-runtime.sh') }}
       - name: Prepare verified original native runtimes
         run: bash .github/prepare-owu-runtime.sh
+      - uses: actions/cache/save@v4
+        if: steps.native-runtime.outputs.cache-hit != 'true'
+        with:
+          path: |
+            .build-owu-runtime
+            app/src/main/jniLibs
+          key: open-web-ui-native-v1-${{ hashFiles('app/src/main/cpp/**', '.github/prepare-owu-runtime.sh') }}
       - name: Verify OWU protocols and build the original Android application
         run: |
           chmod +x gradlew
