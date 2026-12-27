@@ -17,10 +17,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class OwuHttpException(val status: Int, message: String) : IOException(message)
 
 class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(12, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()) {
+    .connectTimeout(12, TimeUnit.SECONDS).readTimeout(5, TimeUnit.MINUTES).retryOnConnectionFailure(false).build()) {
     private fun request(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): Request {
         val builder = Request.Builder().url(endpoint.url(path)).header("Accept", "application/json")
-            .header("User-Agent", "OWU-Pocket/1.0 Android Agora")
+            .header("User-Agent", "Open-Web-UI/1.1.0 Android Agora")
         if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
         val requestBody = body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         return builder.method(method, requestBody).build()
@@ -62,6 +62,21 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         "title" to "New Chat".j(), "models" to JsonArray(listOf(model.j())), "machine_id" to machine.j(),
         "history" to jsonObject("currentId" to JsonNull, "messages" to JsonObject(emptyMap())), "files" to JsonArray(emptyList())))).jsonObject)
     suspend fun updateChat(id: String, patch: JsonObject): OwuChat = OwuChat.parse(json("api/v1/chats/$id", jsonObject("chat" to patch)).jsonObject)
+    /** OWU stores the actual summary on the selected branch's checkpoint message. */
+    suspend fun compactSummary(id: String, model: String): String {
+        val result = json("api/v1/chats/$id/compact", jsonObject("model" to model.j())).jsonObject
+        check(result.flag("compacted")) {
+            when (result.string("reason")) {
+                "disabled" -> "请先在 OWU 服务端启用上下文压缩"
+                "empty", "too_short" -> "OWU 当前分支没有足够的历史可供压缩"
+                else -> "OWU 未完成上下文压缩"
+            }
+        }
+        val summary = chat(id).branch().asReversed().firstNotNullOfOrNull { message ->
+            message.string("contextSummary").ifBlank { message.string("context_summary") }.takeIf(String::isNotBlank)
+        }
+        return checkNotNull(summary) { "OWU 未返回压缩后的上下文摘要" }
+    }
     suspend fun cancel(id: String) { json("api/v1/chats/$id/runs/cancel", JsonObject(emptyMap())) }
     suspend fun pin(id: String) { json("api/v1/chats/$id/pin", JsonObject(emptyMap())) }
     suspend fun archive(id: String) { json("api/v1/chats/$id/archive", JsonObject(emptyMap())) }

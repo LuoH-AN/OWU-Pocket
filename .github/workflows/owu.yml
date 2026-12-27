@@ -98,6 +98,7 @@ jobs:
           disable-animations: true
           script: |
             adb install test-apks/app-fdroid-debug.apk
+            adb shell pm grant io.github.luohan.openwebui.screenshots android.permission.POST_NOTIFICATIONS
             mkdir -p screenshots
             adb shell am start -n io.github.luohan.openwebui.screenshots/com.newoether.agora.MainActivity --es com.newoether.agora.extra.SCREENSHOT_DESTINATION chat
             sleep 15

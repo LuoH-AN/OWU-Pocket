@@ -10,6 +10,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwuApiTest {
+    @Test fun compactFetchesServerCheckpointWithoutStartingAnotherChatTurn() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"ok":true,"compacted":true,"summary_chars":4}"""))
+            server.enqueue(MockResponse().setBody("""{"id":"c","chat":{"history":{"currentId":"a","messages":{"u":{"role":"user","content":"question"},"a":{"role":"assistant","parentId":"u","contextSummary":"真实摘要"}}}}}"""))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "test-token")
+            assertEquals("真实摘要", api.compactSummary("c", "model"))
+            val compact = server.takeRequest()
+            assertEquals("POST", compact.method)
+            assertEquals("/api/v1/chats/c/compact", compact.path)
+            assertEquals("Bearer test-token", compact.getHeader("Authorization"))
+            assertEquals("model", wireJson.parseToJsonElement(compact.body.readUtf8()).jsonObject.string("model"))
+            assertEquals("/api/v1/chats/c", server.takeRequest().path)
+            assertEquals(2, server.requestCount)
+        }
+    }
+    @Test fun disabledCompactionDoesNotFabricateASummary() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"ok":true,"compacted":false,"reason":"disabled"}"""))
+            server.start()
+            try {
+                OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t").compactSummary("c", "m")
+                fail("must reject disabled compaction")
+            } catch (error: IllegalStateException) {
+                assertTrue(error.message!!.contains("服务端启用"))
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
     @Test fun authenticatedModelDiscoveryIncludesMachineAndIgnoresMetadata() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"data":[{"id":"agent:host:codex:model","name":"Codex","info":{}}]}"""))

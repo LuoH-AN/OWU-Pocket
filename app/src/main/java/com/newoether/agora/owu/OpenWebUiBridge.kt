@@ -1,6 +1,7 @@
 package com.newoether.agora.owu
 
 import android.content.Context
+import com.newoether.agora.api.HttpClient
 import com.newoether.agora.api.LlmProvider
 import com.newoether.agora.data.*
 import com.newoether.agora.data.local.ChatEntity
@@ -65,7 +66,7 @@ class OpenWebUiBridge(
                 if (config == null || key.isBlank()) return@collect
                 syncJob = scope.launch {
                     try {
-                        val connected = OwuApi(OwuEndpoint.parse(url.ifBlank { OwuEndpoint.LOCAL }), key)
+                        val connected = createClient(url, key)
                         val user = connected.user()
                         identity = connected.endpoint.root + "|" + user.string("id")
                         chatIds.clear(); messageIds.clear(); libraryNames.clear()
@@ -95,9 +96,13 @@ class OpenWebUiBridge(
         scope.launch { socket.interactions.collect { request -> scope.launch { answerInteraction(request) } } }
     }
     fun provider(name: String, baseUrl: String): LlmProvider = OpenWebUiProvider(name, baseUrl, this)
+    private fun createClient(baseUrl: String, key: String) = OwuApi(
+        OwuEndpoint.parse(baseUrl.ifBlank { OwuEndpoint.LOCAL }), key,
+        HttpClient.client.newBuilder().retryOnConnectionFailure(false).build(),
+    )
     internal suspend fun connection(baseUrl: String, key: String): OwuApi {
         api?.takeIf { it.token == key && it.endpoint == OwuEndpoint.parse(baseUrl) }?.let { return it }
-        val connected = OwuApi(OwuEndpoint.parse(baseUrl.ifBlank { OwuEndpoint.LOCAL }), key)
+        val connected = createClient(baseUrl, key)
         val user = connected.user()
         api = connected; identity = connected.endpoint.root + "|" + user.string("id")
         if (!socket.connected.value) socket.connect(OwuSession(connected.endpoint, key, user))

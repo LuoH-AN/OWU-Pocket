@@ -1,6 +1,7 @@
 package com.newoether.agora.owu
 
 import io.socket.client.IO
+import com.newoether.agora.api.HttpClient
 import io.socket.client.Socket
 import io.socket.client.Ack
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,6 +32,8 @@ class OwuSocket {
             reconnectionDelay = 1000
             reconnectionDelayMax = 10000
             timeout = 10000
+            callFactory = HttpClient.client
+            webSocketFactory = HttpClient.client
         }
         val origin = session.endpoint.root.toHttpUrl().newBuilder().encodedPath("/").build().toString()
         val created = IO.socket(origin, options)

@@ -24,6 +24,14 @@ class OpenWebUiProvider(
         return models.map { it.id }.distinct()
     }
     override fun generateResponse(messages: List<ChatMessage>, config: ProviderConfig): Flow<StreamEvent> {
+        if (config.responseMessageId?.startsWith(ModelConstants.COMPACT_MSG_PREFIX) == true) {
+            return flow {
+                val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey)
+                val local = checkNotNull(config.conversationId) { "OWU 压缩请求缺少会话" }
+                val remote = checkNotNull(bridge.remoteChat(local)) { "请先将此会话同步到 OWU，再压缩上下文" }
+                emit(StreamEvent.TextChunk(client.compactSummary(remote, config.modelId)))
+            }.flowOn(Dispatchers.IO)
+        }
         if (config.responseMessageId == null) {
             val endpoint = OwuEndpoint.parse(config.baseUrl ?: defaultBaseUrl)
             return com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api/v1"))
