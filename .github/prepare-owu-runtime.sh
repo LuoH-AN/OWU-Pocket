@@ -43,9 +43,10 @@ import os
 import re
 import subprocess
 from pathlib import Path
-reader = Path(os.environ['ANDROID_HOME']) / 'ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
-system = {'libandroid.so', 'libc.so', 'libdl.so', 'liblog.so', 'libm.so', 'libz.so'}
-for abi in ['arm64-v8a', 'x86_64']:
+toolchain = Path(os.environ['ANDROID_HOME']) / 'ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64'
+reader = toolchain / 'bin/llvm-readelf'
+for abi, triple in [('arm64-v8a', 'aarch64-linux-android'), ('x86_64', 'x86_64-linux-android')]:
+    system = {library.name for library in (toolchain / 'sysroot/usr/lib' / triple / '26').glob('*.so')}
     directory = Path('app/src/main/jniLibs') / abi
     packaged = {library.name for library in directory.glob('*.so')}
     for library in directory.glob('*.so'):
