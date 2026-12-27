@@ -60,7 +60,7 @@ if __name__ == "__main__":
         screenshot("owu-question-original-ui")
         tap(text("简洁回答"))
         tap(find(lambda n: n.attrib.get("text", "").lower() in {"send", "send answers", "submit"}))
-        text("Socket.IO 原生续聊成功")
+        text("原生续聊成功")
         screenshot("owu-reply-original-ui")
         print("Original Agora UI: remote history, Socket.IO run and native question passed")
     finally:
