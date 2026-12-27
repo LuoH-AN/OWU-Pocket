@@ -23,6 +23,9 @@ def find(predicate, timeout=45):
             if predicate(node):
                 return node
         time.sleep(1)
+    screenshot("owu-ui-failure")
+    Path("screenshots/owu-ui-failure.xml").write_bytes(adb("shell", "cat", "/sdcard/owu-window.xml"))
+    Path("android-crashes.txt").write_bytes(adb("logcat", "-d", "-s", "AndroidRuntime:E"))
     raise AssertionError("Expected original Agora UI element was not found")
 
 

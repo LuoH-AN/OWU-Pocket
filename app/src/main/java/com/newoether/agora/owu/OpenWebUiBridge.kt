@@ -125,7 +125,7 @@ class OpenWebUiBridge(
         .putString(identity + ":messages", wireJson.encodeToString(messageIds.toMap()))
         .putString(identity + ":libraries", wireJson.encodeToString(libraryNames.toMap())).apply() }
     private fun createLibrary(kind: String, name: String, content: String, description: String) {
-        if (mirroringLibraries.get()) return
+        if (mirroringLibraries.get() == true) return
         val client = api ?: return
         scope.launch {
             runCatching {
@@ -137,7 +137,7 @@ class OpenWebUiBridge(
         }
     }
     private fun moveLibrary(kind: String, old: String, new: String?) {
-        if (mirroringLibraries.get()) return
+        if (mirroringLibraries.get() == true) return
         val id = libraryNames.entries.firstOrNull { it.key.startsWith("$kind:") && it.value.removeSuffix(".md") == old.removeSuffix(".md") }?.key?.substringAfter(':')
             ?: old.removeSuffix(".md").takeIf { it.startsWith("owu-") }?.removePrefix("owu-") ?: return
         libraryNames["$kind:$id"] = new ?: "__deleted__"; saveIndex()
