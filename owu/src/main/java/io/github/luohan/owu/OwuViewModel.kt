@@ -165,6 +165,13 @@ class OwuViewModel(application: Application) : AndroidViewModel(application) {
     fun webSearch(value: Boolean) { mutable.update { it.copy(webSearch = value) } }
     private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
     fun removeAttachment(id: String) { mutable.update { it.copy(attachments = it.attachments.filterNot { item -> item.string("id") == id }) } }
+    fun imageRequest(url: String): coil.request.ImageRequest {
+        val builder = coil.request.ImageRequest.Builder(getApplication()).data(url)
+        api?.let { connection ->
+            if (url.startsWith(connection.endpoint.url("api/v1/files/"))) builder.addHeader("Authorization", "Bearer ${connection.token}")
+        }
+        return builder.build()
+    }
     fun upload(uri: Uri) = action {
         val resolver = getApplication<Application>().contentResolver
         var name = "attachment"

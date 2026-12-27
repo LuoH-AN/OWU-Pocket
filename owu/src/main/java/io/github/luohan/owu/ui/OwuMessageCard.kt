@@ -62,6 +62,10 @@ fun OwuMessageCard(raw: JsonObject, state: OwuState, vm: OwuViewModel) {
         }
         raw.array("files").mapNotNull { it as? JsonObject }.forEach { file ->
             val url = file.string("url").ifBlank { state.root + "/api/v1/files/" + file.string("id") + "/content" }
+            if (file.string("type") == "image" || file.string("content_type").startsWith("image/")) {
+                coil.compose.AsyncImage(model = remember(url) { vm.imageRequest(url) }, contentDescription = file.string("name"),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp))
+            }
             TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) {
                 Icon(Icons.Default.AttachFile, null, Modifier.size(16.dp)); Text(file.string("name").ifBlank { "附件" })
             }

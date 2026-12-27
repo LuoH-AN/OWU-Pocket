@@ -41,6 +41,13 @@ class OwuApiTest {
             assertEquals("", parseStreamDelta(frames.single()).content)
         }
     }
+    @Test fun terminalSseWithoutTrailingNewlineStillCompletes() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: [DONE]")); server.start()
+            val frames = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t").completion(JsonObject(emptyMap())).toList()
+            assertTrue(frames.single().flag("done"))
+        }
+    }
     @Test fun rejectedApiKeyProducesActionablePermissionError() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"Access prohibited"}""")); server.start()

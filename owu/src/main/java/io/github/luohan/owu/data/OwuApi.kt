@@ -100,7 +100,11 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
                             return false
                         }
                         while (!source.exhausted()) {
-                            val line = source.readUtf8LineStrict(limit = 1024 * 1024)
+                            val line = try { source.readUtf8LineStrict(limit = 1024 * 1024) }
+                            catch (error: java.io.EOFException) {
+                                if (source.buffer.size > 1024 * 1024) throw error
+                                source.readUtf8()
+                            }
                             if (line.isEmpty()) { if (dispatch()) break }
                             else if (line.startsWith("data:")) {
                                 if (data.isNotEmpty()) data.append('\n')
