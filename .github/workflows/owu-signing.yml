@@ -1,0 +1,23 @@
+name: Preserve existing APK signing key
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: open-web-ui-signing-v1
+      - name: Encrypt existing signing key
+        env:
+          OWU_KEY_EXPORT_PASSWORD: ${{ secrets.OWU_KEY_EXPORT_PASSWORD }}
+        run: |
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -in "$HOME/.android/debug.keystore" -out signing.enc -pass env:OWU_KEY_EXPORT_PASSWORD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-signing-key
+          path: signing.enc
+          retention-days: 1

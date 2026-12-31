@@ -5,6 +5,7 @@ on:
     paths-ignore:
       - 'tests/**'
       - '.github/workflows/owu-ui.yml'
+      - '.github/workflows/owu-signing.yml'
   workflow_dispatch:
 permissions:
   contents: read
