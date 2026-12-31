@@ -36,6 +36,11 @@ class OpenWebUiBridge(
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
     private val folderStore = OpenWebUiFolders(indexPrefs)
     val folders: StateFlow<OwuFolderState> = folderStore.state
+    private val mutableMemories = MutableStateFlow<List<OwuMemory>>(emptyList())
+    val memories = mutableMemories.asStateFlow()
+    private val mutableMemoryError = MutableStateFlow<String?>(null)
+    val memoryError = mutableMemoryError.asStateFlow()
+    private var memoryFolderId: String? = null
     private val chatIds = ConcurrentHashMap<String, String>()
     private val messageIds = ConcurrentHashMap<String, String>()
     private val libraryNames = ConcurrentHashMap<String, String>()
@@ -46,7 +51,13 @@ class OpenWebUiBridge(
     private var fingerprint = ""
     private var identity = ""
     internal var userSettings = JsonObject(emptyMap())
-    internal var toolCatalog: List<OwuChoice> = emptyList()
+    private val mutableTools = MutableStateFlow<List<OwuChoice>>(emptyList())
+    val tools = mutableTools.asStateFlow()
+    internal var toolCatalog: List<OwuChoice>
+        get() = mutableTools.value
+        set(value) { mutableTools.value = value }
+    private val mutableMachines = MutableStateFlow<List<OwuChoice>>(emptyList())
+    val machines = mutableMachines.asStateFlow()
     internal var knowledgeCatalog: List<OwuChoice> = emptyList()
     private var syncJob: Job? = null
     private var started = false
@@ -68,7 +79,8 @@ class OpenWebUiBridge(
                 fingerprint = current
                 syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableActive.value = emptySet()
                 folderStore.reset()
-                if (config == null || key.isBlank()) return@collect
+                mutableMemories.value = emptyList()
+                if (config == null) return@collect
                 syncJob = scope.launch {
                     try {
                         val access = nativeAuth.connect(createClient(url, key), interactive = false)
@@ -92,13 +104,14 @@ class OpenWebUiBridge(
                             try { refreshChats() }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { delay(5000) }
+                            runCatching { refreshMemories() }
                             withContext(mirroringLibraries.asContextElement(true)) {
                                 runCatching { syncLibraries(connected, settings, memory, skills, context, libraryNames) }
                             }
                             delay(if (mutableActive.value.isNotEmpty() || owned.isNotEmpty()) 2000 else 10000)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) { com.newoether.agora.util.DebugLog.w("OpenWebUI", "OWU synchronization paused: ${error.javaClass.simpleName}") }
+                    catch (error: Exception) { OwuDiagnostics.error("SYNC ERROR", error, listOf(key)) }
                 }
             }
         }
@@ -138,6 +151,7 @@ class OpenWebUiBridge(
             while (isActive && api === connected) {
                 if (!keepSession(baseUrl, key, connected)) break
                 runCatching { refreshChats() }
+                runCatching { refreshMemories() }
                 withContext(mirroringLibraries.asContextElement(true)) {
                     runCatching { syncLibraries(connected, settings, memory, skills, context, libraryNames) }
                 }
@@ -198,7 +212,9 @@ class OpenWebUiBridge(
     }
     private suspend fun refreshModels(client: OwuApi, provider: String) {
         val models = client.models().toMutableList()
-        runCatching { client.machines() }.getOrDefault(emptyList()).forEach { machine ->
+        val availableMachines = runCatching { client.machines() }.getOrDefault(emptyList())
+        if (client === api) mutableMachines.value = availableMachines
+        availableMachines.forEach { machine ->
             models += runCatching { client.models(machine.id) }.getOrDefault(emptyList())
         }
         val unique = models.distinctBy { it.id }
@@ -252,7 +268,7 @@ class OpenWebUiBridge(
         ordered.forEach { (id, raw) ->
             val localId = localMessage(local, id)
             val previous = conversations.getMessage(localId)
-            val model = agoraMessage(raw)
+            val model = agoraMessage(if (!remote.active) JsonObject(raw + ("done" to JsonPrimitive(true))) else raw)
             val segments = model.segments.orEmpty() + MessageSegment("answer", model.text)
             val attachments = remoteAttachments(checkNotNull(api), raw, context)
             val parent = raw.string("parentId").takeIf { it in remote.messages }?.let { localMessage(local, it) }
@@ -296,6 +312,67 @@ class OpenWebUiBridge(
     suspend fun createFolder(name: String, parentId: String?) {
         val client = checkNotNull(api) { "请先连接 OWU" }
         folderStore.create(client, name, parentId) { api === client }
+    }
+    suspend fun browserLogin(baseUrl: String) {
+        val client = connection(baseUrl, "", interactive = true)
+        refreshModels(client, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)
+        refreshChats()
+    }
+    fun executionSettings(local: String?): OwuExecutionSettings {
+        local?.let { remoteChats[it]?.raw?.obj("chat") }?.let { stored ->
+            return OwuExecutionSettings(stored.string("machine_id"), stored.string("working_directory"),
+                (stored["tool_ids"] as? JsonArray)?.map { it.jsonPrimitive.content }
+                    ?: userSettings.obj("ui").array("tool_ids").map { it.jsonPrimitive.content })
+        }
+        val raw = indexPrefs.getString("$identity:execution:${local ?: "new"}", null)
+            ?: if (local != null && remoteChat(local) == null) indexPrefs.getString("$identity:execution:new", null) else null
+        if (raw != null) return runCatching { wireJson.decodeFromString<OwuExecutionSettings>(raw) }.getOrDefault(OwuExecutionSettings())
+        return OwuExecutionSettings(toolIds = userSettings.obj("ui").array("tool_ids").map { it.jsonPrimitive.content })
+    }
+    suspend fun saveExecutionSettings(local: String?, value: OwuExecutionSettings) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val patch = JsonObject(buildMap {
+            put("machine_id", value.machineId.j()); put("working_directory", value.directory.j())
+            value.toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
+        })
+        local?.let { owner -> remoteChat(owner)?.let { remote ->
+                val chat = client.updateChat(remote, patch)
+                check(client === api) { "OWU 连接已切换" }
+                remoteChats[owner] = chat
+            }
+        }
+        check(client === api) { "OWU 连接已切换" }
+        indexPrefs.edit().putString("$identity:execution:${local ?: "new"}", wireJson.encodeToString(value)).apply()
+    }
+    suspend fun refreshMemories(folderId: String? = memoryFolderId) {
+        memoryFolderId = folderId
+        val client = api ?: return
+        try {
+            val suffix = folderId?.let { "?folder_id=$it" }.orEmpty()
+            val value = client.json("api/v1/memories/$suffix")
+            val rows = OwuApi.choices(value).map { OwuMemory.parse(it.raw) }
+            if (api === client && memoryFolderId == folderId) {
+                mutableMemories.value = rows
+                mutableMemoryError.value = null
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { mutableMemoryError.value = error.message; throw error }
+    }
+    suspend fun saveMemory(original: OwuMemory?, content: String, type: String, path: String, folderId: String?) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val body = JsonObject(buildMap {
+            put("content", content.j()); put("type", type.j()); put("path", path.j())
+            if (original == null && folderId != null) put("folder_id", folderId.j())
+        })
+        client.json(if (original == null) "api/v1/memories/add" else "api/v1/memories/${original.id}/update", body)
+        check(api === client) { "OWU 连接已切换" }
+        refreshMemories(folderId)
+    }
+    suspend fun deleteMemory(memory: OwuMemory) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        client.json("api/v1/memories/${memory.id}", method = "DELETE")
+        check(api === client) { "OWU 连接已切换" }
+        refreshMemories()
     }
     suspend fun renameFolder(id: String, name: String) {
         val client = checkNotNull(api) { "请先连接 OWU" }

@@ -59,6 +59,7 @@ class AgoraApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.newoether.agora.owu.OwuDiagnostics.initialize(this)
         CrashReporter.install(this)
         if (PHONE_USE_SUPPORTED) {
             com.newoether.agora.phone.PhoneScreenTimeout.process(this).recoverOnAppEvents(this, startupScope)

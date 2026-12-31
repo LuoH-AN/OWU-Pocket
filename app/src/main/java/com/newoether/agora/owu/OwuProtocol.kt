@@ -4,6 +4,7 @@ import com.newoether.agora.model.ChatMessage
 import com.newoether.agora.model.MessageSegment
 import com.newoether.agora.model.MessageStatus
 import com.newoether.agora.model.Participant
+import com.newoether.agora.model.ToolExecutionStates
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -80,8 +81,14 @@ fun contentText(value: JsonElement?): String = when (value) {
 
 fun messageAnswer(raw: JsonObject): String {
     val output = raw.array("output").mapNotNull { it as? JsonObject }.filter { it.string("type") == "message" }
-    return if (output.isNotEmpty()) output.joinToString("\n") { contentText(it["content"]) } else contentText(raw["content"])
+    val text = if (output.isNotEmpty()) output.joinToString("\n") { contentText(it["content"]) } else contentText(raw["content"])
+    return if (raw.string("role") == "user") plainOwuUserText(text) else text
 }
+
+/** Display old automatically wrapped messages without changing the server's transcript. */
+fun plainOwuUserText(text: String): String = Regex(
+    "\\A<agora_user_message\\s+sent_date=\"[^\"]*\"\\s+sent_time=\"[^\"]*\">\\r?\\n([\\s\\S]*)\\r?\\n</agora_user_message>\\z"
+).matchEntire(text)?.groupValues?.get(1) ?: text
 
 fun messageThought(raw: JsonObject): String = raw.string("reasoning_content").ifBlank {
     raw.array("output").mapNotNull { it as? JsonObject }.filter { it.string("type") == "reasoning" }
@@ -101,9 +108,21 @@ fun agoraMessage(raw: JsonObject): ChatMessage {
     val thought = messageThought(raw)
     val segments = buildList {
         if (thought.isNotBlank()) add(MessageSegment("thought", thought))
-        raw.array("output").mapNotNull { it as? JsonObject }.filter { it.string("type") == "function_call" }.forEach {
-            add(MessageSegment("tool", content = it.string("name"), toolName = it.string("name"),
-                toolArgs = it.string("arguments"), toolCallId = it.string("call_id"), toolState = it.string("status")))
+        val output = raw.array("output").mapNotNull { it as? JsonObject }
+        output.filter { it.string("type") == "function_call" }.forEach { call ->
+            val id = call.string("call_id").ifBlank { call.string("id") }
+            val result = output.lastOrNull { it.string("type") == "function_call_output" && it.string("call_id") == id }
+            val state = when {
+                call.string("status") in setOf("failed", "rejected", "error") || result?.string("status") in setOf("failed", "rejected", "error") -> ToolExecutionStates.FAILED
+                call.string("status") in setOf("cancelled", "canceled", "stopped") -> ToolExecutionStates.STOPPED
+                result != null || call.string("status") in setOf("completed", "success", "succeeded") -> ToolExecutionStates.SUCCEEDED
+                raw.flag("done") -> ToolExecutionStates.STOPPED
+                else -> ToolExecutionStates.RUNNING
+            }
+            add(MessageSegment("tool", content = call.string("name"), toolName = call.string("name"),
+                toolArgs = contentText(call["arguments"]).ifBlank { call["arguments"]?.toString().orEmpty() }, toolCallId = id,
+                toolResult = result?.let { contentText(it["output"]).ifBlank { it["output"]?.toString().orEmpty() } },
+                toolState = state, toolDisplayName = call.string("name"), remoteToolSource = "open_web_ui"))
         }
     }
     return ChatMessage(id = raw.string("id"), parentId = raw.string("parentId").ifBlank { null }, text = messageAnswer(raw),

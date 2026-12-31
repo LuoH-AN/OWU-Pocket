@@ -17,7 +17,7 @@ class OpenWebUiProvider(
     override val nativeTextParsingAuthoritative: Boolean = true
     override suspend fun fetchModels(apiKey: String, baseUrl: String?): List<String> {
         // Validate API-key access through the model endpoint before requesting a human session.
-        bridge.discovery(baseUrl ?: defaultBaseUrl, apiKey).models()
+        if (apiKey.isNotBlank()) bridge.discovery(baseUrl ?: defaultBaseUrl, apiKey).models()
         val client = bridge.connection(baseUrl ?: defaultBaseUrl, apiKey, interactive = true)
         val models = client.models().toMutableList()
         runCatching { client.machines() }.getOrDefault(emptyList()).forEach { machine ->
@@ -42,16 +42,36 @@ class OpenWebUiProvider(
         return channelFlow {
         val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
         val resolved = config.requestResolver?.resolve(messages, config)
-        val input = resolved?.messages ?: messages
+        val input = (resolved?.messages ?: messages).map { message ->
+            if (message.participant == Participant.USER) {
+                val original = bridge.conversations.getMessage(message.id)?.text ?: message.text
+                message.copy(text = plainOwuUserText(original))
+            } else message
+        }
         val systemPrompt = resolved?.systemPrompt ?: config.systemPrompt
         val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
         val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
         val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OWU 请求需要用户消息")
         var chat = bridge.remoteChat(local)?.let { client.chat(it) }
-        val machine = if (config.modelId.startsWith("agent:")) config.modelId.split(':').getOrNull(1).orEmpty() else chat?.machineId.orEmpty()
+        val execution = bridge.executionSettings(local)
+        val machine = execution.machineId.ifBlank {
+            if (config.modelId.startsWith("agent:")) config.modelId.split(':').getOrNull(1).orEmpty() else chat?.machineId.orEmpty()
+        }
+        var requestModel = config.modelId
+        if (requestModel.startsWith("agent:") && machine.isNotBlank() && requestModel.split(':').getOrNull(1) != machine) {
+            val suffix = requestModel.split(':').drop(2).joinToString(":")
+            requestModel = client.models(machine).firstOrNull { it.id == "agent:$machine:$suffix" || it.id.endsWith(":$suffix") }?.id
+                ?: error("所选终端没有此模型，请选择该终端对应的模型")
+        }
         if (chat == null) {
-            chat = client.createChat(config.modelId, machine)
+            chat = client.createChat(requestModel, machine)
             bridge.bindChat(local, chat.id)
+            if (execution.directory.isNotBlank() || execution.toolIds != null) {
+                chat = client.updateChat(chat!!.id, JsonObject(buildMap {
+                    put("working_directory", execution.directory.j())
+                    execution.toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
+                }))
+            }
             // Forks and restored native transcripts keep their context when they first reach OWU.
             val previous = input.filter { it.id != user.id && it.participant in setOf(Participant.USER, Participant.MODEL) }
             if (previous.isNotEmpty()) {
@@ -87,13 +107,14 @@ class OpenWebUiProvider(
         bridge.socket.join(remoteChat.id)
         val stored = remoteChat.raw.obj("chat")
         val preferredTools = stored.array("tool_ids").ifEmpty { bridge.userSettings.obj("ui").array("tool_ids") }
-        val toolIds = preferredTools
+        val toolIds = execution.toolIds?.map(String::j) ?: preferredTools
         val body = JsonObject(buildMap {
-            put("model", config.modelId.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
+            put("model", requestModel.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
             put("id", responseId.j()); put("session_id", sid.j()); put("user_message", serverMessage)
             put("parent_id", user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull)
-            put("message_ids", JsonArray(listOf(jsonObject("model_id" to config.modelId.j(), "message_id" to responseId.j()))))
+            put("message_ids", JsonArray(listOf(jsonObject("model_id" to requestModel.j(), "message_id" to responseId.j()))))
             if (machine.isNotBlank()) put("machine_id", machine.j())
+            if (execution.directory.isNotBlank()) put("working_directory", execution.directory.j())
             put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
             put("features", JsonObject(stored.obj("features") + config.remoteFeatures.orEmpty()))
             put("params", JsonObject(stored.obj("params") + buildMap {
@@ -126,7 +147,9 @@ class OpenWebUiProvider(
                 if (seenTools[id] != update) {
                     seenTools[id] = update
                     send(StreamEvent.HostedToolCallUpdate(id, call.string("name"), call.string("arguments"),
-                        result = result?.let { contentText(it["output"]).ifBlank { it.toString() } }, isError = result?.string("status") in setOf("failed", "rejected")))
+                        result = result?.let { contentText(it["output"]).ifBlank { it["output"]?.toString().orEmpty() } }
+                            ?: "".takeIf { call.string("status") in setOf("completed", "success", "succeeded", "failed", "rejected") },
+                        isError = result?.string("status") in setOf("failed", "rejected") || call.string("status") in setOf("failed", "rejected")))
                 }
             }
             (raw.array("sources") + raw.array("citations")).mapNotNull { it as? JsonObject }.forEach { source ->
@@ -155,7 +178,11 @@ class OpenWebUiProvider(
             var failures = 0
             while (isActive && !done.isCompleted) {
                 delay(2000)
-                try { client.chat(remoteChat.id).messages[responseId]?.let { snapshot(it) }; failures = 0 }
+                try {
+                    val latest = client.chat(remoteChat.id)
+                    latest.messages[responseId]?.let { snapshot(if (!latest.active) JsonObject(it + ("done" to JsonPrimitive(true))) else it) }
+                    failures = 0
+                }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { if (++failures >= 5) done.completeExceptionally(error) }
             }

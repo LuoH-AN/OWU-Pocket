@@ -42,7 +42,7 @@ internal fun generatedImageAppearanceKey(
 ): String = "$messageId:generated-image:$detailIndex"
 
 private const val SEGMENT_GROUP_INNER_RADIUS_DP = 5
-private const val SEGMENT_GROUP_OUTER_RADIUS_DP = 24
+private const val SEGMENT_GROUP_OUTER_RADIUS_DP = 12
 
 @Composable
 internal fun rememberAnimatedSegmentGroupShape(

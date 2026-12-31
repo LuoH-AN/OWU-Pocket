@@ -24,7 +24,7 @@ internal class OwuNativeAuth(private val context: Context) {
     private var cached: Pair<String, Access>? = null
 
     private fun identity(api: OwuApi): String = MessageDigest.getInstance("SHA-256")
-        .digest((api.endpoint.root + "|" + api.token).toByteArray())
+        .digest(api.endpoint.root.toByteArray())
         .joinToString("") { "%02x".format(it) }
 
     suspend fun connect(original: OwuApi, interactive: Boolean): Access = mutex.withLock {
@@ -63,7 +63,7 @@ internal class OwuNativeAuth(private val context: Context) {
         try {
             return@withLock Access(original, original.user())
         } catch (error: OwuHttpException) {
-            if (!error.requiresHumanSession || !interactive) throw error
+            if (!interactive || (original.token.isNotBlank() && !error.requiresHumanSession)) throw error
         }
         record = authorize(original.withToken(""))
         file.write(record.toString())

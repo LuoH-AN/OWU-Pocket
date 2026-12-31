@@ -11,20 +11,6 @@ import java.io.File
 /** Existing Memory, Skills and Prompt screens receive OWU records rather than a second UI. */
 private val mirrored = java.util.concurrent.ConcurrentHashMap<String, String>()
 internal suspend fun syncLibraries(client: OwuApi, settings: SettingsRepository, memory: MemoryManager, skills: SkillManager, context: android.content.Context, names: Map<String, String>) {
-    val memories = runCatching { client.json("api/v1/memories/") as? JsonArray }.getOrNull().orEmpty().mapNotNull { it as? JsonObject }
-    memories.forEach { remote ->
-        val name = names["memory:${remote.string("id")}"] ?: "owu-${remote.string("id")}"
-        if (name == "__deleted__") { client.json("api/v1/memories/${remote.string("id")}", method = "DELETE"); return@forEach }
-        val content = remote.string("content")
-        val local = runCatching { memory.readFile(name) }.getOrNull()
-        val previous = mirrored[client.endpoint.root + name]
-        when {
-            local == null -> memory.createFile(name, content, remote.string("path").ifBlank { "Open Web UI" })
-            previous != null && local != previous && content == previous -> client.json("api/v1/memories/${remote.string("id")}/update", jsonObject("content" to local.j()))
-            local != content && (previous == null || local == previous) -> memory.editFile(name, content = content)
-        }
-        mirrored[client.endpoint.root + name] = if (local != null && previous != null && local != previous && content == previous) local else content
-    }
     val remoteSkills = runCatching { client.json("api/v1/skills/") as? JsonArray }.getOrNull().orEmpty().mapNotNull { it as? JsonObject }
     remoteSkills.forEach { remote ->
         val name = names["skill:${remote.string("id")}"] ?: "owu-${remote.string("id")}"

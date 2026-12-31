@@ -82,11 +82,12 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
     }
 
     suspend fun expand(client: OwuApi, id: String, expanded: Boolean, current: () -> Boolean) {
-        client.expandFolder(id, expanded)
         check(current()) { "OWU 连接已切换，请重新操作" }
         revision.incrementAndGet()
         mutableState.update { it.copy(expandedOverrides = it.expandedOverrides + (id to expanded)) }
         save()
+        // Expansion is navigation state. A slow or incompatible server must not freeze the drawer.
+        client.expandFolder(id, expanded)
     }
 
     suspend fun delete(client: OwuApi, id: String, current: () -> Boolean) {

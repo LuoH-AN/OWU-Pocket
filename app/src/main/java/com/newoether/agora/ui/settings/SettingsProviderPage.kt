@@ -40,14 +40,7 @@ private const val ADD_CUSTOM = 2
 
 @Composable
 fun SettingsProviderPage(viewModel: ChatViewModel, onBack: () -> Unit) {
-    val customs by viewModel.settings.customProviders.collectAsState()
-    val provider = customs.firstOrNull { it.id == com.newoether.agora.data.OPEN_WEB_UI_ID }
-    ProviderRemoteEditor(
-        providerName = provider?.name ?: com.newoether.agora.data.OPEN_WEB_UI_NAME,
-        viewModel = viewModel,
-        onBack = onBack,
-        onSaved = onBack,
-    )
+    OwuConnectionPage(viewModel, onBack)
 }
 
 internal data class ProviderStatus(val configured: Boolean, val summary: String)

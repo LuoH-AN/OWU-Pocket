@@ -373,6 +373,7 @@ internal fun SettingsDestination(
         return
     }
     when (category) {
+        "diagnostics" -> OwuDiagnosticsPage(onBack)
         "provider" -> SettingsProviderPage(viewModel, onBack)
         "prompts" -> SettingsPromptsPage(viewModel, onBack)
         "models" -> SettingsModelsPage(viewModel, onBack)
@@ -395,7 +396,7 @@ internal fun SettingsDestination(
         "titlegen" -> SettingsTitleGenPage(viewModel, onBack)
         "transcription" -> SettingsTranscriptionPage(viewModel, onBack)
         "search" -> SettingsSearchPage(viewModel, onBack)
-        "memory" -> SettingsMemoryPage(viewModel, onBack)
+        "memory" -> OwuMemoryPage(viewModel, onBack)
         "skills" -> SettingsSkillsPage(viewModel, onBack)
         "datacontrol" -> SettingsDataControlPage(viewModel, onBack)
         "usage" -> SettingsUsagePage(viewModel, onBack)

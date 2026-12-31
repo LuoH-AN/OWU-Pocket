@@ -275,13 +275,13 @@ internal fun MessageItem(
     }
 
     val backgroundColor = when (message.participant) {
-        Participant.USER -> MaterialTheme.colorScheme.primaryContainer
+        Participant.USER -> MaterialTheme.colorScheme.surfaceContainerHigh
         Participant.MODEL -> Color.Transparent
         Participant.ERROR -> MaterialTheme.colorScheme.errorContainer
     }
 
     val textColor = when (message.participant) {
-        Participant.USER -> MaterialTheme.colorScheme.onPrimaryContainer
+        Participant.USER -> MaterialTheme.colorScheme.onSurface
         Participant.MODEL -> MaterialTheme.colorScheme.onSurface
         Participant.ERROR -> MaterialTheme.colorScheme.onErrorContainer
     }
@@ -289,7 +289,7 @@ internal fun MessageItem(
     val shape = when (message.participant) {
         // Three matching large corners (27dp, capped at half the bubble's smaller side) and a 6dp tail;
         // a single-line bubble reads as a capsule.
-        Participant.USER -> UserBubbleShape()
+        Participant.USER -> RoundedCornerShape(16.dp)
         Participant.MODEL -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 20.dp)
         Participant.ERROR -> RoundedCornerShape(12.dp)
     }

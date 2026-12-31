@@ -208,8 +208,10 @@ class ProviderRegistry(
         return resolution?.effectiveBaseUrl ?: configuredBaseUrl
     }
 
-    fun isConfigured(providerName: String, activeKey: String): Boolean =
-        providerConfigurationIsValid(
+    fun isConfigured(providerName: String, activeKey: String): Boolean {
+        if (settings.customProviders.value.any { it.id == com.newoether.agora.data.OPEN_WEB_UI_ID && it.name == providerName })
+            return getInstanceOrNull(providerName) != null
+        return providerConfigurationIsValid(
             providerName = providerName,
             activeKey = activeKey,
             registered = getInstanceOrNull(providerName) != null,
@@ -218,6 +220,7 @@ class ProviderRegistry(
             debugProviderEnabled = isDebugProviderEnabled(),
             accountSignedIn = (getInstanceOrNull(providerName) as? OAuthBackedProvider)?.tokenSource?.signedIn,
         )
+    }
 
     fun providerForModel(modelId: String): String {
         if (modelId == DebugProvider.MODEL_ID) return DebugProvider.PROVIDER_NAME

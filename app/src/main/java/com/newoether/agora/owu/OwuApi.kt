@@ -22,7 +22,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     .connectTimeout(12, TimeUnit.SECONDS).readTimeout(5, TimeUnit.MINUTES).retryOnConnectionFailure(false).build()) {
     private fun request(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): Request {
         val builder = Request.Builder().url(endpoint.url(path)).header("Accept", "application/json")
-            .header("User-Agent", "Open-Web-UI/1.1.1 Android Agora")
+            .header("User-Agent", "OpenWebUI-Android")
         if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
         val requestBody = body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         return builder.method(method, requestBody).build()
@@ -47,11 +47,32 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     }
 
     suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
-        client.newCall(request(path, body, method)).execute().use { response ->
-            requireSuccess(response)
-            val source = response.body.source()
-            require(!source.request(16L * 1024 * 1024 + 1)) { "OWU 返回的数据过大，请缩小请求范围" }
-            wireJson.parseToJsonElement(source.readUtf8().ifBlank { "{}" })
+        val id = OwuDiagnostics.requestId()
+        val started = System.nanoTime()
+        val secrets = listOf(token)
+        OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${body ?: ""}", secrets)
+        try {
+            client.newCall(request(path, body, method)).execute().use { response ->
+                val source = response.body.source()
+                require(!source.request(16L * 1024 * 1024 + 1)) { "OWU 返回的数据过大，请缩小请求范围" }
+                val text = source.readUtf8().removePrefix("\uFEFF").trim()
+                OwuDiagnostics.record("RESPONSE $id", "HTTP ${response.code} ${response.header("Content-Type")} ${(System.nanoTime() - started) / 1_000_000}ms\n$text", secrets)
+                if (!response.isSuccessful) {
+                    val detail = runCatching { wireJson.parseToJsonElement(text).jsonObject["detail"] }.getOrNull()
+                    throw OwuHttpException(response.code, contentText(detail).ifBlank { "OWU 请求失败：HTTP ${response.code}（$path），详见请求日志" }, contentText(detail))
+                }
+                if (text.isEmpty()) return@use JsonNull
+                try {
+                    val parsed = wireJson.parseToJsonElement(text)
+                    if (parsed is JsonPrimitive && parsed.isString && parsed.content.trim().firstOrNull() in listOf('{', '['))
+                        wireJson.parseToJsonElement(parsed.content) else parsed
+                } catch (error: Exception) {
+                    throw IOException("OWU 返回了无法解析的 JSON（HTTP ${response.code}，$path）。请打开设置 → 请求与错误日志，复制报告。", error)
+                }
+            }
+        } catch (error: Exception) {
+            OwuDiagnostics.error("ERROR $id $method $path", error, secrets)
+            throw error
         }
     }
 
@@ -76,8 +97,13 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         }
         return rows.values.toList()
     }
-    suspend fun folders(): List<OwuFolder> = (json("api/v1/folders/") as JsonArray)
-        .map { OwuFolder.parse(it.jsonObject) }.filter { it.id.isNotBlank() }
+    suspend fun folders(): List<OwuFolder> {
+        val value = json("api/v1/folders/")
+        check(value is JsonArray || value is JsonObject && listOf("data", "items", "folders").any { value[it] is JsonArray }) {
+            "OWU 未返回分组列表，请查看请求与错误日志"
+        }
+        return choices(value).map { OwuFolder.parse(it.raw) }
+    }
     suspend fun createFolder(name: String, parentId: String?): OwuFolder = OwuFolder.parse(json("api/v1/folders/",
         jsonObject("name" to name.j(), "parent_id" to (parentId?.j() ?: JsonNull))).jsonObject)
     suspend fun renameFolder(id: String, name: String) {
@@ -147,6 +173,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
 
     /** The current OWU returns run_ids with Socket.IO; compatible versions can return SSE. */
     fun completion(body: JsonObject): Flow<JsonObject> = callbackFlow {
+        OwuDiagnostics.record("CHAT REQUEST", body.toString(), listOf(token))
         val call = client.newCall(request("api/chat/completions", body))
         val reader = launch(Dispatchers.IO) {
             try {
@@ -180,7 +207,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
                     }
                 }
                 close()
-            } catch (error: Exception) { close(error) }
+            } catch (error: Exception) { OwuDiagnostics.error("CHAT ERROR", error, listOf(token)); close(error) }
         }
         awaitClose { call.cancel(); reader.cancel() }
     }
@@ -189,7 +216,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         fun choices(value: JsonElement, title: Boolean = false): List<OwuChoice> {
             val array = when (value) {
                 is JsonArray -> value
-                is JsonObject -> (value["data"] ?: value["items"] ?: value["tools"]) as? JsonArray ?: JsonArray(emptyList())
+                is JsonObject -> (value["data"] ?: value["items"] ?: value["tools"] ?: value["folders"]) as? JsonArray ?: JsonArray(emptyList())
                 else -> JsonArray(emptyList())
             }
             return array.mapNotNull { it as? JsonObject }.mapNotNull { item ->

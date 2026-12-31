@@ -39,8 +39,8 @@ android {
         applicationId = "io.github.luohan.openwebui"
         minSdk = 26
         targetSdk = 36
-        versionCode = 46
-        versionName = "1.2.0"
+        versionCode = 47
+        versionName = "1.3.0"
 
 
         ndk {
@@ -58,14 +58,14 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file(keystoreProperties.getProperty("storeFile", "."))
-            storePassword = keystoreProperties.getProperty("storePassword", "")
-            keyAlias = keystoreProperties.getProperty("keyAlias", "")
-            keyPassword = keystoreProperties.getProperty("keyPassword", "")
+            storeFile = file(System.getenv("OWU_SIGNING_STORE_FILE") ?: keystoreProperties.getProperty("storeFile", "."))
+            storePassword = System.getenv("OWU_SIGNING_PASSWORD") ?: keystoreProperties.getProperty("storePassword", "")
+            keyAlias = System.getenv("OWU_SIGNING_ALIAS") ?: keystoreProperties.getProperty("keyAlias", "")
+            keyPassword = System.getenv("OWU_SIGNING_PASSWORD") ?: keystoreProperties.getProperty("keyPassword", "")
         }
     }
 
-    val hasKeystore = keystoreProperties.getProperty("storeFile", ".").let { it != "." }
+    val hasKeystore = !System.getenv("OWU_SIGNING_STORE_FILE").isNullOrBlank() || keystoreProperties.getProperty("storeFile", ".").let { it != "." }
     val releaseSigning = if (hasKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
 
     buildTypes {

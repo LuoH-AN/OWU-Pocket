@@ -10,4 +10,26 @@
     <string name="owu_open_server">打开 Open WebUI</string>
     <string name="owu_delete_folder">删除分组“%1$s”？</string>
     <string name="owu_delete_folder_description">此分组及子分组将被删除，会话移至未分组。Open WebUI 同时清理分组关联的任务、记忆和资源。此操作无法撤销。</string>
+    <string name="owu_diagnostics">请求与错误日志</string>
+    <string name="owu_diagnostics_description">自动记录请求地址、返回内容摘要和错误，隐藏登录凭据。出现问题时可复制或分享报告，无需开启调试模式。</string>
+    <string name="owu_copy_report">复制报告</string>
+    <string name="owu_share_report">分享报告</string>
+    <string name="owu_clear_logs">清空</string>
+    <string name="owu_errors_only">仅显示错误</string>
+    <string name="owu_browser_login">网页登录</string>
+    <string name="owu_browser_login_description">填写 OpenWebUI 地址，点击后在其网页上登录，无需 API Key。</string>
+    <string name="owu_connection_address">OpenWebUI 地址</string>
+    <string name="owu_connected">已连接</string>
+    <string name="owu_author">作者：LuoH-AN</string>
+    <string name="owu_acknowledgment">感谢 Agora 提供原始安卓界面。</string>
+    <string name="owu_terminal">终端</string>
+    <string name="owu_working_directory">工作目录</string>
+    <string name="owu_server_default">服务端默认</string>
+    <string name="owu_memory_type_user">用户记忆</string>
+    <string name="owu_memory_type_context">上下文记忆</string>
+    <string name="owu_memory_path">记忆分类路径</string>
+    <string name="owu_memory_content">内容</string>
+    <string name="owu_new_memory">新建记忆</string>
+    <string name="owu_refresh">刷新</string>
+    <string name="owu_account_memories">账户记忆</string>
 </resources>

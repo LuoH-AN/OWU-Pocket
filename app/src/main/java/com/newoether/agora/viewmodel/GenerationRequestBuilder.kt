@@ -59,7 +59,8 @@ class GenerationRequestBuilder(
     internal fun resolveProviderKey(modelId: String, report: (String) -> Unit): ProviderKey? {
         val providerName = providerRegistry.providerForModel(modelId)
         val activeKey = settings.resolveActiveKey(providerName) ?: ""
-        if (!providerRegistry.isConfigured(providerName, activeKey)) {
+        val isOwu = settings.customProviders.value.any { it.id == com.newoether.agora.data.OPEN_WEB_UI_ID && it.name == providerName }
+        if (!isOwu && !providerRegistry.isConfigured(providerName, activeKey)) {
             val displayProviderName = providerDisplayName(
                 providerName,
                 settings.customProviders.value,

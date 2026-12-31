@@ -44,10 +44,15 @@ class OwuSocket {
             events.tryEmit(jsonObject("data" to jsonObject("type" to "client:reconnected".j())))
         }
         created.on(Socket.EVENT_DISCONNECT) { connected.value = false }
-        created.on(Socket.EVENT_CONNECT_ERROR) { connected.value = false }
+        created.on(Socket.EVENT_CONNECT_ERROR) { args ->
+            connected.value = false
+            OwuDiagnostics.record("SOCKET ERROR", args.joinToString(), listOf(session.token))
+        }
         created.on("events") { args ->
             args.firstOrNull()?.let { item ->
-                runCatching { wireJson.parseToJsonElement(item.toString()).jsonObject }.getOrNull()?.let { envelope ->
+                runCatching { wireJson.parseToJsonElement(item.toString()).jsonObject }
+                    .onFailure { OwuDiagnostics.error("SOCKET JSON ERROR", it, listOf(session.token)) }
+                    .getOrNull()?.let { envelope ->
                     val ack = args.lastOrNull() as? Ack
                     val event = envelope.obj("data")
                     if (ack != null && event.string("type") in setOf("request:user_input", "confirmation", "input")) {
