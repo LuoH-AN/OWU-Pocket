@@ -120,16 +120,6 @@ private val DrawerListTopInset = DrawerHeaderBarHeight + 8.dp
 /** Tasks / Remote / New Chat own the first list row, so every list index moves by this much. */
 private const val DrawerActionRows = 1
 
-internal fun drawerConversationKeys(conversations: List<ChatConversation>): List<String> {
-    val (pinned, ordinary) = conversations.partition { it.isPinned }
-    return buildList {
-        if (pinned.isNotEmpty()) add("section:pinned")
-        pinned.forEach { add("conversation:${it.id}") }
-        if (pinned.isNotEmpty() && ordinary.isNotEmpty()) add("section:conversations")
-        ordinary.forEach { add("conversation:${it.id}") }
-    }
-}
-
 internal fun isDrawerListAtTop(
     firstVisibleItemIndex: Int,
     firstVisibleItemScrollOffsetPx: Int,
