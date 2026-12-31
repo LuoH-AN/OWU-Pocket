@@ -142,9 +142,12 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
         }
     }
-    if (openWebUiTestOnly) sourceSets.getByName("test").java.setSrcDirs(
-        listOf("src/test/java/com/newoether/agora/owu"),
-    )
+    if (openWebUiTestOnly) sourceSets.getByName("test").apply {
+        val owuTestSources = listOf("src/test/java/com/newoether/agora/owu")
+        java.setSrcDirs(owuTestSources)
+        // AGP's built-in Kotlin compiler has its own source directories.
+        kotlin.setSrcDirs(owuTestSources)
+    }
 }
 
 // Proot binaries (libproot_exec.so, libproot_loader.so, libtalloc.so) are
