@@ -3,10 +3,17 @@ package com.newoether.agora.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MoreVert
+import com.newoether.agora.ui.components.AgoraDropdownMenu
+import com.newoether.agora.ui.components.AgoraDropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
 import com.newoether.agora.owu.OwuMemory
@@ -16,6 +23,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+    val account by viewModel.openWebUi.account.collectAsState()
     val records by viewModel.openWebUi.memories.collectAsState()
     val error by viewModel.openWebUi.memoryError.collectAsState()
     val folders by viewModel.openWebUi.folders.collectAsState()
@@ -24,7 +32,7 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var editor by remember { mutableStateOf<OwuMemory?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<OwuMemory?>(null) }
-    val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    val expanded = remember(account?.id, folderId) { mutableStateMapOf<String, Boolean>() }
     val coroutine = rememberCoroutineScope()
     LaunchedEffect(folderId) { runCatching { viewModel.openWebUi.refreshMemories(folderId) } }
     if (creating || editor != null) OwuMemoryEditor(editor, folderId, viewModel) { creating = false; editor = null }
@@ -46,21 +54,24 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     }
     CollapsingSettingsLazyScaffold(title = stringResource(R.string.settings_memory), onBack = onBack) {
         item {
-            Box {
-                TextButton(onClick = { scopeMenu = true }) {
-                    Text(folderId?.let { folders.path(it) } ?: stringResource(R.string.owu_account_memories))
-                }
-                DropdownMenu(scopeMenu, onDismissRequest = { scopeMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.owu_account_memories)) }, onClick = { folderId = null; scopeMenu = false })
-                    folders.tree().forEach { (folder, _) ->
-                        DropdownMenuItem(text = { Text(folders.path(folder.id)) }, onClick = { folderId = folder.id; scopeMenu = false })
+            SettingsGroup(title = stringResource(R.string.settings_memory), items = listOf({
+                Box {
+                    SettingsItem(headlineContent = { Text(folderId?.let { folders.path(it) } ?: stringResource(R.string.owu_account_memories)) },
+                        leadingContent = { Icon(Icons.Rounded.Folder, null) }, modifier = Modifier.clickable { scopeMenu = true })
+                    AgoraDropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
+                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_account_memories)) }, onClick = { folderId = null; scopeMenu = false })
+                        folders.tree().forEach { (folder, _) ->
+                            AgoraDropdownMenuItem(text = { Text(folders.path(folder.id)) }, onClick = { folderId = folder.id; scopeMenu = false })
+                        }
                     }
                 }
-            }
-            Row {
-                TextButton(onClick = { creating = true }) { Text(stringResource(R.string.owu_new_memory)) }
-                TextButton(onClick = { coroutine.launch { runCatching { viewModel.openWebUi.refreshMemories(folderId) } } }) { Text(stringResource(R.string.owu_refresh)) }
-            }
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_new_memory)) }, modifier = Modifier.clickable { creating = true })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_refresh)) }, modifier = Modifier.clickable {
+                    coroutine.launch { runCatching { viewModel.openWebUi.refreshMemories(folderId) } }
+                })
+            }))
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         }
         for (type in listOf("user", "context")) {
@@ -72,22 +83,37 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             }
             for ((path, entries) in typed.groupBy { it.path }.toSortedMap()) {
                 val key = "$type:$path"
+                val preferenceKey = "memory:${folderId ?: "account"}:$key"
+                val open = expanded[key] ?: viewModel.openWebUi.preference(preferenceKey)
                 item(key = "path:$key") {
-                    val open = expanded[key] ?: true
-                    Text("${if (open) "▾" else "▸"} ${path.ifBlank { stringResource(R.string.owu_ungrouped) }} (${entries.size})",
-                        Modifier.fillMaxWidth().clickable { expanded[key] = !open }.padding(horizontal = 16.dp, vertical = 12.dp), fontWeight = FontWeight.Medium)
+                    SettingsGroup(title = path.ifBlank { stringResource(R.string.owu_ungrouped) }, items = listOf {
+                        SettingsItem(headlineContent = { Text(path.ifBlank { stringResource(R.string.owu_ungrouped) }) },
+                            leadingContent = { Icon(Icons.Rounded.Folder, null) }, supportingContent = { Text(entries.size.toString()) },
+                            modifier = Modifier.clickable {
+                                expanded[key] = !open
+                                viewModel.openWebUi.setPreference(preferenceKey, !open)
+                            })
+                    })
                 }
-                if (expanded[key] != false) entries.forEach { memory ->
+                if (open) entries.forEachIndexed { index, memory ->
                     item(key = "memory:${memory.id}") {
-                        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clickable { editor = memory }) {
-                            Text(memory.content, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                            Row {
-                                TextButton(onClick = { editor = memory }) { Text(stringResource(R.string.provider_edit)) }
-                                TextButton(onClick = { deleting = memory }) { Text(stringResource(R.string.delete)) }
-                            }
+                        SettingsGroupRow(index, entries.size) {
+                            SettingsItem(headlineContent = { Text(memory.content, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                                leadingContent = { Icon(Icons.Rounded.Description, null) },
+                                trailingContent = {
+                                    var menu by remember { mutableStateOf(false) }
+                                    Box {
+                                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.menu)) }
+                                        AgoraDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, onClick = { menu = false; editor = memory })
+                                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deleting = memory })
+                                        }
+                                    }
+                                }, modifier = Modifier.clickable { editor = memory })
                         }
                     }
                 }
+
             }
         }
     }
@@ -103,12 +129,10 @@ private fun OwuMemoryEditor(original: OwuMemory?, folderId: String?, viewModel: 
     val scope = rememberCoroutineScope()
     AlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text(stringResource(R.string.settings_memory)) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row {
-                RadioButton(type == "user", { type = "user" }, enabled = !busy)
-                Text(stringResource(R.string.owu_memory_type_user), Modifier.padding(top = 12.dp))
-                RadioButton(type == "context", { type = "context" }, enabled = !busy)
-                Text(stringResource(R.string.owu_memory_type_context), Modifier.padding(top = 12.dp))
-            }
+            SettingsChoiceItem(titleRes = R.string.owu_memory_type, descRes = R.string.owu_memory_type,
+                icon = Icons.Rounded.Description, selected = type,
+                choices = listOf("user" to R.string.owu_memory_type_user, "context" to R.string.owu_memory_type_context),
+                enabled = { !busy }, onSelect = { type = it })
             OutlinedTextField(path, { path = it }, singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.owu_memory_path)) })
             OutlinedTextField(content, { content = it }, enabled = !busy, minLines = 3, maxLines = 8, label = { Text(stringResource(R.string.owu_memory_content)) })
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

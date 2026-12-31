@@ -30,6 +30,17 @@ class OpenWebUiBridge(
 ) {
     internal var api: OwuApi? = null
     private val nativeAuth = OwuNativeAuth(context)
+    private val mutableAccount = MutableStateFlow<OwuAccount?>(null)
+    val account = mutableAccount.asStateFlow()
+    private val mutableConnectionError = MutableStateFlow<String?>(null)
+    val connectionError = mutableConnectionError.asStateFlow()
+    private fun accountConnected(client: OwuApi, user: JsonObject) {
+        mutableAccount.value = OwuAccount(user.string("id"), user.string("name"), user.string("email"),
+            user.string("profile_image_url"), client.endpoint.root)
+        mutableConnectionError.value = null
+    }
+    fun preference(key: String, default: Boolean = true): Boolean = indexPrefs.getBoolean("$identity:ui:$key", default)
+    fun setPreference(key: String, value: Boolean) { indexPrefs.edit().putBoolean("$identity:ui:$key", value).apply() }
     private var configuredKey = ""
     internal val socket = OwuSocket()
     internal val remoteChats = ConcurrentHashMap<String, OwuChat>()
@@ -86,6 +97,7 @@ class OpenWebUiBridge(
                         val access = nativeAuth.connect(createClient(url, key), interactive = false)
                         val connected = access.api
                         val user = access.user
+                        accountConnected(connected, user)
                         configuredKey = key
                         identity = connected.endpoint.root + "|" + user.string("id")
                         folderStore.selectIdentity(identity)
@@ -111,7 +123,7 @@ class OpenWebUiBridge(
                             delay(if (mutableActive.value.isNotEmpty() || owned.isNotEmpty()) 2000 else 10000)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) { OwuDiagnostics.error("SYNC ERROR", error, listOf(key)) }
+                    catch (error: Exception) { mutableConnectionError.value = error.message; OwuDiagnostics.error("SYNC ERROR", error, listOf(key)) }
                 }
             }
         }
@@ -131,6 +143,7 @@ class OpenWebUiBridge(
             syncJob?.isActive == true && socket.connected.value }?.let { return it }
         syncJob?.cancel()
         val user = access.user
+        accountConnected(connected, user)
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
             identity = nextIdentity
@@ -228,9 +241,11 @@ class OpenWebUiBridge(
         val client = api ?: return
         val rows = client.allChats()
         if (client !== api) return
-        val memberships = rows.distinctBy { it.id }.associate { row ->
-            localChat(row.id) to row.raw.string("folder_id").takeIf(String::isNotBlank)
-        }
+        val memberships = rows.distinctBy { it.id }.mapNotNull { row ->
+            val local = localChat(row.id)
+            val metadata = row.raw.takeIf { "folder_id" in it } ?: remoteChats[local]?.raw?.takeIf { "folder_id" in it }
+            metadata?.let { local to it.string("folder_id").takeIf(String::isNotBlank) }
+        }.toMap()
         folderStore.refresh(client, memberships) { client === api }
         val remoteActive = linkedSetOf<String>()
         for (row in rows.distinctBy { it.id }) {
@@ -242,6 +257,7 @@ class OpenWebUiBridge(
             val chat = client.chat(row.id)
             if (client !== api) return
             remoteChats[local] = chat
+            folderStore.recordChat(local, chat.raw.string("folder_id").takeIf(String::isNotBlank))
             if (chat.active) remoteActive += local
             project(local, chat)
             pendingCalls(chat.messages[chat.currentId] ?: JsonObject(emptyMap())).forEach { call ->
@@ -269,7 +285,7 @@ class OpenWebUiBridge(
             val localId = localMessage(local, id)
             val previous = conversations.getMessage(localId)
             val model = agoraMessage(if (!remote.active) JsonObject(raw + ("done" to JsonPrimitive(true))) else raw)
-            val segments = model.segments.orEmpty() + MessageSegment("answer", model.text)
+            val segments = model.segments.orEmpty()
             val attachments = remoteAttachments(checkNotNull(api), raw, context)
             val parent = raw.string("parentId").takeIf { it in remote.messages }?.let { localMessage(local, it) }
             val root = previous?.runId ?: stable("run:$local:$id")
@@ -316,7 +332,7 @@ class OpenWebUiBridge(
     suspend fun browserLogin(baseUrl: String) {
         val client = connection(baseUrl, "", interactive = true)
         refreshModels(client, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)
-        refreshChats()
+        scope.launch { runCatching { refreshChats() } }
     }
     fun executionSettings(local: String?): OwuExecutionSettings {
         local?.let { remoteChats[it]?.raw?.obj("chat") }?.let { stored ->
@@ -380,7 +396,21 @@ class OpenWebUiBridge(
     }
     suspend fun expandFolder(id: String, expanded: Boolean) {
         val client = checkNotNull(api) { "请先连接 OWU" }
-        folderStore.expand(client, id, expanded) { api === client }
+        try { folderStore.expand(client, id, expanded) { api === client } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { OwuDiagnostics.error("FOLDER EXPANSION ERROR", error) }
+        if (expanded && api === client) {
+            val shared = folderStore.state.value.folders.firstOrNull { it.id == id }?.ownerId?.let { it != mutableAccount.value?.id } == true
+            for (row in client.folderChats(id, shared)) {
+                if (api !== client) return
+                val local = localChat(row.id)
+                val chat = client.chat(row.id)
+                if (api !== client) return
+                remoteChats[local] = chat
+                folderStore.recordChat(local, if ("folder_id" in chat.raw) chat.raw.string("folder_id").takeIf(String::isNotBlank) else id)
+                project(local, chat)
+            }
+        }
     }
     suspend fun deleteFolder(id: String) {
         val client = checkNotNull(api) { "请先连接 OWU" }

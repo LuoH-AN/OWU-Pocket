@@ -92,6 +92,7 @@ internal class ProviderPassRunner(
                     providerError = event.error
                 }
                 is StreamEvent.TextChunk,
+                is StreamEvent.SegmentsSnapshot,
                 is StreamEvent.CitationUpdate,
                 is StreamEvent.ThoughtChunk,
                 is StreamEvent.HostedToolCallUpdate,

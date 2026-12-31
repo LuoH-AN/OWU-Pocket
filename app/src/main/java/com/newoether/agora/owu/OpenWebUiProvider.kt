@@ -132,26 +132,14 @@ class OpenWebUiProvider(
         val done = CompletableDeferred<Unit>()
         var text = ""; var thought = ""
         var receipt = false
-        val seenTools = mutableMapOf<String, String>()
-        suspend fun snapshot(raw: JsonObject) {
+        val snapshots = java.util.concurrent.atomic.AtomicReference(JsonObject(emptyMap()))
+        suspend fun snapshot(update: JsonObject) {
+            val raw = snapshots.updateAndGet { mergeOwuSnapshot(it, update) }
             raw.obj("error").string("content").takeIf(String::isNotBlank)?.let { error(it) }
-            val answer = messageAnswer(raw)
-            if (answer.startsWith(text) && answer.length > text.length) { send(StreamEvent.TextChunk(answer.substring(text.length))); text = answer }
-            val reasoning = messageThought(raw)
-            if (reasoning.startsWith(thought) && reasoning.length > thought.length) { send(StreamEvent.ThoughtChunk(reasoning.substring(thought.length))); thought = reasoning }
-            val output = raw.array("output").mapNotNull { it as? JsonObject }
-            output.filter { it.string("type") == "function_call" }.forEach { call ->
-                val id = call.string("call_id").ifBlank { call.string("id") }
-                val result = output.lastOrNull { it.string("type") == "function_call_output" && it.string("call_id") == id }
-                val update = call.toString() + result.toString()
-                if (seenTools[id] != update) {
-                    seenTools[id] = update
-                    send(StreamEvent.HostedToolCallUpdate(id, call.string("name"), call.string("arguments"),
-                        result = result?.let { contentText(it["output"]).ifBlank { it["output"]?.toString().orEmpty() } }
-                            ?: "".takeIf { call.string("status") in setOf("completed", "success", "succeeded", "failed", "rejected") },
-                        isError = result?.string("status") in setOf("failed", "rejected") || call.string("status") in setOf("failed", "rejected")))
-                }
-            }
+            val segments = owuSegments(raw)
+            text = segments.filter { it.type == "answer" }.joinToString("\n") { it.content }
+            thought = segments.filter { it.type == "thought" }.joinToString("\n") { it.content }
+            send(StreamEvent.SegmentsSnapshot(segments, raw.flag("done")))
             (raw.array("sources") + raw.array("citations")).mapNotNull { it as? JsonObject }.forEach { source ->
                 val info = source.obj("source")
                 CitationPolicy.create("open_web_ui", "web", title = info.string("name"), url = info.string("url"),

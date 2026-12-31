@@ -10,6 +10,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwuApiTest {
+    @Test fun folderChatEndpointDoesNotNeedFolderIdsInTitleRows() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""[{"id":"inside","title":"Inside"}]"""))
+            server.enqueue(MockResponse().setBody("[]"))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
+            assertEquals("inside", api.folderChats("f").single().id)
+            assertEquals("/api/v1/chats/folder/f/list?page=1&sort_by=updated_at", server.takeRequest().path)
+            assertEquals("/api/v1/chats/folder/f/list?page=2&sort_by=updated_at", server.takeRequest().path)
+        }
+    }
+
     @Test fun foldersUseNativeFormsAndMovingOutSendsJsonNull() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"id":"f","name":"Work","parent_id":"parent"}"""))

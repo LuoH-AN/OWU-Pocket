@@ -32,4 +32,6 @@
     <string name="owu_new_memory">新建记忆</string>
     <string name="owu_refresh">刷新</string>
     <string name="owu_account_memories">账户记忆</string>
+    <string name="owu_full_report">分享文件，包含完整脱敏请求、响应和错误。</string>
+    <string name="owu_memory_type">记忆类型</string>
 </resources>

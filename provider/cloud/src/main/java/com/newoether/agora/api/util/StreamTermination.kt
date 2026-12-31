@@ -128,6 +128,7 @@ private fun Throwable.retryableNetworkError(): GenerationError? {
  * failed attempt before replay, preserving earlier completed tool passes.
  */
 fun StreamEvent.carriesModelOutput(): Boolean = when (this) {
+    is StreamEvent.SegmentsSnapshot -> segments.isNotEmpty()
     is StreamEvent.TextChunk -> text.isNotBlank()
     is StreamEvent.CitationUpdate -> false
     is StreamEvent.ThoughtChunk -> thought.isNotBlank() || signature != null
@@ -142,6 +143,7 @@ fun StreamEvent.carriesModelOutput(): Boolean = when (this) {
 
 /** Substantive answer output, as opposed to thinking that never reached a reply. */
 fun StreamEvent.carriesAnswerOutput(): Boolean = when (this) {
+    is StreamEvent.SegmentsSnapshot -> segments.any { it.type == "answer" && it.content.isNotBlank() || it.type == "tool" }
     is StreamEvent.TextChunk -> text.isNotBlank()
     is StreamEvent.HostedToolCallUpdate,
     is StreamEvent.ToolCallUpdate,

@@ -42,7 +42,7 @@ internal fun generatedImageAppearanceKey(
 ): String = "$messageId:generated-image:$detailIndex"
 
 private const val SEGMENT_GROUP_INNER_RADIUS_DP = 5
-private const val SEGMENT_GROUP_OUTER_RADIUS_DP = 12
+private const val SEGMENT_GROUP_OUTER_RADIUS_DP = 24
 
 @Composable
 internal fun rememberAnimatedSegmentGroupShape(
@@ -126,7 +126,7 @@ internal fun segmentAppearanceKey(
     messageId: String,
     mergedIndex: Int,
     segment: MessageSegment,
-): String = "$messageId:segment:$mergedIndex:${segment.type}"
+): String = "$messageId:segment:${segment.providerItemId ?: mergedIndex.toString()}:${segment.type}"
 
 /**
  * Stable identity for one non-answer segment across compact, grouped, and timeline layouts.
@@ -138,7 +138,7 @@ internal fun detailSegmentAppearanceKey(
     messageId: String,
     detailIndex: Int,
     segment: MessageSegment,
-): String = "$messageId:detail-segment:$detailIndex:${segment.type}"
+): String = "$messageId:detail-segment:${segment.providerItemId ?: detailIndex.toString()}:${segment.type}"
 
 internal fun compactSegmentBlockAppearanceKey(messageId: String): String =
     "$messageId:compact"

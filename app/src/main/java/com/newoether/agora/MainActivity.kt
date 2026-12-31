@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         var startupReady = false
         splashScreen.setKeepOnScreenCondition { !startupReady && !isDestroyed && !isFinishing }
+        splashScreen.setOnExitAnimationListener { it.remove() }
         super.onCreate(savedInstanceState)
         val restoredProcessText = savedStateRegistry.consumeRestoredStateForKey(ProcessTextInbox.SAVED_STATE_KEY)
         processTextInbox.restore(restoredProcessText)
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
                 val activity = LocalActivity.current
 
                 if (needsErrorDialog) {
+                    SideEffect { startupReady = true }
                     val databaseScope = rememberCoroutineScope()
                     var clearingDatabase by remember { mutableStateOf(false) }
                     AlertDialog(
@@ -183,20 +185,22 @@ class MainActivity : ComponentActivity() {
                     val factory = remember { container.chatViewModelFactory() }
                     val viewModel: ChatViewModel = viewModel(factory = factory)
 
+                    val startupConversations by viewModel.conversations.collectAsState()
+                    LaunchedEffect(showOnboarding, startupConversations) {
+                        if (showOnboarding != null && startupConversations != null) startupReady = true
+                    }
                     when (showOnboarding) {
-                        null -> { /* loading — splash screen covers this */ }
-                        true -> {
-                            WelcomeScreen(
-                                onComplete = {
-                                    onboardingScope.launch {
-                                        settingsManager.saveOnboardingCompleted(true)
-                                    }
+                        null -> Unit
+                        true -> com.newoether.agora.ui.settings.OwuConnectionPage(
+                            viewModel = viewModel,
+                            onBack = { activity?.finish() },
+                            onConnected = {
+                                onboardingScope.launch {
+                                    settingsManager.saveOnboardingCompleted(true)
                                     showOnboarding = false
-                                },
-                                isDarkTheme = isDark,
-                                viewModel = viewModel
-                            )
-                        }
+                                }
+                            },
+                        )
                         false -> {
                             val processTextRequests by processTextInbox.requests.collectAsState()
                             val shareRequests by shareInbox.requests.collectAsState()
@@ -218,7 +222,6 @@ class MainActivity : ComponentActivity() {
                 }
                 }
             }
-            startupReady = true
         }
     }
 

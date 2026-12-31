@@ -39,8 +39,8 @@ android {
         applicationId = "io.github.luohan.openwebui"
         minSdk = 26
         targetSdk = 36
-        versionCode = 47
-        versionName = "1.3.0"
+        versionCode = 48
+        versionName = "1.4.0"
 
 
         ndk {

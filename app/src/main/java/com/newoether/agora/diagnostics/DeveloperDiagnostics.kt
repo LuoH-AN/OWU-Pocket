@@ -196,6 +196,9 @@ object DeveloperDiagnostics {
     }
 
     private fun StreamEvent.diagnosticDetails(): ParsedEventDetails = when (this) {
+        is StreamEvent.SegmentsSnapshot -> ParsedEventDetails(
+            eventType = "SegmentsSnapshot", attributes = mapOf("segments" to segments.size.toString(), "finished" to finished.toString()),
+        )
         is StreamEvent.TextChunk -> ParsedEventDetails(
             eventType = "TextChunk",
             attributes = mapOf("chars" to text.length.toString()),

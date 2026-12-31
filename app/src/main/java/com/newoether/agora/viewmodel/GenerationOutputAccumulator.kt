@@ -134,6 +134,7 @@ internal class GenerationOutputAccumulator(
         publishRetrySnapshot: suspend () -> Unit,
     ) {
         val resumesOutput = when (event) {
+            is StreamEvent.SegmentsSnapshot -> event.segments.isNotEmpty()
             is StreamEvent.TextChunk -> event.text.isNotEmpty()
             is StreamEvent.ThoughtChunk -> event.thought.isNotEmpty()
             is StreamEvent.ToolCallUpdate, is StreamEvent.ToolCallRequest,
@@ -158,6 +159,24 @@ internal class GenerationOutputAccumulator(
             else -> Unit
         }
         when (event) {
+            is StreamEvent.SegmentsSnapshot -> {
+                currentAnswerBuf.clear()
+                currentThoughtBuf.clear()
+                currentAnswerDeltas.clear()
+                totalText.clear()
+                totalText.append(event.segments.filter { it.type == "answer" }.joinToString("\n") { it.content })
+                totalThoughts = event.segments.filter { it.type == "thought" }.joinToString("\n") { it.content }
+                toolOverlay.replaceAll(event.segments)
+                currentStatus = when {
+                    event.finished -> MessageStatus.SUCCESS
+                    event.segments.lastOrNull()?.type == "thought" -> MessageStatus.THINKING
+                    event.segments.lastOrNull()?.type == "tool" -> MessageStatus.TOOL_CALLING
+                    else -> MessageStatus.SENDING
+                }
+                tokenUsageAccumulator.observeGenerationContent()
+                publishStreamUpdate(true)
+                uiUpdateGate.recordPublished(System.currentTimeMillis())
+            }
             is StreamEvent.TextChunk -> {
                 val answerText = if (currentStatus == MessageStatus.THINKING) event.text.trimStart() else event.text
                 if (currentStatus == MessageStatus.THINKING && answerText.isBlank()) {

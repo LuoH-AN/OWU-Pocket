@@ -43,7 +43,7 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
         mutableState.update { previous ->
             if (!current() || revision.get() != started) previous else previous.copy(
                 folders = folders ?: previous.folders,
-                chatFolders = memberships,
+                chatFolders = previous.chatFolders + memberships,
                 expandedOverrides = if (folders == null) previous.expandedOverrides else
                     previous.expandedOverrides.filterKeys { id -> folders.any { it.id == id } },
                 ready = folders != null || previous.ready,

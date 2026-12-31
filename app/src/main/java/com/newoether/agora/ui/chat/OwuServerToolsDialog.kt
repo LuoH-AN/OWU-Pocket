@@ -6,6 +6,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.foundation.clickable
+import com.newoether.agora.ui.settings.SettingsGroup
+import com.newoether.agora.ui.settings.SettingsGroupColumn
+import com.newoether.agora.ui.settings.SettingsItem
+import com.newoether.agora.ui.settings.SettingsIconContent
+import com.newoether.agora.ui.components.AgoraDropdownMenu
+import com.newoether.agora.ui.components.AgoraDropdownMenuItem
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,40 +53,43 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.tools)) },
         text = {
-            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.owu_terminal))
-                Box {
-                    TextButton(enabled = !busy, onClick = { machineMenu = true }) {
-                        Text(machines.firstOrNull { it.id == options.machineId }?.name ?: options.machineId.ifBlank { stringResource(R.string.owu_server_default) })
-                    }
-                    DropdownMenu(machineMenu, { machineMenu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.owu_server_default)) }, onClick = {
-                            options = options.copy(machineId = ""); machineMenu = false
-                        })
-                        machines.forEach { machine ->
-                            DropdownMenuItem(text = { Text(machine.name) }, onClick = { options = options.copy(machineId = machine.id); machineMenu = false })
+            SettingsGroupColumn(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                SettingsGroup(title = stringResource(R.string.owu_terminal), items = listOf {
+                    Box {
+                        SettingsItem(headlineContent = { Text(machines.firstOrNull { it.id == options.machineId }?.name ?: options.machineId.ifBlank { stringResource(R.string.owu_server_default) }) },
+                            modifier = Modifier.clickable(enabled = !busy) { machineMenu = true })
+                        AgoraDropdownMenu(expanded = machineMenu, onDismissRequest = { machineMenu = false }) {
+                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_server_default)) }, onClick = { options = options.copy(machineId = ""); machineMenu = false })
+                            machines.forEach { machine ->
+                                AgoraDropdownMenuItem(text = { Text(machine.name) }, onClick = { options = options.copy(machineId = machine.id); machineMenu = false })
+                            }
                         }
                     }
-                }
-                OutlinedTextField(options.directory, { options = options.copy(directory = it) }, enabled = !busy,
-                    singleLine = true, label = { Text(stringResource(R.string.owu_working_directory)) })
-                Text(stringResource(R.string.tools))
-                tools.forEach { tool ->
-                    Row {
-                        Checkbox(options.toolIds?.contains(tool.id) == true, enabled = !busy, onCheckedChange = { enabled ->
+                })
+                SettingsGroup(title = stringResource(R.string.owu_working_directory), items = listOf {
+                    SettingsIconContent(Icons.Rounded.Folder) {
+                        OutlinedTextField(options.directory, { options = options.copy(directory = it) }, enabled = !busy,
+                            singleLine = true, label = { Text(stringResource(R.string.owu_working_directory)) })
+                    }
+                })
+                SettingsGroup(title = stringResource(R.string.tools), items = tools.map { tool -> {
+                    SettingsItem(headlineContent = { Text(tool.name) }, trailingContent = {
+                        Switch(options.toolIds?.contains(tool.id) == true, enabled = !busy, onCheckedChange = { enabled ->
                             val selected = options.toolIds.orEmpty().toMutableSet()
                             if (enabled) selected += tool.id else selected -= tool.id
                             options = options.copy(toolIds = selected.toList())
                         })
-                        Text(tool.name, Modifier.padding(top = 12.dp))
-                    }
-                }
-                TextButton(onClick = {
-                    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OwuEndpoint.parse(url).root))) }
-                    catch (failure: Exception) { error = failure.message }
-                }) { Text(stringResource(R.string.owu_open_server)) }
+                    })
+                } })
+                SettingsGroup(title = "", items = listOf {
+                    SettingsItem(headlineContent = { Text(stringResource(R.string.owu_open_server)) }, modifier = Modifier.clickable {
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OwuEndpoint.parse(url).root))) }
+                        catch (failure: Exception) { error = failure.message }
+                    })
+                })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
+
         },
         confirmButton = { TextButton(enabled = !busy, onClick = {
             busy = true

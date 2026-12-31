@@ -111,6 +111,8 @@ data class MessageSegment(
     /** In-memory Provider delta boundaries for the active answer; never persisted to Room JSON. */
     @Transient
     val streamingTextDeltas: List<StreamingTextDelta> = emptyList(),
+    /** Stable item identity in an ordered provider transcript. */
+    val providerItemId: String? = null,
 ) {
     /** Provider-native segments keep their own replay format, not client function results. */
     val isProviderHostedTool: Boolean

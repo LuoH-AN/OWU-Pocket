@@ -2,13 +2,12 @@ package com.newoether.agora.ui.settings
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
 import com.newoether.agora.viewmodel.ChatViewModel
 
@@ -19,16 +18,23 @@ fun SettingsAboutPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var license by remember { mutableStateOf(false) }
     if (license) LicenseDialog { license = false }
     fun open(url: String) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    CollapsingSettingsScaffold(title = "OpenWebUI", onBack = onBack) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("OpenWebUI Android", style = MaterialTheme.typography.headlineSmall)
-            Text(version)
-            Text(stringResource(R.string.owu_author))
-            TextButton(onClick = { open("https://github.com/LuoH-AN/OWU-Pocket") }) { Text("GitHub · OWU-Pocket") }
-            TextButton(onClick = { open("https://github.com/LuoH-AN/OWU-Pocket/issues") }) { Text(stringResource(R.string.about_issue_tracker)) }
-            TextButton(onClick = { license = true }) { Text("GPL-3.0") }
-            HorizontalDivider()
-            Text(stringResource(R.string.owu_acknowledgment), style = MaterialTheme.typography.bodySmall)
+    CollapsingSettingsScaffold(title = stringResource(R.string.settings_about), onBack = onBack) {
+        SettingsGroupColumn {
+            SettingsGroup(title = "OpenWebUI", items = listOf({
+                SettingsItem(headlineContent = { Text("OpenWebUI Android") }, supportingContent = { Text(version) })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_author)) })
+            }))
+            SettingsGroup(title = stringResource(R.string.about_links), items = listOf({
+                SettingsItem(headlineContent = { Text("GitHub · OWU-Pocket") }, modifier = Modifier.clickable { open("https://github.com/LuoH-AN/OWU-Pocket") })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.about_issue_tracker)) }, modifier = Modifier.clickable { open("https://github.com/LuoH-AN/OWU-Pocket/issues") })
+            }, {
+                SettingsItem(headlineContent = { Text("GPL-3.0") }, modifier = Modifier.clickable { license = true })
+            }))
+            SettingsGroup(title = "", items = listOf {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_acknowledgment)) })
+            })
         }
     }
 }

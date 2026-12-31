@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonObject
 
 sealed class StreamEvent {
     data class TextChunk(val text: String) : StreamEvent()
+    /** Authoritative display snapshot; it never authorizes local tool execution. */
+    data class SegmentsSnapshot(val segments: List<com.newoether.agora.model.MessageSegment>, val finished: Boolean = false) : StreamEvent()
     data class CitationUpdate(val citation: CitationRecord) : StreamEvent()
     data class ThoughtChunk(val thought: String, val title: String? = null, val signature: String? = null) : StreamEvent()
     data class UsageUpdate(val usage: TokenUsage) : StreamEvent() {

@@ -32,4 +32,6 @@
     <string name="owu_new_memory">New memory</string>
     <string name="owu_refresh">Refresh</string>
     <string name="owu_account_memories">Account memories</string>
+    <string name="owu_full_report">Share a file containing the complete sanitized requests, responses and errors.</string>
+    <string name="owu_memory_type">Memory type</string>
 </resources>

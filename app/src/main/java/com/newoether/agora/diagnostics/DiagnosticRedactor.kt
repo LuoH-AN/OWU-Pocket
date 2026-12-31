@@ -70,6 +70,8 @@ internal object DiagnosticRedactor {
             alreadyTruncated = inputTruncated,
         )
     }
+    /** Full credential-safe report text; callers bound storage separately from display summaries. */
+    fun sanitizeCompleteText(raw: String, credentials: Collection<String> = emptyList()): String = credentialText(raw, credentials)
     fun credentialValues(headers: Map<String, String>): Set<String> = buildSet {
         headers.forEach { (name, value) ->
             if (!isSecretKey(name) || value.isBlank()) return@forEach
@@ -156,8 +158,8 @@ internal object DiagnosticRedactor {
     ): JsonElement {
         return when (element) {
             is JsonObject -> JsonObject(
-                element.mapValues { (_, childValue) ->
-                    sanitizeCredentialElement(childValue, credentialValues)
+                element.mapValues { (key, childValue) ->
+                    if (isSecretKey(key)) JsonPrimitive(REDACTED_SECRET) else sanitizeCredentialElement(childValue, credentialValues)
                 },
             )
             is JsonArray -> JsonArray(

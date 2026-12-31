@@ -76,4 +76,33 @@ class OpenWebUiProjectionTest {
         assertEquals("native-answer", web.parentId)
         assertEquals(native.id, repository.getRun(web.runId)!!.parentRunId)
     }
+    @Test fun folderMembershipSurvivesTitleListsWithoutFolderIds() = runBlocking {
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            val title = """[{"id":"remote-chat","title":"Chat","updated_at":1}]"""
+            val folder = """[{"id":"f","name":"Folder","is_expanded":true}]"""
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(title))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("[]"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(folder))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"id":"remote-chat","title":"Chat","folder_id":"f","updated_at":1,"chat":{}}"""))
+            server.start()
+            bridge.api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
+            bridge.refreshChats()
+            val owner = bridge.folders.value.chatFolders.keys.single()
+            assertEquals("f", bridge.folders.value.chatFolders[owner])
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(title))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("[]"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(folder))
+            bridge.refreshChats()
+            assertEquals("f", bridge.folders.value.chatFolders[owner])
+            assertTrue(bridge.folders.value.drawerKeys(listOf(owner), emptySet()).contains("conversation:$owner"))
+        }
+    }
+    @Test fun uiFoldingPreferenceSurvivesReopeningTheBridge() {
+        bridge.setPreference("memory:context:project", false)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val reopened = OpenWebUiBridge(context, SettingsRepository(SettingsManager(context), scope), repository,
+            AskUserController(), MemoryManager(context), SkillManager(context), scope)
+        assertFalse(reopened.preference("memory:context:project"))
+    }
+
 }

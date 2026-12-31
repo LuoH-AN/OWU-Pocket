@@ -373,7 +373,7 @@ internal fun SettingsDestination(
         return
     }
     when (category) {
-        "diagnostics" -> OwuDiagnosticsPage(onBack)
+        "diagnostics" -> OwuDiagnosticsPage(viewModel, onBack)
         "provider" -> SettingsProviderPage(viewModel, onBack)
         "prompts" -> SettingsPromptsPage(viewModel, onBack)
         "models" -> SettingsModelsPage(viewModel, onBack)

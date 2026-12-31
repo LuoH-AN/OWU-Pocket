@@ -11,6 +11,7 @@ data class OwuFolder(
     val expanded: Boolean = false,
     val updatedAt: Long = 0,
     val writable: Boolean = false,
+    val ownerId: String? = null,
 ) {
     companion object {
         fun parse(raw: JsonObject): OwuFolder = OwuFolder(
@@ -19,6 +20,7 @@ data class OwuFolder(
             expanded = raw.flag("is_expanded"),
             updatedAt = raw["updated_at"]?.jsonPrimitive?.longOrNull ?: 0,
             writable = raw.flag("write_access"),
+            ownerId = raw.string("user_id").takeIf(String::isNotBlank),
         )
     }
 }

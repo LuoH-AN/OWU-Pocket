@@ -212,7 +212,8 @@ internal fun AssistantMessageContent(
             message = message,
             isStreaming = isStreaming,
             toolCallDisplayMode = toolCallDisplayMode,
-            thinkingSegmentDisplayMode = thinkingSegmentDisplayMode,
+            thinkingSegmentDisplayMode = if (message.segments.orEmpty().any { it.providerItemId != null })
+                com.newoether.agora.model.ThinkingSegmentDisplayModes.CARD else thinkingSegmentDisplayMode,
             failedToGenerateText = failedToGenerateText,
         )
     }

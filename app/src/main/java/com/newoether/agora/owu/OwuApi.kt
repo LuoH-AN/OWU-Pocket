@@ -97,6 +97,17 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         }
         return rows.values.toList()
     }
+    suspend fun folderChats(id: String, shared: Boolean = false): List<OwuChoice> {
+        val rows = linkedMapOf<String, OwuChoice>()
+        var page = 1
+        while (true) {
+            val route = if (shared) "api/v1/folders/${resourceId(id)}/shared/chats" else "api/v1/chats/folder/${resourceId(id)}/list"
+            val next = choices(json("$route?page=${page++}&sort_by=updated_at"), title = true)
+            if (next.isEmpty() || next.all { it.id in rows }) break
+            next.forEach { rows[it.id] = it }
+        }
+        return rows.values.toList()
+    }
     suspend fun folders(): List<OwuFolder> {
         val value = json("api/v1/folders/")
         check(value is JsonArray || value is JsonObject && listOf("data", "items", "folders").any { value[it] is JsonArray }) {

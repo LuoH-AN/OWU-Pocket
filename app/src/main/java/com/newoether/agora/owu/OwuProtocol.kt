@@ -103,32 +103,74 @@ fun pendingCalls(raw: JsonObject): List<JsonObject> {
         it.string("status") in setOf("pending", "queued", "requires_approval") && !it.flag("approved") }
 }
 
-/** Project the OWU transcript into Agora's shared presentation contract. Raw OWU records stay intact. */
-fun agoraMessage(raw: JsonObject): ChatMessage {
-    val thought = messageThought(raw)
+/** One projection for remote history and live snapshots, preserving OWU output order. */
+fun owuSegments(raw: JsonObject): List<MessageSegment> {
+    val output = raw.array("output").mapNotNull { it as? JsonObject }
+    val finished = raw.flag("done")
+    val results = output.filter { it.string("type") == "function_call_output" }.associateBy { it.string("call_id") }
     val segments = buildList {
-        if (thought.isNotBlank()) add(MessageSegment("thought", thought))
-        val output = raw.array("output").mapNotNull { it as? JsonObject }
-        output.filter { it.string("type") == "function_call" }.forEach { call ->
-            val id = call.string("call_id").ifBlank { call.string("id") }
-            val result = output.lastOrNull { it.string("type") == "function_call_output" && it.string("call_id") == id }
-            val state = when {
-                call.string("status") in setOf("failed", "rejected", "error") || result?.string("status") in setOf("failed", "rejected", "error") -> ToolExecutionStates.FAILED
-                call.string("status") in setOf("cancelled", "canceled", "stopped") -> ToolExecutionStates.STOPPED
-                result != null || call.string("status") in setOf("completed", "success", "succeeded") -> ToolExecutionStates.SUCCEEDED
-                raw.flag("done") -> ToolExecutionStates.STOPPED
-                else -> ToolExecutionStates.RUNNING
+        output.forEachIndexed { index, item ->
+            val itemId = item.string("id").ifBlank { "output:$index" }
+            when (item.string("type")) {
+                "reasoning" -> {
+                    val text = contentText(item["summary"]).ifBlank { contentText(item["content"]) }
+                    if (text.isNotBlank()) add(MessageSegment("thought", text, providerItemId = itemId,
+                        durationMs = item["duration"]?.jsonPrimitive?.doubleOrNull?.times(1000)?.toLong()))
+                }
+                "message" -> {
+                    val text = contentText(item["content"])
+                    if (text.isNotEmpty()) add(MessageSegment("answer", text, providerItemId = itemId))
+                }
+                "function_call" -> {
+                    val id = item.string("call_id").ifBlank { itemId }
+                    val result = results[id]
+                    val state = when {
+                        item.string("status") in setOf("failed", "rejected", "error") || result?.string("status") in setOf("failed", "rejected", "error") -> ToolExecutionStates.FAILED
+                        item.string("status") in setOf("cancelled", "canceled", "stopped") -> ToolExecutionStates.STOPPED
+                        result != null || item.string("status") in setOf("completed", "success", "succeeded") -> ToolExecutionStates.SUCCEEDED
+                        finished -> ToolExecutionStates.STOPPED
+                        else -> ToolExecutionStates.RUNNING
+                    }
+                    add(MessageSegment("tool", item.string("name"), toolName = item.string("name"),
+                        toolArgs = contentText(item["arguments"]).ifBlank { item["arguments"]?.toString().orEmpty() },
+                        toolCallId = id, toolResult = result?.let { contentText(it["output"]).ifBlank { it["output"]?.toString().orEmpty() } },
+                        toolState = state, toolDisplayName = item.string("name"), remoteToolSource = "open_web_ui", providerItemId = itemId))
+                }
             }
-            add(MessageSegment("tool", content = call.string("name"), toolName = call.string("name"),
-                toolArgs = contentText(call["arguments"]).ifBlank { call["arguments"]?.toString().orEmpty() }, toolCallId = id,
-                toolResult = result?.let { contentText(it["output"]).ifBlank { it["output"]?.toString().orEmpty() } },
-                toolState = state, toolDisplayName = call.string("name"), remoteToolSource = "open_web_ui"))
+        }
+        if (none { it.type == "thought" }) raw.string("reasoning_content").takeIf(String::isNotBlank)?.let {
+            add(0, MessageSegment("thought", it, providerItemId = "legacy:thought"))
+        }
+        if (none { it.type == "answer" }) contentText(raw["content"]).takeIf(String::isNotBlank)?.let {
+            add(MessageSegment("answer", if (raw.string("role") == "user") plainOwuUserText(it) else it, providerItemId = "legacy:answer"))
         }
     }
-    return ChatMessage(id = raw.string("id"), parentId = raw.string("parentId").ifBlank { null }, text = messageAnswer(raw),
+    if (finished && output.any { it.string("status") in setOf("in_progress", "running", "queued", "pending") }) {
+        OwuDiagnostics.conflict(raw.string("id"), output.map { it.string("type") + ":" + it.string("status") })
+    }
+    return segments
+}
+
+fun agoraMessage(raw: JsonObject): ChatMessage {
+    val segments = owuSegments(raw)
+    return ChatMessage(id = raw.string("id"), parentId = raw.string("parentId").ifBlank { null },
+        text = segments.filter { it.type == "answer" }.joinToString("\n") { it.content },
         participant = if (raw.string("role") == "user") Participant.USER else Participant.MODEL,
         status = if (raw.obj("error").isNotEmpty()) MessageStatus.ERROR else if (raw["done"] == JsonPrimitive(false)) MessageStatus.SENDING else MessageStatus.SUCCESS,
-        thoughts = thought.ifBlank { null }, segments = segments, modelName = raw.string("modelName").ifBlank { raw.string("model") })
+        thoughts = segments.filter { it.type == "thought" }.joinToString("\n") { it.content }.ifBlank { null },
+        segments = segments, modelName = raw.string("modelName").ifBlank { raw.string("model") })
+}
+
+fun mergeOwuSnapshot(previous: JsonObject, incoming: JsonObject): JsonObject {
+    val merged = (previous + incoming).toMutableMap()
+    val oldOutput = previous.array("output")
+    val newOutput = incoming.array("output")
+    if (!incoming.flag("done") && newOutput.isNotEmpty() && newOutput.size < oldOutput.size &&
+        newOutput.indices.all { index -> (newOutput[index] as? JsonObject)?.string("id") == (oldOutput[index] as? JsonObject)?.string("id") }) {
+        merged["output"] = oldOutput
+    }
+    if (previous.flag("done")) merged["done"] = JsonPrimitive(true)
+    return JsonObject(merged)
 }
 
 data class OwuStreamDelta(val content: String = "", val thought: String = "", val snapshot: JsonObject? = null, val done: Boolean = false, val error: String? = null)
