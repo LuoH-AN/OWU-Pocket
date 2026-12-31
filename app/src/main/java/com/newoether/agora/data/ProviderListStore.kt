@@ -74,7 +74,11 @@ internal class ProviderListStore(
     private val dataStore: DataStore<Preferences>,
     private val json: Json,
 ) {
-    val providerList: Flow<List<String>> = dataStore.data.map { it.resolvedProviderList(json) }
+    val providerList: Flow<List<String>> = dataStore.data.map { prefs ->
+        val owu = json.decodeFromString<List<CustomProviderConfig>>(prefs[CUSTOM_PROVIDERS_JSON] ?: "[]")
+            .firstOrNull { it.id == OPEN_WEB_UI_ID }
+        listOfNotNull(owu?.name)
+    }
 
     val hiddenProviderModels: Flow<Map<String, Set<String>>> =
         dataStore.data.map { it.hiddenProviderModels(json) }

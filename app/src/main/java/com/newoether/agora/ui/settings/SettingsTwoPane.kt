@@ -368,6 +368,10 @@ internal fun SettingsDestination(
     viewModel: ChatViewModel,
     onBack: () -> Unit,
 ) {
+    if (category !in com.newoether.agora.owu.OwuClientPolicy.settingsCategories) {
+        SettingsProviderPage(viewModel, onBack)
+        return
+    }
     when (category) {
         "provider" -> SettingsProviderPage(viewModel, onBack)
         "prompts" -> SettingsPromptsPage(viewModel, onBack)

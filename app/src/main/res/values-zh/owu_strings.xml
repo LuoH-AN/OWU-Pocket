@@ -1,0 +1,13 @@
+<resources>
+    <string name="owu_new_folder">新建分组</string>
+    <string name="owu_new_subfolder">新建子分组</string>
+    <string name="owu_rename_folder">重命名分组</string>
+    <string name="owu_folder_name">分组名称</string>
+    <string name="owu_move_to_folder">移动到分组</string>
+    <string name="owu_remove_from_folder">移出分组</string>
+    <string name="owu_ungrouped">未分组</string>
+    <string name="owu_server_tools">请在 Open WebUI 管理工具和机器，此会话使用服务端配置。</string>
+    <string name="owu_open_server">打开 Open WebUI</string>
+    <string name="owu_delete_folder">删除分组“%1$s”？</string>
+    <string name="owu_delete_folder_description">此分组及子分组将被删除，会话移至未分组。Open WebUI 同时清理分组关联的任务、记忆和资源。此操作无法撤销。</string>
+</resources>

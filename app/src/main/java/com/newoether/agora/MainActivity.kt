@@ -180,8 +180,6 @@ class MainActivity : ComponentActivity() {
                     // Create ViewModel via the process-scoped DI container (owned by AgoraApplication),
                     // so the same shared singletons back both the UI and background task execution.
                     val container = agoraApplication.requireContainer()
-                    // The WebUI mirrors the app's resolved colors and font.
-                    com.newoether.agora.webui.PublishWebUiTheme(container.webUi, fontPreference, customFontPath)
                     val factory = remember { container.chatViewModelFactory() }
                     val viewModel: ChatViewModel = viewModel(factory = factory)
 
@@ -227,10 +225,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppForegroundTracker.setInForeground(true)
-        // A foreground service may only start from the foreground; restore an enabled WebUI here.
-        lifecycleScope.launch {
-            (application as AgoraApplication).awaitContainer()?.webUi?.startIfEnabled()
-        }
     }
 
     override fun onPause() {

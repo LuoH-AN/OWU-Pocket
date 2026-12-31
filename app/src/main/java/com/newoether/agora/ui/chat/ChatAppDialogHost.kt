@@ -208,7 +208,7 @@ internal fun ChatAppDialogHost(
     }
 
     if (state.toolsVisible) {
-        ChatSessionToolsDialog(viewModel = viewModel, onDismiss = state::dismissTools)
+        OwuServerToolsDialog(viewModel = viewModel, onDismiss = state::dismissTools)
     }
 
     if (state.manualCompactVisible) {

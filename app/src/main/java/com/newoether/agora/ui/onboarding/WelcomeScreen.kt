@@ -126,11 +126,11 @@ fun WelcomeScreen(
 
     // ── Onboarding state ──
     val customProviders by viewModel.settings.customProviders.collectAsState()
-    val allProviders = (onboardingProviders + customProviders.map { it.name } + "Custom").distinct()
+    val allProviders = customProviders.filter { it.id == com.newoether.agora.data.OPEN_WEB_UI_ID }.map { it.name }
     var selectedProvider by remember { mutableStateOf<String?>(null) }
     val container = remember { (context.applicationContext as com.newoether.agora.AgoraApplication).requireContainer() }
     val accountProviders = remember {
-        listOf(Constants.PROVIDER_CHATGPT, Constants.PROVIDER_DEEPSEEK_ACCOUNT, Constants.PROVIDER_OPENCODE_ACCOUNT)
+        emptyList<String>()
             .associateWith { requireNotNull(container.oauthAccount(it)) }
     }
     val accountStates = accountProviders.mapValues { it.value.state.collectAsState().value }

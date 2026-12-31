@@ -172,7 +172,7 @@ internal fun ChatTopBar(
             }
         },
         onNewChat = onNewChat,
-        peerDraft = if (isNewChatMode) viewModel.conversationComposer.peerDraft else null,
+        peerDraft = null,
         peerDraftEditable = com.newoether.agora.viewmodel.NEW_CHAT_WORKSPACE_ID !in submittingOwnerIds,
         existingSync = { existingChatSync(viewModel, currentConversation) },
         voiceAudioControl = if (voiceCallActive) {
@@ -246,9 +246,7 @@ internal fun ChatTopBar(
     val menuConversationId = moreMenuConversationId
     // Resolve the peer in the bar's composition, not the popup. Recreating the IO producer
     // on each open inserted a wider row after the end-aligned menu was already measured.
-    val peerChat = if (moreMenuContent == null && !isNewChatMode && currentConversationId != null) {
-        existingSync?.invoke()?.takeIf { it.id == currentConversationId }
-    } else null
+    val peerChat: com.newoether.agora.ui.chat.ExistingChatSync? = null
     val latestConversationId by rememberUpdatedState(if (isNewChatMode) null else currentConversationId)
     val hasConversationTarget = !isNewChatMode && currentConversationId != null &&
         menuConversationId == currentConversationId

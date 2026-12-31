@@ -334,15 +334,14 @@ fun SettingsScreen(
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(initialCategory) }
     LaunchedEffect(initialCategory) {
-        if (initialCategory != null) selectedCategory = initialCategory
+        selectedCategory = initialCategory?.takeIf { it in com.newoether.agora.owu.OwuClientPolicy.settingsCategories }
     }
     val developerOptionsEnabled by viewModel.settings.developerOptionsEnabled.collectAsState()
     val settingsGroups = remember(developerOptionsEnabled) {
         buildList {
             addAll(baseSettingsGroups.map { group ->
-                if (PHONE_USE_SUPPORTED) group
-                else group.copy(items = group.items.filterNot { it.key == "phoneuse" })
-            })
+                group.copy(items = group.items.filter { it.key in com.newoether.agora.owu.OwuClientPolicy.settingsCategories })
+            }.filter { it.items.isNotEmpty() })
             if (developerOptionsEnabled) add(developerSettingsGroup)
             add(aboutSettingsGroup)
         }

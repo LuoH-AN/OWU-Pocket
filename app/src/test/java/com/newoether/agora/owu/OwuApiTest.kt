@@ -10,6 +10,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwuApiTest {
+    @Test fun foldersUseNativeFormsAndMovingOutSendsJsonNull() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"id":"f","name":"Work","parent_id":"parent"}"""))
+            server.enqueue(MockResponse().setBody("{}"))
+            server.enqueue(MockResponse().setBody("{}"))
+            server.enqueue(MockResponse().setBody("""{"id":"c","folder_id":null,"chat":{}}"""))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/owu/").toString()), "token")
+            assertEquals("parent", api.createFolder("Work", "parent").parentId)
+            api.renameFolder("f", "Renamed")
+            api.expandFolder("f", true)
+            assertNull(api.moveChat("c", null).raw["folder_id"]?.takeUnless { it == JsonNull })
+            val requests = (1..4).map { server.takeRequest() }
+            assertEquals(listOf("/owu/api/v1/folders/", "/owu/api/v1/folders/f/update", "/owu/api/v1/folders/f/update/expanded",
+                "/owu/api/v1/chats/c/folder"), requests.map { it.path })
+            assertEquals(listOf("POST", "POST", "POST", "POST"), requests.map { it.method })
+            assertTrue(requests.all { it.getHeader("Authorization") == "Bearer token" })
+            assertEquals(JsonNull, wireJson.parseToJsonElement(requests.last().body.readUtf8()).jsonObject["folder_id"])
+        }
+    }
+    @Test fun chatPaginationIncludesFoldersBeyondTheOldTwentyPageLimit() = runBlocking {
+        MockWebServer().use { server ->
+            (1..21).forEach { server.enqueue(MockResponse().setBody("""[{"id":"c$it","title":"Chat","folder_id":"f"}]""")) }
+            server.enqueue(MockResponse().setBody("[]"))
+            server.start()
+            val rows = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t").allChats()
+            assertEquals(21, rows.size)
+            assertEquals("f", rows.last().raw.string("folder_id"))
+            assertTrue((1..22).map { server.takeRequest().path!! }.all { it.contains("include_folders=true") })
+        }
+    }
+    @Test fun serverIgnoringPaginationDoesNotLoopForever() = runBlocking {
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setBody("""[{"id":"same","title":"Chat"}]""")) }
+            server.start()
+            assertEquals(1, OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t").allChats().size)
+            assertEquals(2, server.requestCount)
+        }
+    }
     @Test fun humanSessionRequirementIsNotMisreportedAsApiScopeRestriction() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"A human session is required."}"""))

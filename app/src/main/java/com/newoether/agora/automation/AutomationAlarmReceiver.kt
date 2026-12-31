@@ -15,6 +15,7 @@ import com.newoether.agora.util.DebugLog
  */
 class AutomationAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!com.newoether.agora.owu.OwuClientPolicy.nativeAutomation) return
         when (intent.action) {
             ACTION_FIRE_TASK -> {
                 val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return

@@ -134,12 +134,7 @@ class AppContainer(
         if (processServicesStarted) return
         providerRegistry.ensureStarted()
         openWebUi.start()
-        taskManager.start()
-        automationScheduler.start()
         processServicesStarted = true
-        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            if (peerSync.state.value.enabled) peerSync.resume()
-        }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 if (database.maintenanceDebtDao().hasDebt()) MaintenanceDebtWorker.schedule()
@@ -265,17 +260,10 @@ class AppContainer(
             localProvider,
             appScope,
             currentAppVersion(),
-            accountProviders = mapOf(
-                com.newoether.agora.util.Constants.PROVIDER_CHATGPT to
-                    com.newoether.agora.api.openai.ChatGptProvider(chatGptAccount),
-                com.newoether.agora.util.Constants.PROVIDER_DEEPSEEK_ACCOUNT to
-                    com.newoether.agora.api.openai.DeepSeekAccountProvider(deepSeekAccount, currentAppVersion()),
-                com.newoether.agora.util.Constants.PROVIDER_OPENCODE_ACCOUNT to
-                    com.newoether.agora.api.openai.OpenCodeAccountProvider(openCodeAccount, currentAppVersion()),
-            ),
+            accountProviders = emptyMap(),
             customProviderFactory = { config, url ->
                 if (config.id == com.newoether.agora.data.OPEN_WEB_UI_ID) openWebUi.provider(config.name, url)
-                else com.newoether.agora.viewmodel.createCustomProvider(config, url)
+                else null
             },
         )
     }
@@ -457,25 +445,9 @@ class AppContainer(
             memoryManager = memoryManager,
             skillManager = skillManager,
             sandboxFactory = sandboxManagerFactory,
-            additionalToolProviders = run {
-                // Capture the same process owners now; build the list and Ask User wrapper lazily.
-                val phone = if (PHONE_USE_SUPPORTED) phoneUse.provider else null
-                val automation = automationToolProvider
-                val subagent = subagentToolProvider
-                val mcp = mcpToolProvider
-                val askUser = askUserController
-                return@run {
-                    listOfNotNull(
-                        phone,
-                        automation,
-                        subagent,
-                        mcp,
-                        com.newoether.agora.tool.AskUserToolProvider(askUser),
-                    )
-                }
-            },
-            phoneReady = { PHONE_USE_SUPPORTED && phoneUse.readiness(it) },
-            onConversationOpened = subagentManager::conversationOpened,
+            additionalToolProviders = { listOf(com.newoether.agora.tool.AskUserToolProvider(askUserController)) },
+            phoneReady = { false },
+            onConversationOpened = {},
             onConversationIdle = subagentManager::conversationIdle,
             onConfirmShellCommand = { server, summary, conversationId, detail, description ->
                 shellConfirmationController.confirm(server, summary, conversationId, detail, description)
@@ -679,7 +651,7 @@ class AppContainer(
 
     fun chatViewModelFactory(): ChatViewModelFactory =
         ChatViewModelFactory(
-            application, database, chatDao, settingsManager, memoryManager, skillManager, appContext, sandboxManagerFactory,
+            application, database, chatDao, settingsManager, memoryManager, skillManager, appContext, null,
             autoBackupManager, conversationRepository, settingsRepository, conversationSettingsTransfers,
             ::startProcessServices, providerRegistry,
             taskManager, loopManager, conversationExecutionCoordinator,

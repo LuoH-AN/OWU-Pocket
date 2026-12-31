@@ -29,6 +29,7 @@ class LoopWorker(
     )
 
     override suspend fun doWork(): Result {
+        if (!com.newoether.agora.owu.OwuClientPolicy.nativeAutomation) return Result.success()
         val conversationId = inputData.getString(KEY_CONVERSATION_ID)
             ?.takeIf { it.isNotBlank() }
             ?: return Result.failure()

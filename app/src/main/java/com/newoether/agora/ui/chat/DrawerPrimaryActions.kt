@@ -28,50 +28,14 @@ import com.newoether.agora.R
 import com.newoether.agora.ui.theme.ChatType
 
 /**
- * Tasks / Remote / New Chat. These are the first rows of the drawer's scrolling list, so they
+ * New Chat owns the first row of the drawer's scrolling list and
  * travel with the content instead of pinning to the header.
  */
 @Composable
 internal fun DrawerPrimaryActions(
     isSwitching: Boolean,
-    onTasks: () -> Unit,
-    onRemote: () -> Unit,
     onNewChat: () -> Unit,
 ) {
-    FilledTonalButton(
-        onClick = onTasks,
-        modifier = Modifier.fillMaxWidth().height(46.dp),
-        shape = RoundedCornerShape(
-            topStart = 24.dp,
-            topEnd = 24.dp,
-            bottomStart = 5.dp,
-            bottomEnd = 5.dp,
-        ),
-    ) {
-        Icon(Icons.Rounded.Repeat, null, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(stringResource(R.string.tasks), style = ChatType.drawerButton)
-    }
-
-    Spacer(modifier = Modifier.height(2.dp))
-
-    FilledTonalButton(
-        onClick = onRemote,
-        modifier = Modifier.fillMaxWidth().height(46.dp),
-        shape = RoundedCornerShape(
-            topStart = 5.dp,
-            topEnd = 5.dp,
-            bottomStart = 24.dp,
-            bottomEnd = 24.dp,
-        ),
-    ) {
-        Icon(Icons.Rounded.Devices, null, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(stringResource(R.string.remote_title), style = ChatType.drawerButton)
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-
     val containerColor by animateColorAsState(
         if (isSwitching) {
             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)

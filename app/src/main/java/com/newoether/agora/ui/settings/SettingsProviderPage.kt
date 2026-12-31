@@ -40,98 +40,14 @@ private const val ADD_CUSTOM = 2
 
 @Composable
 fun SettingsProviderPage(viewModel: ChatViewModel, onBack: () -> Unit) {
-    val providerList by viewModel.settings.providerList.collectAsState()
-
-    var selectedProvider by rememberSaveable { mutableStateOf<String?>(null) }
-    var addStage by rememberSaveable { mutableIntStateOf(ADD_NONE) }
-    // A built-in picked from the Add page stays unlisted until its detail page is saved.
-    var pendingAdd by rememberSaveable { mutableStateOf(false) }
-    val scrollState = rememberSettingsScrollState()
-
-    val leaveDetail: () -> Unit = {
-        selectedProvider = null
-        // Leaving an unsaved new Provider returns to the Add page, not the list.
-        if (pendingAdd) {
-            pendingAdd = false
-            addStage = ADD_PICKER
-        }
-    }
-
-    // The picker, the custom form and the remote editor register their own back handlers later,
-    // so they take precedence; this one covers the root list and the Local page.
-    BackHandler(enabled = addStage == ADD_NONE) {
-        if (selectedProvider != null) leaveDetail() else onBack()
-    }
-
-    // A Provider picked from the Add page opens one level deeper than the picker: the picker's
-    // stage is cleared while its detail page is open, so without this the back transition from that
-    // detail to the picker would keep the same depth and animate forward.
-    val depth = when {
-        addStage != ADD_NONE -> addStage
-        selectedProvider != null && pendingAdd -> 2
-        selectedProvider != null -> 1
-        else -> 0
-    }
-    var previousDepth by remember { mutableIntStateOf(depth) }
-    val forward = depth >= previousDepth
-    SideEffect { previousDepth = depth }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        GuardedAnimatedContent(
-            targetState = Triple(selectedProvider, addStage, depth),
-            forward = forward,
-        ) { (provider, stage, _) ->
-            when {
-                stage == ADD_CUSTOM -> SettingsSecondaryPane {
-                    // The add route is the same full editor; Save creates the Provider instead of
-                    // committing changes, so no field exists on only one of the two routes.
-                    ProviderRemoteEditor(
-                        providerName = "",
-                        viewModel = viewModel,
-                        creating = true,
-                        onBack = { addStage = ADD_PICKER },
-                        onSaved = { addStage = ADD_NONE },
-                    )
-                }
-                stage == ADD_PICKER -> SettingsSecondaryPane {
-                    val apiKeys by viewModel.settings.apiKeys.collectAsState()
-                    val providerBaseUrls by viewModel.settings.providerBaseUrls.collectAsState()
-                    ProviderAddPage(
-                        listed = providerList,
-                        apiKeys = apiKeys,
-                        baseUrls = providerBaseUrls,
-                        onBack = { addStage = ADD_NONE },
-                        onAddCustom = { addStage = ADD_CUSTOM },
-                        onPickBuiltIn = { name ->
-                            pendingAdd = true
-                            selectedProvider = name
-                            addStage = ADD_NONE
-                        },
-                    )
-                }
-                provider != null -> SettingsSecondaryPane {
-                    SettingsProviderDetailPage(
-                        providerName = provider,
-                        viewModel = viewModel,
-                        onBack = leaveDetail,
-                        onSaved = {
-                            selectedProvider = null
-                            pendingAdd = false
-                            addStage = ADD_NONE
-                        },
-                    )
-                }
-                else -> ProviderListPage(
-                    viewModel = viewModel,
-                    providerList = providerList,
-                    scrollState = scrollState,
-                    onBack = onBack,
-                    onOpen = { selectedProvider = it },
-                    onAdd = { addStage = ADD_PICKER },
-                )
-            }
-        }
-    }
+    val customs by viewModel.settings.customProviders.collectAsState()
+    val provider = customs.firstOrNull { it.id == com.newoether.agora.data.OPEN_WEB_UI_ID }
+    ProviderRemoteEditor(
+        providerName = provider?.name ?: com.newoether.agora.data.OPEN_WEB_UI_NAME,
+        viewModel = viewModel,
+        onBack = onBack,
+        onSaved = onBack,
+    )
 }
 
 internal data class ProviderStatus(val configured: Boolean, val summary: String)

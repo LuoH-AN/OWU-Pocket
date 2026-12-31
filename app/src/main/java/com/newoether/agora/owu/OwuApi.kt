@@ -66,6 +66,37 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         return choices(json(path))
     }
     suspend fun chats(page: Int = 1): List<OwuChoice> = choices(json("api/v1/chats/?page=$page&include_pinned=true&include_folders=true"), title = true)
+    suspend fun allChats(): List<OwuChoice> {
+        val rows = linkedMapOf<String, OwuChoice>()
+        var page = 1
+        while (true) {
+            val next = chats(page++)
+            if (next.isEmpty() || next.all { it.id in rows }) break
+            next.forEach { rows[it.id] = it }
+        }
+        return rows.values.toList()
+    }
+    suspend fun folders(): List<OwuFolder> = (json("api/v1/folders/") as JsonArray)
+        .map { OwuFolder.parse(it.jsonObject) }.filter { it.id.isNotBlank() }
+    suspend fun createFolder(name: String, parentId: String?): OwuFolder = OwuFolder.parse(json("api/v1/folders/",
+        jsonObject("name" to name.j(), "parent_id" to (parentId?.j() ?: JsonNull))).jsonObject)
+    suspend fun renameFolder(id: String, name: String) {
+        json("api/v1/folders/${resourceId(id)}/update", jsonObject("name" to name.j()))
+    }
+    suspend fun expandFolder(id: String, expanded: Boolean) {
+        json("api/v1/folders/${resourceId(id)}/update/expanded", jsonObject("is_expanded" to JsonPrimitive(expanded)))
+    }
+    suspend fun deleteFolder(id: String) {
+        check(json("api/v1/folders/${resourceId(id)}?delete_contents=false", method = "DELETE") != JsonPrimitive(false)) {
+            "OWU 未删除此分组"
+        }
+    }
+    suspend fun moveChat(id: String, folderId: String?): OwuChat = OwuChat.parse(json("api/v1/chats/${resourceId(id)}/folder",
+        jsonObject("folder_id" to (folderId?.j() ?: JsonNull))).jsonObject)
+    private fun resourceId(id: String): String {
+        require(id.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid OWU identifier" }
+        return id
+    }
     suspend fun chat(id: String): OwuChat = OwuChat.parse(json("api/v1/chats/$id").jsonObject)
     suspend fun createChat(model: String, machine: String): OwuChat = OwuChat.parse(json("api/v1/chats/new", jsonObject("chat" to jsonObject(
         "title" to "New Chat".j(), "models" to JsonArray(listOf(model.j())), "machine_id" to machine.j(),

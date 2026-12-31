@@ -70,7 +70,7 @@ class ChatViewModel(
     private val chatRuntime: ChatRuntime,
 ) : AndroidViewModel(application) {
     val settings: SettingsRepository = settingsRepository
-    private val openWebUi get() = (getApplication<Application>() as com.newoether.agora.AgoraApplication).requireContainer().openWebUi
+    internal val openWebUi get() = (getApplication<Application>() as com.newoether.agora.AgoraApplication).requireContainer().openWebUi
     /**
      * Conversation/message persistence behind the repository layer. CRUD, cascade-delete,
      * branch-selection and stuck-message logic live in [ConversationRepository]; managers
@@ -198,8 +198,8 @@ class ChatViewModel(
             currentVersion = ::getCurrentVersion,
             checkUpdate = UpdateChecker::check,
             onUpdateFound = { _updateDialogData.value = it },
-            startAutoBackup = dataControl::startAutoBackup,
-            startSemanticIndex = ragManager::startPostList,
+            startAutoBackup = {},
+            startSemanticIndex = {},
         )
     }
 
@@ -207,9 +207,8 @@ class ChatViewModel(
         viewModelScope.launch {
             conversations.filterNotNull().first()
             startProcessServices()
-            proxySettingsSynchronizer.start()
+            com.newoether.agora.api.HttpClient.setProxy(null)
             startupMaintenance.start()
-            localModelCatalogSynchronizer.start()
         }
     }
 

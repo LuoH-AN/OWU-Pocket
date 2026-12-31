@@ -12,6 +12,15 @@ const val OPEN_WEB_UI_ID = "custom-provider-8c0b51dd-09ef-4f84-b813-e1ef5b6281d9
 /** Adds the OWU connection through the unchanged Provider editor, once, without rewriting user settings. */
 internal suspend fun SettingsManager.initializeOpenWebUi() {
     context.dataStore.edit { prefs ->
+        for (setting in listOf(PROXY_ENABLED, SHELL_ENABLED, SANDBOX_ENABLED, AUTOMATION_TOOLS_ENABLED,
+            EXACT_EXECUTION_ENABLED, SUBAGENT_TOOLS_ENABLED, TODO_ENABLED, WEB_SEARCH_ENABLED, AUTO_BACKUP_ENABLED)) {
+            prefs[setting] = false
+        }
+        prefs[booleanPreferencesKey("webui_enabled")] = false
+        prefs[MANUAL_SEARCH_METHOD] = com.newoether.agora.util.Constants.SEARCH_METHOD_KEYWORD
+        prefs.remove(ACTIVE_EMBEDDING_MODEL_ID)
+        prefs[ENABLED_MODELS] = prefs[ENABLED_MODELS].orEmpty().filter { it.startsWith("$OPEN_WEB_UI_ID:") }.toSet()
+        if (prefs[SELECTED_MODEL]?.startsWith("$OPEN_WEB_UI_ID:") == false) prefs.remove(SELECTED_MODEL)
         val initialized = booleanPreferencesKey("open_web_ui_initialized_v1")
         if (prefs[initialized] == true) return@edit
         val customs = Json.decodeFromString<List<CustomProviderConfig>>(prefs[CUSTOM_PROVIDERS_JSON] ?: "[]")

@@ -40,6 +40,7 @@ class TaskWorker(
     )
 
     override suspend fun doWork(): Result {
+        if (!com.newoether.agora.owu.OwuClientPolicy.nativeAutomation) return Result.success()
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
         val executionId = inputData.getString(KEY_EXECUTION_ID) ?: return Result.failure()
         val scheduledAt = inputData.getLong(KEY_SCHEDULED_AT, 0L)

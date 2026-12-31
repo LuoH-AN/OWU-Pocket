@@ -1,0 +1,13 @@
+<resources>
+    <string name="owu_new_folder">New folder</string>
+    <string name="owu_new_subfolder">New subfolder</string>
+    <string name="owu_rename_folder">Rename folder</string>
+    <string name="owu_folder_name">Folder name</string>
+    <string name="owu_move_to_folder">Move to folder</string>
+    <string name="owu_remove_from_folder">Remove from folder</string>
+    <string name="owu_ungrouped">Ungrouped</string>
+    <string name="owu_server_tools">Manage tools and machines in Open WebUI. This chat uses its server configuration.</string>
+    <string name="owu_open_server">Open Open WebUI</string>
+    <string name="owu_delete_folder">Delete folder “%1$s”?</string>
+    <string name="owu_delete_folder_description">This deletes the folder and its subfolders. Chats move to Ungrouped. Open WebUI also removes associated tasks, memories and resources. This cannot be undone.</string>
+</resources>

@@ -22,6 +22,7 @@ class AutoBackupWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        if (!com.newoether.agora.owu.OwuClientPolicy.nativeAutomation) return Result.success()
         DebugLog.d("AutoBackup", "Worker: checking backup")
         val manager = (applicationContext as AgoraApplication)
             .awaitContainer()

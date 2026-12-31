@@ -1,4 +1,4 @@
-"""Exercise the unchanged Agora UI against an isolated OWU Socket.IO service in Actions."""
+"""Exercise the OWU client UI against an isolated OWU Socket.IO service in Actions."""
 import re
 import subprocess
 import time
@@ -29,12 +29,60 @@ def find(predicate, timeout=45):
     screenshot("owu-ui-failure")
     Path("screenshots/owu-ui-failure.xml").write_bytes(adb("shell", "cat", "/sdcard/owu-window.xml"))
     Path("android-crashes.txt").write_bytes(adb("logcat", "-d", "-s", "AndroidRuntime:E"))
-    raise AssertionError("Expected original Agora UI element was not found")
+    raise AssertionError("Expected OWU client UI element was not found")
 
 
 def tap(node):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def long_press(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    adb("shell", "input", "swipe", x, y, x, y, "800")
+
+
+def label(*values):
+    return find(lambda n: n.attrib.get("text", "") in values)
+
+
+def fill_field(value, clear=0):
+    tap(find(lambda n: n.attrib.get("class") == "android.widget.EditText"))
+    if clear:
+        adb("shell", "input", "keyevent", "123", *(["67"] * clear))
+    adb("shell", "input", "text", value)
+    adb("shell", "input", "keyevent", "4")
+
+
+def verify_folders():
+    tap(text("工作分组"))
+    tap(text("代码分组"))
+    text("Socket.IO 网页对话")
+    assert not any(n.attrib.get("text") in {"Tasks", "Remote", "任务", "远程"} for n in nodes())
+    screenshot("owu-folder-tree")
+    tap(label("New folder", "新建分组"))
+    fill_field("Mobile")
+    tap(label("Save", "保存"))
+    long_press(text("Mobile"))
+    tap(label("Rename", "重命名"))
+    fill_field("Renamed", clear=6)
+    tap(label("Save", "保存"))
+    text("Renamed")
+    long_press(text("Socket.IO 网页对话"))
+    tap(label("Move to folder", "移动到分组"))
+    tap(text("Renamed"))
+    tap(label("Save", "保存"))
+    # New folders start collapsed; expand the destination to reveal the moved chat.
+    tap(text("Renamed"))
+    text("Socket.IO 网页对话")
+    screenshot("owu-moved-chat")
+    # Delete the group using the explicit keep-chats action and then continue the same history.
+    long_press(text("Renamed"))
+    tap(label("Delete", "删除"))
+    tap(label("Delete", "删除"))
+    text("Socket.IO 网页对话")
+    screenshot("owu-ungrouped-chat")
 
 
 def text(value):
@@ -76,6 +124,7 @@ if __name__ == "__main__":
         # Returning to the app is a user action; Android can block background activity launches.
         adb("shell", "am", "start", "-n", "io.github.luohan.openwebui.screenshots/com.newoether.agora.MainActivity")
         tap(find(lambda n: n.attrib.get("content-desc") == "Menu"))
+        verify_folders()
         tap(text("Socket.IO 网页对话"))
         text("之前的回答")
         screenshot("owu-history-original-ui")
@@ -89,7 +138,7 @@ if __name__ == "__main__":
         tap(find(lambda n: n.attrib.get("text", "").lower() in {"send", "send answers", "submit"}))
         text("原生续聊成功")
         screenshot("owu-reply-original-ui")
-        print("Original Agora UI: remote history, Socket.IO run and native question passed")
+        print("OWU client UI: folder CRUD, moving chats, remote history, Socket.IO run and native question passed")
     finally:
         screenshot("owu-final-screen")
         Path("android-crashes.txt").write_bytes(adb("logcat", "-d", "-s", "AndroidRuntime:E"))

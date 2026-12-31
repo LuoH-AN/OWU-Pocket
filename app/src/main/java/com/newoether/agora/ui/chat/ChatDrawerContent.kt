@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Refresh
@@ -179,7 +180,7 @@ internal fun ChatDrawerContent(
     val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
 
     val conversationList by viewModel.conversations.collectAsState()
-    val peer = rememberDrawerPeer(drawerVisible && conversationList != null)
+    val peer = rememberDrawerPeer(false)
     val peerStatuses = peer?.chatStatuses?.collectAsState()
     val peerReady = peer?.state?.collectAsState()?.value?.paired == true && peer.pairId != null
     var peerDetails by remember { mutableStateOf<String?>(null) }
@@ -187,7 +188,18 @@ internal fun ChatDrawerContent(
         PeerChatDetails(viewModel, peer, id) { peerDetails = null }
     }
     val conversations = conversationList.orEmpty()
-    val conversationKeys = remember(conversations) { drawerConversationKeys(conversations) }
+    val folderState by viewModel.openWebUi.folders.collectAsState()
+    var folderEditor by remember { mutableStateOf<OwuFolderEditor?>(null) }
+    var movingChat by remember { mutableStateOf<String?>(null) }
+    var deletingFolder by remember { mutableStateOf<com.newoether.agora.owu.OwuFolder?>(null) }
+    folderEditor?.let { OwuFolderEditorDialog(it, viewModel) { folderEditor = null } }
+    movingChat?.let { OwuMoveChatDialog(it, folderState, viewModel) { movingChat = null } }
+    deletingFolder?.let { OwuDeleteFolderDialog(it, viewModel) { deletingFolder = null } }
+    val folderTree = remember(folderState.folders) { folderState.tree() }
+    val foldersById = remember(folderTree) { folderTree.associate { it.first.id to it } }
+    val conversationKeys = remember(conversations, folderState) {
+        folderState.drawerKeys(conversations.map { it.id }, conversations.filter { it.isPinned }.map { it.id }.toSet())
+    }
     val conversationsByKey = remember(conversations) {
         conversations.associateBy { "conversation:${it.id}" }
     }
@@ -345,16 +357,6 @@ internal fun ChatDrawerContent(
                                 item(key = "drawer:actions", contentType = "actions") {
                                     DrawerPrimaryActions(
                                         isSwitching = isSwitching,
-                                        onTasks = {
-                                            focusManager.clearFocus()
-                                            onOpenTasks()
-                                            scope.launch { onRequestClose() }
-                                        },
-                                        onRemote = {
-                                            focusManager.clearFocus()
-                                            onOpenRemote()
-                                            scope.launch { onRequestClose() }
-                                        },
                                         onNewChat = {
                                             if (!isSwitching) {
                                                 viewModel.createNewChat()
@@ -365,17 +367,24 @@ internal fun ChatDrawerContent(
                                             }
                                         },
                                     )
+                                    OwuNewFolderButton(enabled = !isSwitching) { folderEditor = OwuFolderEditor() }
                                 }
                                 items(
                                     conversationKeys,
                                     key = { it },
                                 ) { key ->
+                                    if (key.startsWith("folder:")) {
+                                        val (folder, depth) = foldersById.getValue(key.removePrefix("folder:"))
+                                        OwuDrawerFolder(folder, depth, folderState.isExpanded(folder.id), !isSwitching, viewModel,
+                                            onEdit = { folderEditor = it }, onDelete = { deletingFolder = it })
+                                        return@items
+                                    }
                                     if (key.startsWith("section:")) {
                                         Text(
                                             stringResource(if (key == "section:pinned") {
                                                 R.string.pinned_conversations
                                             } else {
-                                                R.string.conversations
+                                                R.string.owu_ungrouped
                                             }),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
@@ -393,6 +402,8 @@ internal fun ChatDrawerContent(
                                         return@items
                                     }
                                     val conversation = conversationsByKey.getValue(key)
+                                    val folderDepth = if (conversation.isPinned) 0 else folderState.chatFolders[conversation.id]
+                                        ?.let { foldersById[it]?.second?.plus(1) } ?: 0
                                     val isSelected = conversation.id == drawerConversationId
                                     val visibleConversationTitle = replaceCustomProviderIdsForDisplay(
                                         conversation.title,
@@ -458,6 +469,7 @@ internal fun ChatDrawerContent(
                                         Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .padding(start = (folderDepth.coerceAtMost(8) * 12).dp)
                                                 .height(44.dp)
                                                 .padding(vertical = 2.dp)
                                                 .clip(CircleShape)
@@ -537,6 +549,24 @@ internal fun ChatDrawerContent(
                                             onDismissRequest = { showMenu = false },
                                             offset = pressOffset
                                         ) {
+                                            AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_move_to_folder)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Folder, null) },
+                                                enabled = menuEnabled && viewModel.openWebUi.canMoveChat(conversation.id),
+                                                onClick = { showMenu = false; movingChat = conversation.id },
+                                            )
+                                            if (folderState.chatFolders[conversation.id] != null) AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_remove_from_folder)) },
+                                                enabled = menuEnabled,
+                                                onClick = {
+                                                    showMenu = false
+                                                    scope.launch {
+                                                        try { viewModel.openWebUi.moveChat(conversation.id, null) }
+                                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                        catch (error: Exception) { viewModel.emitSnackbar(error.message.orEmpty()) }
+                                                    }
+                                                },
+                                            )
                                             if (peerReady) DrawerPeerActions(
                                                 viewModel, peer, conversation.id,
                                                 peerStatuses?.value?.containsKey(conversation.id) == true,
@@ -696,7 +726,10 @@ internal fun ChatDrawerContent(
                                     Box(modifier = Modifier.fillMaxWidth()) {
                                         SearchResultItem(
                                             title = titleMap[convId]
-                                                ?: stringResource(R.string.unknown),
+                                                ?.let { title ->
+                                                    val path = folderState.path(folderState.chatFolders[convId])
+                                                    if (path.isBlank()) title else "$path · $title"
+                                                } ?: stringResource(R.string.unknown),
                                             messages = entries.map { it.first },
                                             score = bestScore,
                                             query = search.query,

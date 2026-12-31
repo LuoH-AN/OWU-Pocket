@@ -18,7 +18,7 @@ import kotlinx.serialization.json.*
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** OWU owns remote data; Room is the projection consumed by the unchanged Agora UI. */
+/** OWU owns remote data; Room provides the native conversation projection. */
 class OpenWebUiBridge(
     private val context: Context,
     private val settings: SettingsRepository,
@@ -34,6 +34,8 @@ class OpenWebUiBridge(
     internal val socket = OwuSocket()
     internal val remoteChats = ConcurrentHashMap<String, OwuChat>()
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
+    private val folderStore = OpenWebUiFolders(indexPrefs)
+    val folders: StateFlow<OwuFolderState> = folderStore.state
     private val chatIds = ConcurrentHashMap<String, String>()
     private val messageIds = ConcurrentHashMap<String, String>()
     private val libraryNames = ConcurrentHashMap<String, String>()
@@ -65,6 +67,7 @@ class OpenWebUiBridge(
                 if (fingerprint == current) return@collect
                 fingerprint = current
                 syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableActive.value = emptySet()
+                folderStore.reset()
                 if (config == null || key.isBlank()) return@collect
                 syncJob = scope.launch {
                     try {
@@ -73,6 +76,7 @@ class OpenWebUiBridge(
                         val user = access.user
                         configuredKey = key
                         identity = connected.endpoint.root + "|" + user.string("id")
+                        folderStore.selectIdentity(identity)
                         chatIds.clear(); messageIds.clear(); libraryNames.clear()
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
@@ -117,11 +121,13 @@ class OpenWebUiBridge(
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
             identity = nextIdentity
+            folderStore.selectIdentity(identity)
             chatIds.clear(); messageIds.clear(); libraryNames.clear()
             runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
             runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
             runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":libraries", "{}")!!) }.getOrNull()?.let(libraryNames::putAll)
         }
+        folderStore.selectIdentity(identity)
         api = connected; configuredKey = key
         socket.connect(OwuSession(connected.endpoint, connected.token, user))
         syncJob = scope.launch {
@@ -204,8 +210,12 @@ class OpenWebUiBridge(
     }
     suspend fun refreshChats() {
         val client = api ?: return
-        val rows = mutableListOf<OwuChoice>()
-        for (page in 1..20) { val next = client.chats(page); if (next.isEmpty()) break; rows += next }
+        val rows = client.allChats()
+        if (client !== api) return
+        val memberships = rows.distinctBy { it.id }.associate { row ->
+            localChat(row.id) to row.raw.string("folder_id").takeIf(String::isNotBlank)
+        }
+        folderStore.refresh(client, memberships) { client === api }
         val remoteActive = linkedSetOf<String>()
         for (row in rows.distinctBy { it.id }) {
             val local = localChat(row.id)
@@ -283,6 +293,31 @@ class OpenWebUiBridge(
         return api?.chat(id)?.also { if (conversations.getLiveRun(local) == null) { project(local, it); remoteChats[local] = it } }
     }
     fun open(local: String) { scope.launch { runCatching { load(local); remoteChat(local)?.let(socket::join) } } }
+    suspend fun createFolder(name: String, parentId: String?) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        folderStore.create(client, name, parentId) { api === client }
+    }
+    suspend fun renameFolder(id: String, name: String) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        folderStore.rename(client, id, name) { api === client }
+    }
+    suspend fun expandFolder(id: String, expanded: Boolean) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        folderStore.expand(client, id, expanded) { api === client }
+    }
+    suspend fun deleteFolder(id: String) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        folderStore.delete(client, id) { api === client }
+    }
+    fun canMoveChat(local: String): Boolean = remoteChat(local) != null
+    suspend fun moveChat(local: String, folderId: String?) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val id = checkNotNull(remoteChat(local)) { "请先发送消息，将会话保存到 OWU" }
+        val remote = client.moveChat(id, folderId)
+        check(client === api) { "OWU 连接已切换，请重新操作" }
+        folderStore.recordChat(local, remote.raw.string("folder_id").takeIf(String::isNotBlank))
+        remoteChats[local] = remote
+    }
     fun rename(local: String, title: String) { scope.launch { remoteChat(local)?.let { api?.updateChat(it, jsonObject("title" to title.j())) } } }
     fun pin(local: String, pinned: Boolean) { scope.launch { remoteChat(local)?.let { id ->
         val remote = api?.chat(id) ?: return@launch

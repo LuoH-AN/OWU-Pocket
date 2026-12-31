@@ -26,6 +26,11 @@ for name in ['libagora_llama.so', 'libagora_proot.so', 'libproot_exec.so']:
     assert Path('app/src/main/jniLibs/arm64-v8a', name).is_file(), name
 PY
 
+# Phone APK builds use the matching ARM64 release runtime only.
+if [[ "${1:-}" == "--release-only" ]]; then
+  exit 0
+fi
+
 # The unchanged original UI is tested on an x86_64 Android emulator.
 if [[ ! -f app/src/main/jniLibs/x86_64/libagora_llama.so || ! -f app/src/main/jniLibs/x86_64/libagora_proot.so || ! -f .build-owu-runtime/x86_64/bin/libllama-common.so ]]; then
 cmake -S app/src/main/cpp -B .build-owu-runtime/x86_64 -G Ninja \

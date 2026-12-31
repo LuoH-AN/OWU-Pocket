@@ -15,14 +15,20 @@ sio.attach(app, socketio_path="ws/socket.io")
 chats = {}
 tasks = {}
 grants = {}
+folders = {}
 API_KEY = "sk-fixture-token"
 SESSION_TOKEN = "fixture-session-token"
 
 
 def reset():
     chats.clear()
+    folders.clear()
+    folders.update({
+        "work": {"id": "work", "name": "工作分组", "parent_id": None, "is_expanded": False, "write_access": True, "updated_at": 2},
+        "code": {"id": "code", "name": "代码分组", "parent_id": "work", "is_expanded": False, "write_access": True, "updated_at": 1},
+    })
     chats["fixture-chat"] = {
-        "id": "fixture-chat", "title": "Socket.IO 网页对话", "write_access": True, "run_ids": [],
+        "id": "fixture-chat", "title": "Socket.IO 网页对话", "folder_id": "code", "write_access": True, "run_ids": [],
         "chat": {"models": ["fixture-model"], "machine_id": "", "history": {
             "currentId": "previous-answer", "messages": {
                 "previous-user": {"id": "previous-user", "role": "user", "parentId": None, "content": "之前的问题"},
@@ -124,7 +130,7 @@ async def handle(request):
     if path == "/api/v1/knowledge/":
         return web.json_response({"items": [], "total": 0})
     if path == "/api/v1/chats/":
-        return web.json_response([{ "id": key, "title": chat["title"]} for key, chat in chats.items()])
+        return web.json_response([{ "id": key, "title": chat["title"], "folder_id": chat.get("folder_id"), "updated_at": chat.get("updated_at", 1)} for key, chat in chats.items()] if request.query.get("page", "1") == "1" else [])
     if path == "/api/v1/chats/new":
         body = await request.json()
         key = str(uuid.uuid4())
@@ -145,6 +151,46 @@ async def handle(request):
         chat["run_ids"] = [run_id]
         tasks[run_id] = asyncio.create_task(complete(body, chat, sid, mid, run_id))
         return web.json_response({"status": True, "chat_id": chat["id"], "run_ids": [run_id]})
+    if path == "/api/v1/folders/":
+        if request.method == "POST":
+            body = await request.json()
+            key = str(uuid.uuid4())
+            folders[key] = {"id": key, "name": body["name"], "parent_id": body.get("parent_id"), "write_access": True, "is_expanded": False, "updated_at": 3}
+            return web.json_response(folders[key])
+        return web.json_response(list(folders.values()))
+    if path.startswith("/api/v1/folders/"):
+        key, _, action = path.removeprefix("/api/v1/folders/").partition("/")
+        folder = folders.get(key)
+        if folder is None:
+            return web.json_response({"detail": "Not found"}, status=404)
+        if request.method == "DELETE":
+            assert request.query.get("delete_contents") == "false"
+            removed = {key}
+            while True:
+                children = {k for k, f in folders.items() if f.get("parent_id") in removed} - removed
+                if not children:
+                    break
+                removed |= children
+            for chat in chats.values():
+                if chat.get("folder_id") in removed:
+                    chat["folder_id"] = None
+            for item in removed:
+                folders.pop(item, None)
+            return web.json_response(True)
+        if request.method == "POST":
+            body = await request.json()
+            if action == "update":
+                folder["name"] = body["name"]
+            elif action == "update/expanded":
+                folder["is_expanded"] = body["is_expanded"]
+        return web.json_response(folder)
+    if path.endswith("/folder") and path.startswith("/api/v1/chats/"):
+        key = path.removeprefix("/api/v1/chats/").removesuffix("/folder")
+        body = await request.json()
+        assert body.get("folder_id") is None or body["folder_id"] in folders
+        chats[key]["folder_id"] = body.get("folder_id")
+        chats[key]["updated_at"] = chats[key].get("updated_at", 1) + 1
+        return web.json_response(chats[key])
     if path.startswith("/api/v1/chats/"):
         key = path.removeprefix("/api/v1/chats/")
         if key in chats:
