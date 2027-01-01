@@ -18,7 +18,7 @@
     <string name="openai_search">OpenAI 搜索</string>
     <string name="thinking">思考</string>
     <string name="web_search">网页搜索</string>
-    <string name="ask_agora">向 Open Web UI 提问...</string>
+    <string name="ask_agora">向 OpenWebUI 提问...</string>
     <string name="send">发送</string>
 
     <!-- Tool Display -->

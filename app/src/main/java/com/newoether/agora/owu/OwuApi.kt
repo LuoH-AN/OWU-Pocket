@@ -54,7 +54,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
-        val secrets = listOf(token)
+        val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { body?.string(it)?.takeIf(String::isNotBlank) }
         OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${body ?: ""}", secrets)
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
@@ -77,6 +77,13 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         } catch (error: Exception) {
             OwuDiagnostics.error("ERROR $id $method $path", error, secrets)
             throw error
+        }
+    }
+
+    suspend fun exportChats(output: java.io.OutputStream) = withContext(Dispatchers.IO) {
+        client.newCall(request("api/v1/chats/all")).execute().use { response ->
+            requireSuccess(response)
+            response.body.byteStream().use { input -> input.copyTo(output) }
         }
     }
 

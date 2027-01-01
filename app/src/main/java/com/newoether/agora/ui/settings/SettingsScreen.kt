@@ -264,6 +264,7 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory("prompts", R.string.settings_prompts, R.string.settings_prompts_desc, Icons.Rounded.Psychology),
         SettingsCategory("generation", R.string.settings_generation, R.string.settings_generation_desc, Icons.Rounded.Tune),
         SettingsCategory("context", R.string.context_title, R.string.context_desc, Icons.Rounded.Memory),
+        SettingsCategory("chatprefs", R.string.owu_chat_preferences, R.string.owu_chat_preferences_desc, Icons.Rounded.Chat),
         SettingsCategory("titlegen", R.string.settings_title_gen, R.string.settings_title_gen_desc, Icons.Rounded.Edit),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_multimodal, items = listOf(

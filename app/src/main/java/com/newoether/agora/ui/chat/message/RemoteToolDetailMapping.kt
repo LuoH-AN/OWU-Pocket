@@ -12,6 +12,11 @@ internal fun mapRemoteToolDetail(
 private fun parseRemoteToolDetail(
     source: String?, name: String?, rawArguments: String?, rawResult: String?, state: String?,
 ): ToolDetailPresentation? {
+    val eventName = remoteToolEventName(name, rawArguments)
+    if (eventName != null) {
+        val fields = rawArguments?.remoteObject() ?: rawResult?.remoteResultObject() ?: return null
+        return mapRemoteToolEventDetail(eventName, fields, rawResult)
+    }
     if (source !in setOf("open_web_ui", "filo", "codex-desktop", "codex-cli", "claude-desktop", "claude-cli")) return null
     val tool = name?.removePrefix("functions/")?.removePrefix("functions.") ?: return null
     val arguments = rawArguments?.remoteObject()

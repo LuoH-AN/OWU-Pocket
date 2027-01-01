@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">OpenWebUI</string>
-    <string name="agora_responded">Open Web UI 已回复</string>
+    <string name="agora_responded">OpenWebUI 已回复</string>
 
     <!-- General -->
     <string name="back">返回</string>
@@ -106,10 +106,10 @@
     <string name="about_update_available">有新版本：v%1$s</string>
     <string name="about_up_to_date">已是最新版本 (v%1$s)</string>
     <string name="about_checking">检查中...</string>
-    <string name="about_available_body">Open Web UI 的新版本已在 GitHub 上发布。</string>
+    <string name="about_available_body">OpenWebUI 的新版本已在 GitHub 上发布。</string>
     <string name="about_view_release">查看版本</string>
     <string name="about_later">稍后</string>
-    <string name="rating_title">评价 Open Web UI</string>
+    <string name="rating_title">评价 OpenWebUI</string>
     <string name="rating_star">%1$d 星</string>
     <string name="rating_your_name">您的姓名（可选）</string>
     <string name="rating_your_email">您的邮箱（可选）</string>
@@ -141,7 +141,7 @@
     <string name="auto_backup_missing_resources">备份已完成，但有 %1$d 个资源不可用。</string>
     <string name="export_failed">导出失败: %1$s</string>
     <string name="import_preview_title">导入数据</string>
-    <string name="import_from">导出时间 %1$s\n来自 Open Web UI v%2$s</string>
+    <string name="import_from">导出时间 %1$s\n来自 OpenWebUI v%2$s</string>
     <string name="import_unsupported_backup_version">不支持备份格式 v%1$d；当前应用最高支持 v%2$d。</string>
     <string name="import_button">导入</string>
     <string name="importing_label">导入中…</string>
@@ -215,7 +215,7 @@
     <string name="show_documentation_links_desc">在设置页面显示文档按钮</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">欢迎来到 Open Web UI</string>
+    <string name="onboarding_welcome_title">欢迎来到 OpenWebUI</string>
     <string name="onboarding_welcome_desc">一款 BYOK 应用，帮你夺回数据主权。</string>
     <string name="onboarding_byok_title">自带密钥</string>
     <string name="onboarding_byok_desc">配置 API 密钥或导入 GGUF 模型，解锁本地推理。</string>
@@ -300,7 +300,7 @@
     <string name="shell_confirm_setting_desc">在助手运行命令或写入文件前询问，包括本地 Linux 沙箱</string>
     <string name="shell_confirm_detail_truncated">预览已截断，将写入完整内容。</string>
     <string name="shell_confirm_notification_channel">命令审批</string>
-    <string name="shell_confirm_notification_desc">Open Web UI 在后台时，请求你允许或拒绝远程命令</string>
+    <string name="shell_confirm_notification_desc">OpenWebUI 在后台时，请求你允许或拒绝远程命令</string>
 
     <string name="ask_user_title">助手正在提问</string>
     <string name="ask_user_send">发送</string>
@@ -311,11 +311,11 @@
     <string name="interaction_expand">展开</string>
     <string name="ask_user_custom_answer">用自己的话回答</string>
     <string name="ask_user_skip">跳过</string>
-    <string name="ask_user_notification_channel">Open Web UI 的提问</string>
+    <string name="ask_user_notification_channel">OpenWebUI 的提问</string>
     <string name="ask_user_notification_desc">在聊天界面未打开时请你回答助手的问题</string>
 
     <!-- Crash reporting -->
-    <string name="crash_title">Open Web UI 意外退出</string>
+    <string name="crash_title">OpenWebUI 意外退出</string>
     <string name="crash_message">要发送报告帮助修复这次崩溃吗？</string>
     <string name="crash_submit">提交报告</string>
     <string name="crash_dismiss">不发送</string>
@@ -347,14 +347,15 @@
     <string name="thinking_segment_display_card">卡片</string>
     <string name="thinking_segment_display_bottom_sheet">底部面板</string>
     <string name="thinking_segments_title">思考片段</string>
-    <string name="context_usage_messages">约 %1$s / %2$s tokens</string>
+    <string name="context_usage_messages">约 %1$s / %2$s tokens</string>
+
     <string name="context_part_system">系统提示</string>
     <string name="context_part_tools">工具</string>
     <string name="context_part_messages">消息</string>
     <string name="context_part_free">空闲</string>
     <string name="context_part_reserved">预留</string>
     <string name="context_part_used">已用</string>
-    <string name="ask_agora_action">询问 Open Web UI</string>
+    <string name="ask_agora_action">询问 OpenWebUI</string>
     <string name="context_compact_streaming">正在压缩上下文…</string>
     <string name="context_compact_error">压缩出错</string>
     <string name="context_compact_stopped">压缩已停止</string>
@@ -412,7 +413,7 @@
     <string name="developer_options_disable_confirm">关闭</string>
     <string name="developer_options_clear_diagnostics">清除诊断会话？</string>
     <string name="developer_options_clear_diagnostics_action">清除诊断会话</string>
-    <string name="developer_options_export_share_title">分享 Open Web UI 诊断包</string>
+    <string name="developer_options_export_share_title">分享 OpenWebUI 诊断包</string>
     <string name="developer_options_export_failed">无法创建诊断包。</string>
     <string name="responses_api">Responses API</string>
     <string name="responses_api_desc">使用提供商的 /responses 端点，而非 Chat Completions。</string>
@@ -655,7 +656,7 @@
     <string name="auto_backup_channel_description">自动备份状态</string>
     <string name="auto_backup_failed_title">自动备份失败</string>
     <string name="foreground_generation_channel_name">生成</string>
-    <string name="foreground_generation_channel_description">Open Web UI 生成期间的持续通知</string>
+    <string name="foreground_generation_channel_description">OpenWebUI 生成期间的持续通知</string>
     <string name="response_ready_channel_name">回复已就绪</string>
     <string name="response_ready_channel_description">回复生成完成时显示</string>
     <string name="automation_channel_name">自动化</string>

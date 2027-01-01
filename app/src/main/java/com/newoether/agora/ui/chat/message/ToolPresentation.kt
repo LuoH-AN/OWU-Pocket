@@ -167,15 +167,16 @@ internal object ToolPresentationResolver {
     private fun compute(segment: MessageSegment): ToolPresentation {
         val toolName = if (segment.remoteToolSource == null) {
             com.newoether.agora.tool.BuiltInToolNames.canonical(segment.toolName.orEmpty())
-        } else if (segment.isImageGenerationSegment()) "image_generate" else segment.toolName.orEmpty()
+        } else if (segment.isImageGenerationSegment()) "image_generate" else remoteToolEventName(segment.toolName, segment.toolArgs) ?: segment.toolName.orEmpty()
         val remoteShell = if (segment.remoteToolSource != null &&
-            (isRemoteShellTool(toolName) || remoteToolEventKind(toolName) != null)) {
-            mapRemoteToolDetail(segment.remoteToolSource, toolName, segment.toolArgs,
+            (isRemoteShellTool(normalizedRemoteToolName(toolName)) || remoteToolEventKind(toolName) != null)) {
+            mapRemoteToolDetail(segment.remoteToolSource, normalizedRemoteToolName(toolName), segment.toolArgs,
                 segment.toolResult ?: segment.toolProgress, segment.toolState)
         } else null
         val remoteShellBody = remoteShell?.body as? ToolDetailBody.Shell
         val malformed = malformedCallOriginals(toolName, segment.toolArgs)
-        val kind = remoteShell?.kind ?: kindForToolName(toolName)
+        val kind = remoteShell?.kind ?: if (segment.remoteToolSource != null && isRemoteShellTool(normalizedRemoteToolName(toolName)))
+            ToolKind.SHELL_EXECUTE else kindForToolName(toolName)
         val displayArguments = malformed?.arguments ?: segment.toolArgs
         val resultElement = parseElement(
             segment.toolStructuredResult ?: segment.toolResult.takeUnless {
@@ -216,7 +217,8 @@ internal object ToolPresentationResolver {
         val background = resultEnvelope.boolean("background") == true ||
             jobState in setOf("running", "stopping", "settling") &&
             (resultObject.string("job_id") ?: resultEnvelope.string("job_id")) != null
-        val count = semanticCount(kind, resultObject)
+        val count = (remoteShell?.body as? ToolDetailBody.Edit)?.files?.size?.takeIf { it > 0 }
+            ?: semanticCount(kind, resultObject)
             ?: tolerantSemanticCount(kind, segment.toolStructuredResult ?: segment.toolResult)
             ?: if (kind == ToolKind.MEMORY_READ || kind == ToolKind.SKILL_READ) {
                 selectedReadNames(kind, args)?.size ?: streamingHints.count
@@ -301,10 +303,13 @@ internal object ToolPresentationResolver {
             liveOutput = segment.toolProgress,
             liveFraction = segment.toolProgressFraction,
             subject = normalizeToolSummarySubject(
-                remoteShell?.codeArgument?.text
+                remoteShell?.codeArgument?.text?.let(::compactCommandSubject)
                     ?: (remoteShell?.body as? ToolDetailBody.Edit)?.files?.firstOrNull()?.path?.name
+                    ?: args.string("description") ?: args.string("command")?.let(::compactCommandSubject)
+                    ?: args.string("cmd")?.let(::compactCommandSubject)
                     ?: subject(kind, args, resultObject)
                     ?: subject(kind, args, resultEnvelope)
+                    ?: toolName.takeIf { normalizedRemoteToolName(it) != it }?.let(::compactCommandSubject)
                     ?: streamingHints.subject,
             ),
             device = resultEnvelope.string("server")
@@ -553,4 +558,10 @@ internal object ToolPresentationResolver {
 
     private fun JsonElement.primitiveContent(): String? =
         (this as? JsonPrimitive)?.contentOrNull
+}
+
+/** Keep the object useful without turning a script into the list heading. Full commands stay in detail. */
+private fun compactCommandSubject(command: String): String {
+    val unwrapped = Regex("""^(?:\S*/)?(?:sh|bash|zsh)\s+-[a-z]*c\s+(['"])([\s\S]*)\1$""").matchEntire(command)?.groupValues?.get(2) ?: command
+    return unwrapped.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(96).orEmpty()
 }

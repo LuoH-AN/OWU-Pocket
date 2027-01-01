@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_tool_wait">Wait</string>
+    <string name="owu_tool_file_count">%1$d files</string>
+    <string name="owu_chat_preferences">Chat preferences</string>
+    <string name="owu_chat_preferences_desc">Chat and interface settings.</string>
+    <string name="owu_account_name">Display name</string>
+    <string name="owu_account_avatar">Profile image URL</string>
+    <string name="owu_account_password">Change password</string>
+    <string name="owu_current_password">Current password</string>
+    <string name="owu_new_password">New password</string>
+    <string name="owu_confirm_password">Confirm new password</string>
+    <string name="owu_auto_tags">Generate chat tags</string>
+    <string name="owu_auto_followups">Generate follow-up suggestions</string>
+    <string name="owu_collapse_steps">Collapse intermediate steps</string>
+    <string name="owu_scroll_response">Follow response generation</string>
+    <string name="owu_haptic_feedback">Haptic feedback</string>
+    <string name="owu_export_chats">Export chats</string>
+    <string name="owu_export_saved">OpenWebUI chats exported</string>
+    <string name="owu_archive_all">Archive all chats</string>
+    <string name="owu_restore_all">Restore all archived chats</string>
+    <string name="owu_archived_chats">Archived chats</string>
+    <string name="owu_restore_chat">Restore chat</string>
+    <string name="owu_all_chats_confirm">Apply to all OpenWebUI chats in this account?</string>
+    <string name="owu_total_chats">Total chats</string>
+    <string name="owu_period_messages">Messages in the last 30 days</string>
+    <string name="owu_active_days">Active days in the last 30 days</string>
+</resources>

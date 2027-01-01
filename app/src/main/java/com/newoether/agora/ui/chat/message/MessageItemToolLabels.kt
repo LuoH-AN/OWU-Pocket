@@ -53,8 +53,8 @@ internal fun shellExecutionSummary(presentation: ToolPresentation): String =
     currentResources().shellExecutionSummary(presentation)
 
 internal fun Resources.toolDisplayName(segment: MessageSegment): String {
-    if (segment.remoteToolSource != null) {
-        when (remoteToolEventKind(segment.toolName)) {
+    if (segment.remoteToolSource != null || remoteToolEventName(segment.toolName, segment.toolArgs) != null) {
+        when (remoteToolEventKind(remoteToolEventName(segment.toolName, segment.toolArgs))) {
             ToolKind.SHELL_EXECUTE -> return getString(R.string.owu_tool_command)
             ToolKind.FILE_EDIT -> return getString(R.string.owu_tool_files)
             else -> Unit
@@ -62,7 +62,12 @@ internal fun Resources.toolDisplayName(segment: MessageSegment): String {
     }
     val toolName = if (segment.remoteToolSource == null) {
         com.newoether.agora.tool.BuiltInToolNames.canonical(segment.toolName.orEmpty())
-    } else if (segment.isImageGenerationSegment()) "image_generate" else segment.toolName.orEmpty()
+    } else if (segment.isImageGenerationSegment()) "image_generate" else normalizedRemoteToolName(segment.toolName.orEmpty())
+    when (toolName.lowercase()) {
+        "sleep" -> return getString(R.string.owu_tool_wait)
+        "agent tool", "agent", "task" -> return getString(R.string.tool_spawn_agent)
+    }
+    if (segment.remoteToolSource != null && isRemoteShellTool(toolName)) return getString(R.string.owu_tool_command)
     val kind = ToolPresentationResolver.kindForToolName(toolName)
     if (kind == ToolKind.MCP) {
         return mcpToolDisplayName(
@@ -126,8 +131,13 @@ internal fun toolHeaderIcon(kind: ToolKind): ImageVector = when (kind) {
     else -> Icons.Rounded.Build
 }
 
+internal fun normalizedRemoteToolName(name: String): String {
+    val clean = name.removePrefix("functions/").removePrefix("functions.")
+    return if (clean.contains('\n') || clean.length > 80 || clean.contains("&&") || clean.contains(" | ") || clean.startsWith("ls ")) "Bash" else clean
+}
+
 internal fun fallbackToolDisplayName(toolName: String): String =
-    toolName.split("_").joinToString(" ") { word ->
+    normalizedRemoteToolName(toolName).split("_").joinToString(" ") { word ->
         word.replaceFirstChar { it.uppercaseChar() }
     }.replace(TOOL_PATH_INITIAL) { it.value.uppercase() }
 

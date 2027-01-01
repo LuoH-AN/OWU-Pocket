@@ -126,7 +126,9 @@ class OpenWebUiProvider(
             if (machine.isNotBlank() && execution.directory.isNotBlank()) put("machine_cwd", execution.directory.j())
             put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
             put("features", JsonObject(stored.obj("features") + config.remoteFeatures.orEmpty()))
-            put("background_tasks", jsonObject("title_generation" to JsonPrimitive(false)))
+            put("background_tasks", jsonObject("title_generation" to JsonPrimitive(false),
+                "tags_generation" to (bridge.userSettings.obj("ui")["autoTags"] ?: JsonPrimitive(true)),
+                "follow_up_generation" to (bridge.userSettings.obj("ui")["autoFollowUps"] ?: JsonPrimitive(true))))
             (execution.filterIds?.let { JsonArray(it.map(String::j)) } ?: stored["filter_ids"])?.let { put("filter_ids", it) }
             put("params", JsonObject(owuContextParams(stored.obj("params"), config.remoteContextBudget, config.remoteCompactPercent) + buildMap {
                 config.temperature?.let { put("temperature", JsonPrimitive(it)) }

@@ -36,7 +36,7 @@ class OpenWebUiBridge(
     val account = mutableAccount.asStateFlow()
     private val mutableConnectionError = MutableStateFlow<String?>(null)
     val connectionError = mutableConnectionError.asStateFlow()
-    private fun accountConnected(client: OwuApi, user: JsonObject) {
+    internal fun accountConnected(client: OwuApi, user: JsonObject) {
         mutableAccount.value = OwuAccount(
             id = user.string("id"),
             name = user.string("name"),
@@ -78,7 +78,21 @@ class OpenWebUiBridge(
     val active: StateFlow<Set<String>> = mutableActive.asStateFlow()
     private var fingerprint = ""
     private var identity = ""
-    internal var userSettings = JsonObject(emptyMap())
+    private val mutableUserSettings = MutableStateFlow(JsonObject(emptyMap()))
+    val accountSettings = mutableUserSettings.asStateFlow()
+    internal var userSettings: JsonObject
+        get() = mutableUserSettings.value
+        set(value) {
+            mutableUserSettings.value = value
+            val ui = value.obj("ui")
+            (ui.obj("title")["auto"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setTitleGenerationEnabled)
+            (ui["scrollOnResponseGeneration"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setStickToBottom)
+            (ui["hapticFeedback"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setHapticsEnabled)
+            (ui["collapseIntermediateSteps"] as? JsonPrimitive)?.booleanOrNull?.let {
+                settings.setToolCallDisplayMode(if (it) ToolCallDisplayModes.GROUPED_TIMELINE else ToolCallDisplayModes.TIMELINE)
+            }
+        }
+    internal val accountWrites = Mutex()
     internal val promptWrites = Mutex()
     internal val mutableLibraryError = MutableStateFlow<String?>(null)
     val libraryError = mutableLibraryError.asStateFlow()
@@ -118,7 +132,7 @@ class OpenWebUiBridge(
                 val current = "${config?.id}|$url|$key"
                 if (fingerprint == current) return@collect
                 fingerprint = current
-                syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
+                syncJob?.cancel(); socket.close(); api = null; userSettings = JsonObject(emptyMap()); mutableAccount.value = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
                 mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
                 mutableExecutionRevision.update { it + 1 }
                 folderStore.reset()

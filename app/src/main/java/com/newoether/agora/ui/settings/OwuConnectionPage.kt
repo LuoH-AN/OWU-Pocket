@@ -92,6 +92,7 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
                 }
                 if (items.isNotEmpty()) SettingsGroup(title = "", items = items)
             }
+            if (account != null) OwuAccountActions(viewModel)
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             message?.takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }

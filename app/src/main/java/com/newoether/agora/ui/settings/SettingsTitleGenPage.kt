@@ -29,12 +29,8 @@ fun SettingsTitleGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var editingPrompt by remember { mutableStateOf(false) }
     CollapsingSettingsScaffold(title = stringResource(R.string.settings_title_gen), onBack = onBack) {
         SettingsGroupColumn {
+            OwuTitlePreference(viewModel)
             SettingsGroup(title = "", items = listOf({
-                SettingsItem(headlineContent = { Text(stringResource(R.string.title_gen_auto)) },
-                    leadingContent = { Icon(Icons.Rounded.Edit, null) },
-                    trailingContent = { Switch(enabled, viewModel.settings::setTitleGenerationEnabled) },
-                    modifier = Modifier.clickable { viewModel.settings.setTitleGenerationEnabled(!enabled) })
-            }, {
                 Box {
                     SettingsItem(headlineContent = { Text(stringResource(R.string.title_gen_model)) },
                         supportingContent = { Text(model?.let { modelAliasDisplayName(it, aliases, providers) } ?: stringResource(R.string.title_gen_current_model), maxLines = 1) },

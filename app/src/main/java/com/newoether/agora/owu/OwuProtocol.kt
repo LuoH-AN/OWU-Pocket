@@ -133,7 +133,9 @@ fun owuSegments(raw: JsonObject): List<MessageSegment> {
                     }
                     add(MessageSegment("tool", item.string("name"), toolName = item.string("name"),
                         toolArgs = contentText(item["arguments"]).ifBlank { item["arguments"]?.toString().orEmpty() },
-                        toolCallId = id, toolResult = result?.let { contentText(it["output"]).ifBlank { it["output"]?.toString().orEmpty() } },
+                        toolCallId = id, toolResult = result?.get("output")?.let { output ->
+                            if (output is JsonPrimitive && output.isString) output.content else output.toString()
+                        }, toolStructuredResult = result?.get("output")?.takeUnless { it is JsonPrimitive && it.isString }?.toString(),
                         toolState = state, toolDisplayName = item.string("name"), remoteToolSource = "open_web_ui", providerItemId = itemId))
                 }
             }

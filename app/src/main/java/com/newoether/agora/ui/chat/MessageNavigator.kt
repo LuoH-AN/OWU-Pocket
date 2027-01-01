@@ -99,7 +99,7 @@ internal fun BoxScope.MessageNavigator(
     }
     LaunchedEffect(nav, nav.phase, down) {
         if (nav.phase == RailPhase.Hold && !down) {
-            delay(1150)
+            delay(650)
             nav.phase = RailPhase.Hidden
         }
     }
@@ -141,7 +141,7 @@ internal fun BoxScope.MessageNavigator(
     }
     val animate = motion.allowSpatialTransitions
     androidx.compose.animation.AnimatedVisibility(
-        visible = rail && nav.visible,
+        visible = rail && nav.visible && !dragging,
         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp, bottom = bottom, top = 96.dp),
         enter = if (animate) slideInHorizontally(tween(245, easing = FastOutSlowInEasing)) { it * 2 }
             else EnterTransition.None,
@@ -164,7 +164,7 @@ internal fun BoxScope.MessageNavigator(
                 fun button(index: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, active: Boolean, action: () -> Unit) {
                     IconButton(
                         onClick = action, enabled = active,
-                        modifier = Modifier.size(48.dp).clip(CircleShape),
+                        modifier = Modifier.size(40.dp).clip(CircleShape),
                         interactionSource = presses[index],
                     ) {
                         Icon(icon, stringResource(label))
