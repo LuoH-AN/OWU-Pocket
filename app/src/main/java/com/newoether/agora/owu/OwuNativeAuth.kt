@@ -46,9 +46,11 @@ internal class OwuNativeAuth(private val context: Context) {
                     cached = null
                 }
                 val activeRecord = checkNotNull(record)
-                cached?.takeIf { it.first == id && it.second.api.token == activeRecord.string("token") }?.let {
-                    if (interactive) it.second.api.user()
-                    return@withLock it.second
+                cached?.takeIf { it.first == id && it.second.api.token == activeRecord.string("token") }?.let { hit ->
+                    if (!interactive) return@withLock hit.second
+                    val access = Access(hit.second.api, hit.second.api.user())
+                    cached = id to access
+                    return@withLock access
                 }
                 val client = original.withToken(activeRecord.string("token"))
                 val access = Access(client, client.user())

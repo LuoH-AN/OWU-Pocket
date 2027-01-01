@@ -257,13 +257,15 @@ private fun SettingsNavigationItem(
                     fontWeight = FontWeight.Medium,
                     color = primaryContentColor,
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = stringResource(category.descriptionRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = supportingContentColor,
-                    maxLines = 1,
-                )
+                category.descriptionRes?.let { descriptionRes ->
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(descriptionRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = supportingContentColor,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -344,12 +346,14 @@ internal fun SettingsCategoryHome(
                                         fontWeight = FontWeight.Medium,
                                     ),
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = stringResource(category.descriptionRes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                category.descriptionRes?.let { descriptionRes ->
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = stringResource(descriptionRes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }

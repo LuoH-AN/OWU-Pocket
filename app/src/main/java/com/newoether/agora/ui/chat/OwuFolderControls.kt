@@ -1,22 +1,25 @@
 package com.newoether.agora.ui.chat
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.*
-import com.newoether.agora.ui.motion.MotionAwareCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
@@ -24,6 +27,8 @@ import com.newoether.agora.owu.OwuFolder
 import com.newoether.agora.owu.OwuFolderState
 import com.newoether.agora.ui.components.AgoraDropdownMenu
 import com.newoether.agora.ui.components.AgoraDropdownMenuItem
+import com.newoether.agora.ui.common.LocalAgoraHaptics
+import com.newoether.agora.ui.motion.LocalAgoraMotionPolicy
 import com.newoether.agora.viewmodel.ChatViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -35,30 +40,15 @@ internal fun OwuFolderPageControls(id: String, page: com.newoether.agora.owu.Owu
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
         page?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (page?.loading == true) {
-            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        if (page?.loading != true && (page == null || page.hasMore || page.error != null)) TextButton(enabled = enabled, onClick = {
+            scope.launch {
+                try { viewModel.openWebUi.loadFolderChats(id, refresh = page?.let { it.error != null && it.refresh } == true) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* The page retains its error and retry action. */ }
             }
-        } else {
-            Row {
-                if (page == null || page.hasMore || page.error != null) TextButton(enabled = enabled, onClick = {
-                    scope.launch {
-                        try { viewModel.openWebUi.loadFolderChats(id, refresh = page?.let { it.error != null && it.refresh } == true) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { /* The page retains its error and retry action. */ }
-                    }
-                }) { Text(stringResource(if (page?.error != null) R.string.owu_retry else R.string.owu_load_more)) }
-                if (page != null && page.page > 0) TextButton(enabled = enabled, onClick = {
-                    scope.launch {
-                        try { viewModel.openWebUi.loadFolderChats(id, refresh = true) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { }
-                    }
-                }) { Text(stringResource(R.string.owu_refresh)) }
-            }
-            if (page?.page != null && page.page > 0 && page.ids.isEmpty() && page.error == null)
-                Text(stringResource(R.string.owu_folder_empty), style = MaterialTheme.typography.bodySmall)
-        }
+        }) { Text(stringResource(if (page?.error != null) R.string.owu_retry else R.string.owu_load_more)) }
+        if (page != null && page.page > 0 && page.ids.isEmpty() && page.error == null && !page.loading)
+            Text(stringResource(R.string.owu_folder_empty), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -72,33 +62,68 @@ internal fun OwuDrawerFolder(
     viewModel: ChatViewModel,
     onEdit: (OwuFolderEditor) -> Unit,
     onDelete: (OwuFolder) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Box {
-        Row(
-            modifier = Modifier.fillMaxWidth().combinedClickable(
-                enabled = enabled && !busy,
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        try { viewModel.openWebUi.expandFolder(folder.id, !expanded) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (error: Exception) { viewModel.emitSnackbar(error.message.orEmpty()) }
-                        finally { busy = false }
-                    }
-                },
-                onLongClick = { menu = true },
-            ).padding(start = (16 + depth.coerceAtMost(8) * 12).dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val haptics = LocalAgoraHaptics.current
+    val motionPolicy = LocalAgoraMotionPolicy.current
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(durationMillis = if (motionPolicy.allowSpatialTransitions) 180 else 0),
+        label = "owuFolderArrowRotation",
+    )
+    Box(modifier = modifier) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = (depth.coerceAtMost(8) * 12).dp)
+                .height(44.dp)
+                .padding(vertical = 2.dp)
+                .clip(CircleShape)
+                .combinedClickable(
+                    enabled = enabled,
+                    hapticFeedbackEnabled = false,
+                    onClick = {
+                        haptics.selection()
+                        viewModel.openWebUi.expandFolder(folder.id, !expanded)
+                    },
+                    onLongClick = {
+                        haptics.longPress()
+                        menu = true
+                    },
+                ),
+            color = Color.Transparent,
+            shape = CircleShape,
         ) {
-            Icon(if (expanded) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.Rounded.Folder, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Text(folder.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Folder,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    folder.name,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = arrowRotation },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         AgoraDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             AgoraDropdownMenuItem(

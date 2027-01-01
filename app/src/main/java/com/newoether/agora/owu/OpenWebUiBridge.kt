@@ -37,8 +37,17 @@ class OpenWebUiBridge(
     private val mutableConnectionError = MutableStateFlow<String?>(null)
     val connectionError = mutableConnectionError.asStateFlow()
     private fun accountConnected(client: OwuApi, user: JsonObject) {
-        mutableAccount.value = OwuAccount(user.string("id"), user.string("name"), user.string("email"),
-            user.string("profile_image_url"), client.endpoint.root)
+        mutableAccount.value = OwuAccount(
+            id = user.string("id"),
+            name = user.string("name"),
+            email = user.string("email"),
+            avatar = user.string("profile_image_url"),
+            server = client.endpoint.root,
+            role = user.string("role"),
+            bio = user.string("bio"),
+            statusEmoji = user.string("status_emoji"),
+            statusMessage = user.string("status_message"),
+        )
         mutableConnectionError.value = null
     }
     fun preference(key: String, default: Boolean = true): Boolean = indexPrefs.getBoolean("$identity:ui:$key", default)
@@ -106,7 +115,6 @@ class OpenWebUiBridge(
                         val access = nativeAuth.connect(createClient(url, key), interactive = false)
                         val connected = access.api
                         val user = access.user
-                        accountConnected(connected, user)
                         configuredKey = key
                         identity = connected.endpoint.root + "|" + user.string("id")
                         folderStore.selectIdentity(identity)
@@ -115,6 +123,7 @@ class OpenWebUiBridge(
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":libraries", "{}")!!) }.getOrNull()?.let(libraryNames::putAll)
                         api = connected
+                        accountConnected(connected, user)
                         toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
                         knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
                         socket.connect(OwuSession(connected.endpoint, connected.token, user))
@@ -149,10 +158,12 @@ class OpenWebUiBridge(
         val access = nativeAuth.connect(createClient(baseUrl, key), interactive)
         val connected = access.api
         api?.takeIf { it.token == connected.token && configuredKey == key && it.endpoint == connected.endpoint &&
-            syncJob?.isActive == true && socket.connected.value }?.let { return it }
+            syncJob?.isActive == true && socket.connected.value }?.let {
+            if (interactive) accountConnected(it, access.user)
+            return it
+        }
         syncJob?.cancel()
         val user = access.user
-        accountConnected(connected, user)
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
             identity = nextIdentity
@@ -165,6 +176,7 @@ class OpenWebUiBridge(
         }
         folderStore.selectIdentity(identity)
         api = connected; configuredKey = key
+        accountConnected(connected, user)
         socket.connect(OwuSession(connected.endpoint, connected.token, user))
         syncJob = scope.launch {
             toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
@@ -448,12 +460,21 @@ class OpenWebUiBridge(
         val client = checkNotNull(api) { "请先连接 OWU" }
         folderStore.rename(client, id, name) { api === client }
     }
-    suspend fun expandFolder(id: String, expanded: Boolean) {
-        val client = checkNotNull(api) { "请先连接 OWU" }
-        try { folderStore.expand(client, id, expanded) { api === client } }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { OwuDiagnostics.error("FOLDER EXPANSION ERROR", error) }
-        if (expanded && api === client) loadFolderChats(id, refresh = true)
+    fun expandFolder(id: String, expanded: Boolean) {
+        folderStore.setExpanded(id, expanded)
+        val client = api ?: return
+        if (expanded && mutableFolderPages.value[id]?.page == null) {
+            scope.launch {
+                try { loadFolderChats(id) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* The page retains its error and retry action. */ }
+            }
+        }
+        scope.launch {
+            try { folderStore.persistExpanded(client, id, expanded) { api === client } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { OwuDiagnostics.error("FOLDER EXPANSION ERROR", error) }
+        }
     }
     suspend fun loadFolderChats(id: String, refresh: Boolean = false) {
         val client = checkNotNull(api) { "请先连接 OWU" }

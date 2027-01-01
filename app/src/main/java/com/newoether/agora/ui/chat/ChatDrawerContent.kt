@@ -190,7 +190,8 @@ internal fun ChatDrawerContent(
     val foldersById = remember(folderTree) { folderTree.associate { it.first.id to it } }
     val conversationKeys = remember(conversations, folderState, folderPages) {
         folderState.drawerKeys(conversations.map { it.id }, conversations.filter { it.isPinned }.map { it.id }.toSet(),
-            folderState.folders.map { it.id }.toSet(), folderPages.mapValues { it.value.ids.toSet() })
+            folderPages.filterValues { it.page > 0 || it.error != null }.keys,
+            folderPages.mapValues { it.value.ids.toSet() })
     }
     val conversationsByKey = remember(conversations) {
         conversations.associateBy { "conversation:${it.id}" }
@@ -373,7 +374,12 @@ internal fun ChatDrawerContent(
                                     if (key.startsWith("folder:")) {
                                         val (folder, depth) = foldersById.getValue(key.removePrefix("folder:"))
                                         OwuDrawerFolder(folder, depth, folderState.isExpanded(folder.id), !isSwitching, viewModel,
-                                            onEdit = { folderEditor = it }, onDelete = { deletingFolder = it })
+                                            onEdit = { folderEditor = it }, onDelete = { deletingFolder = it },
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = if (motionPolicy.allowSpatialTransitions) tween(400) else null,
+                                                fadeOutSpec = tween(180),
+                                            ))
                                         return@items
                                     }
                                     if (key.startsWith("section:")) {

@@ -81,4 +81,16 @@ class OpenWebUiFoldersTest {
             assertTrue(OpenWebUiFolders(prefs).also { it.selectIdentity("alice") }.state.value.isExpanded("f"))
         }
     }
+
+    @Test fun expansionAppliesLocallyBeforeTheServerResponds() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("{}").setBodyDelay(300, TimeUnit.MILLISECONDS))
+            server.start()
+            val store = OpenWebUiFolders(preferences()).also { it.selectIdentity("alice") }
+            store.setExpanded("f", true)
+            assertTrue(store.state.value.isExpanded("f"))
+            store.persistExpanded(OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t"), "f", true) { true }
+            assertTrue(store.state.value.isExpanded("f"))
+        }
+    }
 }

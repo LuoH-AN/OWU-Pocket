@@ -95,6 +95,17 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
         client.expandFolder(id, expanded)
     }
 
+    fun setExpanded(id: String, expanded: Boolean) {
+        revision.incrementAndGet()
+        mutableState.update { it.copy(expandedOverrides = it.expandedOverrides + (id to expanded)) }
+        save()
+    }
+
+    suspend fun persistExpanded(client: OwuApi, id: String, expanded: Boolean, current: () -> Boolean) {
+        check(current()) { "OWU 连接已切换，请重新操作" }
+        client.expandFolder(id, expanded)
+    }
+
     suspend fun delete(client: OwuApi, id: String, current: () -> Boolean) {
         client.deleteFolder(id)
         check(current()) { "OWU 连接已切换，请重新操作" }

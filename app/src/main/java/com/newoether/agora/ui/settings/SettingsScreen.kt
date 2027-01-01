@@ -245,7 +245,7 @@ fun SettingsAddItem(
 internal data class SettingsCategory(
     val key: String,
     @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
+    @StringRes val descriptionRes: Int? = null,
     val icon: ImageVector? = null,
     @DrawableRes val iconRes: Int? = null,
 )
@@ -257,7 +257,7 @@ internal data class SettingsGroupData(
 
 internal val baseSettingsGroups = listOf(
     SettingsGroupData(titleRes = R.string.settings_group_services, items = listOf(
-        SettingsCategory("provider", R.string.app_name, R.string.owu_browser_login_description, Icons.Rounded.Api),
+        SettingsCategory("provider", R.string.app_name, null, Icons.Rounded.Api),
         SettingsCategory("models", R.string.settings_models, R.string.settings_models_desc, Icons.Rounded.Layers),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_responses, items = listOf(
