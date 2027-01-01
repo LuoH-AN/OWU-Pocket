@@ -20,10 +20,21 @@ machine/directory/tool settings; New Chat preferences stay isolated by server/ac
 lists mean all tools are disabled. Directory selection uses the machine's chat-session `files/cwd`
 POST, and model discovery forwards `machine_id`, `chat_id` and `cwd` like OWU's browser.
 
-Folder, pagination, conversation and section rows share stable keys and the same 400ms placement
-motion. New rows fade in after placement; collapsed rows are removed immediately so old text cannot
+Folder, pagination, conversation and section rows share stable keys and the same 240ms placement
+motion, followed by a 120ms entry fade. Animation specifications are retained by the drawer rather
+than allocated for each row. Navigation indexes chats by folder once, reuses the already loaded
+folder tree and resolves expansion states once per list update. New rows fade in after placement;
+collapsed rows are removed immediately so old text cannot
 remain underneath a relocated heading. Reduced Motion removes placement travel. The established
 drawer viewport, fonts, shapes and scroll owner remain authoritative.
+
+Terminal selection reuses the original SettingsItem selection-row pattern and AgoraDropdownMenu
+with its selected-check menu items; disabling is a menu choice, without a combined switch/menu row.
+Working Directory reuses the original Auto Backup directory-row pattern: icon, label, current path
+and a whole-row picker action. Its picker uses the original dialog/field styling, optionClickable
+rows, a lazy option list, motion-aware progress and SystemPromptPickerDialog's Browse/Cancel/Save
+action layout. Do not introduce a custom terminal or directory visual language or duplicate path
+editors in the tools panel.
 
 All builds run in GitHub Actions, with only necessary focused regressions; optional and visual
 tests belong to the owner's manual verification. Do not run a full suite or emulator for this work.

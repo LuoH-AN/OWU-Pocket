@@ -75,23 +75,29 @@ data class OwuFolderState(
     }
 
     fun drawerKeys(conversationIds: List<String>, pinnedIds: Set<String>, pagedFolders: Set<String> = emptySet(),
-        folderChatIds: Map<String, Set<String>> = emptyMap()): List<String> = buildList {
+        folderChatIds: Map<String, Set<String>> = emptyMap(), folderTree: List<Pair<OwuFolder, Int>> = tree()): List<String> = buildList {
         val pinned = conversationIds.filter { it in pinnedIds }
         if (pinned.isNotEmpty()) add("section:pinned")
         pinned.forEach { add("conversation:$it") }
+        // Index once per navigation change instead of scanning every chat for every folder.
+        val ordinary = conversationIds.filterNot { it in pinnedIds }
+        val chatsByFolder = ordinary.groupBy { chatFolders[it] }
+        val expanded = folderTree.associate { it.first.id to it.first.expanded } + expandedOverrides
         val hiddenDepths = mutableListOf<Int>()
-        for ((folder, depth) in tree()) {
+        for ((folder, depth) in folderTree) {
             while (hiddenDepths.isNotEmpty() && hiddenDepths.last() >= depth) hiddenDepths.removeAt(hiddenDepths.lastIndex)
             if (hiddenDepths.isNotEmpty()) continue
             add("folder:${folder.id}")
-            if (isExpanded(folder.id)) {
-                conversationIds.filter { it !in pinnedIds && chatFolders[it] == folder.id &&
-                    (folder.id !in folderChatIds || it in folderChatIds.getValue(folder.id)) }.forEach { add("conversation:$it") }
+            if (expanded[folder.id] == true) {
+                val loaded = folderChatIds[folder.id]
+                chatsByFolder[folder.id].orEmpty().forEach { id ->
+                    if (loaded == null || id in loaded) add("conversation:$id")
+                }
                 if (folder.id in pagedFolders) add("folder-page:${folder.id}")
             } else hiddenDepths += depth
         }
         val knownFolders = folders.map { it.id }.toSet()
-        val ungrouped = conversationIds.filter { it !in pinnedIds && chatFolders[it] !in knownFolders }
+        val ungrouped = ordinary.filter { chatFolders[it] !in knownFolders }
         if (ungrouped.isNotEmpty()) add("section:conversations")
         ungrouped.forEach { add("conversation:$it") }
     }

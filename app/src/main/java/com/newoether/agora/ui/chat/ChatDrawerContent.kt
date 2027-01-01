@@ -102,6 +102,7 @@ internal val DrawerEdgeFadeTolerance = 2.dp
 
 /** Tonal elevation of the drawer sheet; the header gradient starts from the same colour. */
 private val DrawerTonalElevation = 1.dp
+private const val DrawerPlacementDuration = 240
 
 /** 12 dp above the bar, then the 56 dp search bar itself. */
 private val DrawerHeaderTopPadding = 12.dp
@@ -165,6 +166,12 @@ internal fun ChatDrawerContent(
 ) {
     val haptics = LocalAgoraHaptics.current
     val motionPolicy = LocalAgoraMotionPolicy.current
+    val placementSpec = remember(motionPolicy.allowSpatialTransitions) {
+        if (motionPolicy.allowSpatialTransitions) tween<androidx.compose.ui.unit.IntOffset>(DrawerPlacementDuration) else null
+    }
+    val rowEnterSpec = remember(motionPolicy.allowSpatialTransitions) {
+        tween<Float>(120, delayMillis = if (motionPolicy.allowSpatialTransitions) DrawerPlacementDuration else 0)
+    }
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
     val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
@@ -191,7 +198,7 @@ internal fun ChatDrawerContent(
     val conversationKeys = remember(conversations, folderState, folderPages) {
         folderState.drawerKeys(conversations.map { it.id }, conversations.filter { it.isPinned }.map { it.id }.toSet(),
             folderPages.filterValues { it.page > 0 || it.error != null }.keys,
-            folderPages.mapValues { it.value.ids.toSet() })
+            folderPages.mapValues { it.value.ids.toSet() }, folderTree)
     }
     val conversationsByKey = remember(conversations) {
         conversations.associateBy { "conversation:${it.id}" }
@@ -370,8 +377,8 @@ internal fun ChatDrawerContent(
                                     // Every row, including section labels, follows the same placement.
                                     // New contents appear after travel; collapsed contents leave immediately.
                                     val rowMotion = Modifier.animateItem(
-                                        fadeInSpec = tween(180, delayMillis = if (motionPolicy.allowSpatialTransitions) 400 else 0),
-                                        placementSpec = if (motionPolicy.allowSpatialTransitions) tween(400) else null,
+                                        fadeInSpec = rowEnterSpec,
+                                        placementSpec = placementSpec,
                                         fadeOutSpec = null,
                                     )
                                     if (key.startsWith("folder-page:")) {

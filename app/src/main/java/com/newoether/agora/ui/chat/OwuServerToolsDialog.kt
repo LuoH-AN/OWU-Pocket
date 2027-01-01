@@ -9,11 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.foundation.clickable
 import com.newoether.agora.ui.settings.SettingsGroup
 import com.newoether.agora.ui.settings.SettingsGroupColumn
 import com.newoether.agora.ui.settings.SettingsItem
-import com.newoether.agora.ui.settings.SettingsIconContent
 import com.newoether.agora.ui.components.AgoraDropdownMenu
 import com.newoether.agora.ui.components.AgoraDropdownMenuItem
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import com.newoether.agora.R
 import com.newoether.agora.data.OPEN_WEB_UI_ID
 import com.newoether.agora.owu.OwuEndpoint
@@ -42,7 +44,6 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     val name = providers.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name
     val url = name?.let { urls[it] }.orEmpty().ifBlank { OwuEndpoint.LOCAL }
     var options by remember(owner) { mutableStateOf(viewModel.openWebUi.executionSettings(owner)) }
-    var lastMachine by remember(owner) { mutableStateOf(options.machineId) }
     var machineMenu by remember { mutableStateOf(false) }
     var directoryPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -53,7 +54,6 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
         try {
             if (owner != null) viewModel.openWebUi.load(owner)
             options = viewModel.openWebUi.executionSettings(owner)
-            lastMachine = options.machineId
             viewModel.openWebUi.refreshMachines()
             if (options.machineId.isNotBlank() && owner != null) {
                 val location = viewModel.openWebUi.machineDirectory(options.machineId, owner)
@@ -67,28 +67,26 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
         onSelect = { options = options.copy(directory = it); directoryPicker = false },
         onDismiss = { directoryPicker = false })
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.tools)) },
+        title = { Text(stringResource(R.string.tools), fontWeight = FontWeight.Bold) },
         text = {
             SettingsGroupColumn(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                 SettingsGroup(title = stringResource(R.string.owu_terminal), items = listOf {
                     Box {
-                        SettingsItem(headlineContent = { Text(machines.firstOrNull { it.id == options.machineId }?.name ?: options.machineId.ifBlank { stringResource(R.string.owu_terminal_disabled) }) },
-                            trailingContent = { Switch(checked = options.machineId.isNotBlank(), enabled = !busy && (options.machineId.isNotBlank() || machines.isNotEmpty()),
-                                onCheckedChange = { enabled ->
-                                    if (enabled) options = options.copy(machineId = lastMachine.takeIf { id -> machines.any { it.id == id } } ?: machines.first().id, directory = "")
-                                    else { lastMachine = options.machineId; options = options.copy(machineId = "", directory = "") }
-                                }) },
+                        SettingsItem(headlineContent = { Text(stringResource(R.string.owu_terminal)) },
+                            supportingContent = { Text(machines.firstOrNull { it.id == options.machineId }?.name ?: options.machineId.ifBlank { stringResource(R.string.owu_terminal_disabled) }) },
+                            leadingContent = { Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.primary) },
                             modifier = Modifier.clickable(enabled = !busy) { machineMenu = true })
                         AgoraDropdownMenu(expanded = machineMenu, onDismissRequest = { machineMenu = false }) {
-                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_terminal_disabled)) }, onClick = {
-                                if (options.machineId.isNotEmpty()) { lastMachine = options.machineId; options = options.copy(machineId = "", directory = "") }
+                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_terminal_disabled)) },
+                                leadingIcon = { if (options.machineId.isBlank()) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) }, onClick = {
+                                if (options.machineId.isNotEmpty()) options = options.copy(machineId = "", directory = "")
                                 machineMenu = false
                             })
                             machines.forEach { machine ->
-                                AgoraDropdownMenuItem(text = { Text(machine.name) }, trailingIcon = { if (options.machineId == machine.id) Icon(Icons.Rounded.Check, null) }, onClick = {
+                                AgoraDropdownMenuItem(text = { Text(machine.name) }, leadingIcon = { if (options.machineId == machine.id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) }, onClick = {
                                     if (options.machineId != machine.id) options = options.copy(machineId = machine.id, directory = "")
-                                    lastMachine = machine.id
                                     machineMenu = false
                                 })
                             }
@@ -96,18 +94,13 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                     }
                 })
                 SettingsGroup(title = stringResource(R.string.owu_working_directory), items = listOf {
-                    SettingsIconContent(Icons.Rounded.Folder) {
-                        Column {
-                            OutlinedTextField(options.directory, { options = options.copy(directory = it) }, enabled = !busy && options.machineId.isNotBlank(),
-                                singleLine = true, label = { Text(stringResource(R.string.owu_working_directory)) })
-                            TextButton(enabled = !busy && options.machineId.isNotBlank(), onClick = { directoryPicker = true }) {
-                                Text(stringResource(R.string.owu_browse))
-                            }
-                        }
-                    }
+                    SettingsItem(headlineContent = { Text(stringResource(R.string.owu_working_directory)) },
+                        supportingContent = { Text(options.directory.ifBlank { stringResource(R.string.owu_server_default) }) },
+                        leadingContent = { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable(enabled = !busy && options.machineId.isNotBlank()) { directoryPicker = true })
                 })
                 SettingsGroup(title = stringResource(R.string.tools), items = tools.map { tool -> {
-                    SettingsItem(headlineContent = { Text(tool.name) }, trailingContent = {
+                    SettingsItem(headlineContent = { Text(tool.name) }, leadingContent = { Icon(Icons.Rounded.Extension, null, tint = MaterialTheme.colorScheme.primary) }, trailingContent = {
                         Switch(options.toolIds?.contains(tool.id) == true, enabled = !busy, onCheckedChange = { enabled ->
                             val selected = options.toolIds.orEmpty().toMutableSet()
                             if (enabled) selected += tool.id else selected -= tool.id
