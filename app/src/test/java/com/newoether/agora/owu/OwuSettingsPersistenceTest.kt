@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class OwuSettingsPersistenceTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
-    @Before fun clear() = runBlocking { context.dataStore.edit { it.clear() } }
+    @Before fun clear() { runBlocking { context.dataStore.edit { it.clear() } } }
     @Test fun largerBudgetModeAndConversationOverrideSurviveReopening() = runBlocking {
         val manager = SettingsManager(context)
         manager.saveMaxContextWindow(4_194_304); manager.saveContextFollowServer(false)
