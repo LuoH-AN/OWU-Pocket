@@ -128,25 +128,25 @@ internal fun ChatManualCompactDialog(
                     Text(stringResource(R.string.owu_context_server_desc), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                OutlinedTextField(
-                    value = prompt,
-                    onValueChange = { prompt = it; error = null },
-                    label = { Text(stringResource(R.string.context_compact_prompt)) },
-                    enabled = !busy,
-                    minLines = 3,
-                    maxLines = 7,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = retain,
-                    onValueChange = { retain = it.filter(Char::isDigit); error = null },
-                    label = { Text(stringResource(R.string.context_compact_retain)) },
-                    enabled = !busy,
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                    OutlinedTextField(
+                        value = prompt,
+                        onValueChange = { prompt = it; error = null },
+                        label = { Text(stringResource(R.string.context_compact_prompt)) },
+                        enabled = !busy,
+                        minLines = 3,
+                        maxLines = 7,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = retain,
+                        onValueChange = { retain = it.filter(Char::isDigit); error = null },
+                        label = { Text(stringResource(R.string.context_compact_retain)) },
+                        enabled = !busy,
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 error?.let { message ->
                     Text(

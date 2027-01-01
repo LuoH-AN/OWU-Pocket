@@ -364,7 +364,7 @@ class GenerationRequestBuilder(
             )
         }
         val automaticCompact = AutomaticCompactConfig(
-            enabled = settings.contextCompactEnabled.value && providerName != com.newoether.agora.data.OPEN_WEB_UI_NAME,
+            enabled = settings.contextCompactEnabled.value && providerRegistry.getInstanceOrNull(providerName) !is com.newoether.agora.owu.OpenWebUiProvider,
             thresholdPercent = settings.contextCompactThresholdPercent.value,
             request = CompactRequest(
                 model = compactModel,
@@ -750,7 +750,7 @@ class GenerationRequestBuilder(
             phoneMaxScreenshots = phoneMaxScreenshots,
         )
         ProviderRequestInput(
-            messages = if (providerRegistry.providerForModel(activeModel) == com.newoether.agora.data.OPEN_WEB_UI_NAME && providerConfig.remoteContextBudget == null) projectedMessages else prepareMessages(
+            messages = if (providerRegistry.getInstanceOrNull(providerRegistry.providerForModel(activeModel)) is com.newoether.agora.owu.OpenWebUiProvider && providerConfig.remoteContextBudget == null) projectedMessages else prepareMessages(
                 projectedMessages,
                 providerTokenBudget,
                 includeAssistantReasoning = providerConfig.includeAssistantReasoning,

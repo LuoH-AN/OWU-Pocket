@@ -37,6 +37,8 @@ class OwuWorkspaceTest {
         val selected = OwuExecutionSettings(knowledgeIds = listOf("new")).patch(files).array("files")
         assertEquals(upload, selected[0]); assertEquals("new", selected[1].jsonObject.string("id"))
         assertEquals(JsonArray(listOf(upload)), OwuExecutionSettings(knowledgeIds = emptyList()).patch(files)["files"])
+        val metadata = JsonObject(old + ("custom" to jsonObject("keep" to JsonPrimitive(true))))
+        assertEquals(JsonArray(listOf(upload, metadata)), OwuExecutionSettings(knowledgeIds = listOf("old")).patch(JsonArray(listOf(upload, metadata)))["files"])
     }
     @Test fun modelSourceUsesMetadataAndDoesNotGuessFromOrdinaryIds() {
         assertEquals("my-codex-model", OwuChoice("my-codex-model", "my-codex-model").displayName())

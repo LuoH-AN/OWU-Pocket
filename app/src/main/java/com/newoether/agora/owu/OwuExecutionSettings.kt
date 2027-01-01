@@ -12,7 +12,8 @@ data class OwuExecutionSettings(val machineId: String = "", val directory: Strin
         toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
         knowledgeIds?.let { selected ->
             val files = existingFiles.filterNot { (it as? JsonObject)?.string("type") == "collection" }
-            put("files", JsonArray(files + selected.distinct().map { id -> jsonObject("type" to "collection".j(), "id" to id.j()) }))
+            val collections = existingFiles.mapNotNull { it as? JsonObject }.filter { it.string("type") == "collection" }.associateBy { it.string("id") }
+            put("files", JsonArray(files + selected.distinct().map { id -> collections[id] ?: jsonObject("type" to "collection".j(), "id" to id.j()) }))
         }
     })
 
