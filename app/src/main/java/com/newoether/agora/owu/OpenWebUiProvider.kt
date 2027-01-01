@@ -42,9 +42,9 @@ class OpenWebUiProvider(
             val endpoint = OwuEndpoint.parse(config.baseUrl ?: defaultBaseUrl)
             return flow {
                 val client = bridge.connection(endpoint.root, config.apiKey, interactive = true)
-                emitAll(com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api/v1"))
+                emitAll(com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api"))
                     .generateResponse(messages, config.copy(apiKey = client.token,
-                        baseUrl = endpoint.url("api/v1"), responsesApiEnabled = false)))
+                        baseUrl = endpoint.url("api"), responsesApiEnabled = false)))
             }.flowOn(Dispatchers.IO)
         }
         return channelFlow {
