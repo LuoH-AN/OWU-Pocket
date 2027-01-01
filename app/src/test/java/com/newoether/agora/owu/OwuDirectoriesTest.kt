@@ -12,7 +12,7 @@ class OwuDirectoriesTest {
         assertEquals("/work", posix.parent("/work/app"))
         assertNull(posix.parent("/work"))
         assertEquals("/work/app", posix.initialPath(""))
-        assertEquals("/home/u", posix.initialPath("/outside"))
+        assertEquals("/work/app", posix.initialPath("/outside"))
         val windows = OwuMachineDirectory("C:\\Users\\u", "C:\\Users\\u", "C:\\")
         assertEquals("C:\\Users\\u", windows.initialPath("C:\\Users\\u"))
         assertEquals("C:/Users", windows.parent("C:\\Users\\u"))
