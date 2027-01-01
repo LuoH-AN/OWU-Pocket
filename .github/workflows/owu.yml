@@ -46,7 +46,7 @@ jobs:
         run: bash .github/prepare-owu-runtime.sh --release-only
       - name: Run focused OWU regression tests
         run: |
-          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiMessageReadTestOnly :data:database:testDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.data.local.ChatMessageReadTest' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          bash gradlew -PopenWebUiPrebuiltRuntime :data:database:testDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.data.local.ChatMessageReadTest' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
           bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.owu.OwuProtocolTest.encryptedContentErrorKeepsTheUpstreamMessageAndCode' --tests 'com.newoether.agora.owu.OwuProtocolTest.jsonEncodedSocketErrorIsDecodedWithoutChangingItsPayload' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Build ARM64 APK
         env:
