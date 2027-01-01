@@ -21,6 +21,11 @@ android {
         it.maxParallelForks = 2
         it.maxHeapSize = "1g"
     }
+    if (providers.gradleProperty("openWebUiMessageReadTestOnly").isPresent) sourceSets.getByName("test").apply {
+        val sources = listOf("src/test/kotlin/com/newoether/agora/data/local/messageReads")
+        java.setSrcDirs(sources)
+        kotlin.setSrcDirs(sources)
+    }
 }
 
 ksp {

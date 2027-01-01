@@ -85,9 +85,6 @@ interface ChatDao :
     )
     suspend fun deleteConversationSettingsImportTransfer(transferId: String): Int
 
-    @Query("SELECT * FROM messages WHERE id = :messageId")
-    fun observeMessage(messageId: String): Flow<MessageEntity?>
-
     @Query(
         """
         UPDATE messages
@@ -658,9 +655,6 @@ interface ChatDao :
     @Query("UPDATE runs SET parentRunId = :newParentRunId WHERE id = :runId")
     suspend fun updateRunParent(runId: String, newParentRunId: String?): Int
 
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp DESC LIMIT 1")
-    suspend fun getLastMessageForConversation(conversationId: String): MessageEntity?
-
     /** Message invalidations for task execution summaries. Unlike getExecutionsForTask(),
      * this Flow observes the messages table, so terminal status/snippet changes are emitted.
      * Only the summary columns and a bounded text prefix are read: a full message row can
@@ -682,12 +676,6 @@ interface ChatDao :
 
     @Query("SELECT e.* FROM embeddings e WHERE $CURRENT_EMBEDDING")
     suspend fun getAllEmbeddings(): List<EmbeddingEntity>
-
-    @Query("SELECT * FROM messages WHERE id IN (:ids)")
-    suspend fun getMessagesByIds(ids: List<String>): List<MessageEntity>
-
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId AND id IN (:ids)")
-    fun observeMessagesByIds(conversationId: String, ids: List<String>): Flow<List<MessageEntity>>
 
     @Query("""SELECT c.id AS conversationId,c.dataChangedAt AS backupAt,
         coalesce(d.sharedAt,c.dataChangedAt) AS sharedAt FROM conversations c LEFT JOIN sync_draft_clock d
@@ -731,12 +719,6 @@ interface ChatDao :
 
     @Query("SELECT id FROM tasks")
     suspend fun getAllTaskIds(): List<String>
-
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY id LIMIT :limit")
-    suspend fun getConversationMessagesFirstPage(conversationId: String, limit: Int): List<MessageEntity>
-
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId AND id > :afterId ORDER BY id LIMIT :limit")
-    suspend fun getConversationMessagesNextPage(conversationId: String, afterId: String, limit: Int): List<MessageEntity>
 
     suspend fun getConversationMessagesPage(conversationId: String, afterId: String?, limit: Int): List<MessageEntity> =
         if (afterId == null) getConversationMessagesFirstPage(conversationId, limit)

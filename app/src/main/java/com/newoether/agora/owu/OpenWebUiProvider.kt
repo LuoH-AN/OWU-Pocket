@@ -132,7 +132,7 @@ class OpenWebUiProvider(
         val snapshots = java.util.concurrent.atomic.AtomicReference(JsonObject(emptyMap()))
         suspend fun snapshot(update: JsonObject) {
             val raw = snapshots.updateAndGet { mergeOwuSnapshot(it, update) }
-            raw.obj("error").string("content").takeIf(String::isNotBlank)?.let { error(it) }
+            owuErrorText(raw["error"]).takeIf(String::isNotBlank)?.let { error(it) }
             val segments = owuSegments(raw)
             text = segments.filter { it.type == "answer" }.joinToString("\n") { it.content }
             thought = segments.filter { it.type == "thought" }.joinToString("\n") { it.content }
@@ -154,7 +154,7 @@ class OpenWebUiProvider(
                 val payload = event["data"] as? JsonObject ?: JsonObject(emptyMap())
                 when (event.string("type")) {
                     "chat:completion", "response:completion" -> snapshot(payload)
-                    "chat:message:error" -> done.completeExceptionally(IllegalStateException(payload.obj("error").string("content")))
+                    "chat:message:error" -> done.completeExceptionally(IllegalStateException(owuErrorText(payload["error"] ?: payload)))
                     "chat:runs:cancel" -> done.complete(Unit)
                 }
             }

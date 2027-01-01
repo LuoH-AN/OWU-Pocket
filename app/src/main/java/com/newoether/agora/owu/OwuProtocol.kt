@@ -175,8 +175,27 @@ fun mergeOwuSnapshot(previous: JsonObject, incoming: JsonObject): JsonObject {
 
 data class OwuStreamDelta(val content: String = "", val thought: String = "", val snapshot: JsonObject? = null, val done: Boolean = false, val error: String? = null)
 
+/** OWU emits upstream errors as message/content objects, sometimes JSON encoded again. */
+internal fun owuErrorText(value: JsonElement?, depth: Int = 0): String {
+    if (value == null || value == JsonNull || depth > 4) return ""
+    if (value is JsonObject) {
+        val message = owuErrorText(value["error"], depth + 1).ifBlank {
+            owuErrorText(value["message"], depth + 1).ifBlank { owuErrorText(value["content"], depth + 1) }
+        }
+        val code = value.string("code")
+        if (message.isBlank()) return code
+        return if (message.isNotBlank() && code.isNotBlank() && !message.contains(code)) "$message [$code]" else message
+    }
+    val text = contentText(value)
+    if (text.trimStart().startsWith('{')) {
+        val decoded = runCatching { wireJson.parseToJsonElement(text) }.getOrNull()
+        if (decoded is JsonObject) owuErrorText(decoded, depth + 1).takeIf(String::isNotBlank)?.let { return it }
+    }
+    return text
+}
+
 fun parseStreamDelta(raw: JsonObject): OwuStreamDelta {
-    val error = raw["error"]?.let { if (it is JsonObject) it.string("message").ifBlank { it.string("content") } else contentText(it) }
+    val error = raw["error"]?.let { owuErrorText(it) }
     val choice = raw.array("choices").firstOrNull() as? JsonObject
     val delta = choice?.obj("delta") ?: JsonObject(emptyMap())
     return OwuStreamDelta(contentText(delta["content"]), delta.string("reasoning_content").ifBlank { delta.string("reasoning") },

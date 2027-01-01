@@ -6,6 +6,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwuProtocolTest {
+    @Test fun encryptedContentErrorKeepsTheUpstreamMessageAndCode() {
+        val upstream = obj("""{"error":{"message":"Encrypted content could not be decrypted or parsed.","code":"invalid_encrypted_content"}}""")
+        assertEquals("Encrypted content could not be decrypted or parsed. [invalid_encrypted_content]", parseStreamDelta(upstream).error)
+        assertEquals(parseStreamDelta(upstream).error, owuErrorText(upstream["error"]))
+    }
+
+    @Test fun jsonEncodedSocketErrorIsDecodedWithoutChangingItsPayload() {
+        val upstream = """{"error":{"message":"Encrypted content could not be verified.","code":"invalid_encrypted_content"}}"""
+        val envelope = jsonObject("content" to upstream.j())
+        assertEquals("Encrypted content could not be verified. [invalid_encrypted_content]", owuErrorText(envelope))
+        assertEquals(upstream, envelope.string("content"))
+    }
+
     private fun obj(text: String) = wireJson.parseToJsonElement(text).jsonObject
     @Test fun endpointKeepsReverseProxyPrefixAndRemovesApiSuffix() {
         assertEquals("http://127.0.0.1:8080", OwuEndpoint.parse(" http://127.0.0.1:8080/api/v1/ ").root)

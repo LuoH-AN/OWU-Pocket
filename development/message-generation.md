@@ -1,5 +1,23 @@
 # Message Generation Architecture Contract
 
+## Lossless large-message reads (OWU client, 2027-01-01)
+
+Opening an OWU chat must read existing message and tool payloads without exceeding Android's
+CursorWindow. ChatMessageReadDao is inherited by the existing sole ChatDao and owns the common
+single-message, selected-message observer, run-context, last-message and paged-message reads.
+The metadata cursor carries at most 16 KiB per text/JSON field; a bit mask identifies deferred
+fields. Large fields are read as 64 KiB BLOB slices in the same Room transaction, then decoded as
+UTF-8 after concatenation. Partial metadata projections never become user-visible MessageEntity
+results. Ordinary values, SQL nulls, Unicode, attachment arrays and tool JSON remain exact.
+
+This is a read-side repair: no schema migration, row rewrite, deletion or truncation is permitted.
+It must work inside the existing selected Provider reader snapshot and propagate cancellation
+without leaving a transaction or changing stored data. Global startup/list queries remain narrow;
+this does not admit reading unopened message graphs. Focused verification uses native SQLite with
+a 256 KiB CursorWindow, proves the old full-row query fails, and covers exact reconstruction,
+observer payload updates, owner/paging filters, deletion, nested reader snapshots and cancellation.
+The owner's current gate runs only these necessary tests in Actions, not a full suite or emulator.
+
 Status: authoritative development contract, 2026-08-13.
 
 This document is required context for every Agora development task. It defines two global and
