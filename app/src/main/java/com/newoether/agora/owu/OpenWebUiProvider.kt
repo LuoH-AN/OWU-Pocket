@@ -113,6 +113,10 @@ class OpenWebUiProvider(
         val remoteChat = checkNotNull(chat)
         bridge.rememberChat(local, remoteChat)
         val serverUserId = bridge.remoteMessage(local, user.id)
+        val regenerationSource = if (serverUserId in remoteChat.messages) {
+            remoteChat.branch().lastOrNull { it.string("role") == "assistant" && it.string("parentId") == serverUserId }
+                ?: remoteChat.messages.values.lastOrNull { it.string("role") == "assistant" && it.string("parentId") == serverUserId && it.string("model") == requestModel }
+        } else null
         bridge.bindMessage(local, user.id, serverUserId)
         val responses = requestModels.mapIndexed { index, model -> model to if (index == 0) responseId else UUID.randomUUID().toString() }
         responses.forEach { (_, id) -> bridge.bindMessage(local, id, id) }
@@ -131,6 +135,7 @@ class OpenWebUiProvider(
         val body = JsonObject(buildMap {
             put("model", requestModel.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
             put("id", responseId.j()); put("session_id", sid.j()); put("user_message", serverMessage)
+            regenerationSource?.string("id")?.takeIf(String::isNotBlank)?.let { put("regeneration_message_id", it.j()) }
             put("parent_id", user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull)
             put("message_ids", JsonArray(responses.map { (model, id) -> jsonObject("model_id" to model.j(), "message_id" to id.j()) }))
             put("machine_id", machine.j())

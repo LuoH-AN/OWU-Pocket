@@ -431,7 +431,8 @@ internal fun MessageItem(
                     // One viewer pages through every picture and video of this answer.
                     AssistantMessageContent(
                         owuSync = owuSync,
-                        conversationId = conversationId,                        message = displayMessage,
+                        conversationId = conversationId,
+                        message = displayMessage,
                         includeOuterSpacing = includeAssistantOuterSpacing,
                         segmentAppearanceRegistry = segmentAppearanceRegistry,
                         contextAlpha = contextAlpha,
