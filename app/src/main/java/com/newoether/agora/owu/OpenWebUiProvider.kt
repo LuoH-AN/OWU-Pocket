@@ -23,6 +23,7 @@ class OpenWebUiProvider(
     }
     suspend fun saveGeneratedTitle(local: String, title: String) {
         val client = bridge.api ?: return
+        if (bridge.messageSync.isTemporary(local)) return
         val remote = bridge.remoteChat(local) ?: return
         if (bridge.conversations.getConversation(local)?.title != title) return
         val updated = client.updateChat(remote, jsonObject("title" to title.j()))
@@ -60,15 +61,24 @@ class OpenWebUiProvider(
         val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
         val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
         val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OpenWebUI 请求需要用户消息")
-        var chat = bridge.remoteChat(local)?.let { client.chat(it) }
+        val temporary = bridge.messageSync.isTemporary(local)
+        val sid = bridge.socket.sessionId() ?: error("无法建立 OpenWebUI 实时连接，请检查服务和 WebSocket 设置")
+        var chat = bridge.remoteChat(local)?.let { if (temporary) bridge.remoteChats[local] else client.chat(it) }
         val execution = chat?.let { OwuExecutionSettings.fromChat(it.raw.obj("chat"), bridge.userSettings.obj("ui")) }
             ?: bridge.executionSettings(local)
         val machine = execution.machineId
         val requestModel = config.modelId
-        check(client.models(machine, chat?.id, execution.directory.takeIf { chat == null }.orEmpty()).any {
-            it.id == requestModel && it.availableForMachine(machine)
-        }) { "此模型在当前终端和工作目录中不可用，请重新选择模型" }
+        val requestModels = bridge.messageSync.requestModels(local, requestModel)
+        val availableModels = client.models(machine, chat?.id.takeUnless { temporary }, execution.directory.takeIf { chat == null }.orEmpty())
+        check(requestModels.all { requested -> availableModels.any { it.id == requested && it.availableForMachine(machine) } }) { "此模型在当前终端和工作目录中不可用，请重新选择模型" }
         val initialParams = bridge.generationParams(local)
+        if (chat == null && temporary) {
+            val id = "temporary:$sid:$local"
+            chat = OwuChat.parse(jsonObject("id" to id.j(), "title" to "Temporary chat".j(), "chat" to JsonObject(execution.patch() + mapOf(
+                "models" to JsonArray(requestModels.map(String::j)), "params" to initialParams,
+                "history" to jsonObject("currentId" to JsonNull, "messages" to JsonObject(emptyMap()))))))
+            bridge.bindChat(local, id)
+        }
         if (chat == null) {
             chat = client.createChat(requestModel, machine)
             bridge.bindChat(local, chat.id)
@@ -93,17 +103,19 @@ class OpenWebUiProvider(
                 chat = client.updateChat(chat!!.id, jsonObject("title" to it.j()))
             }
         }
-        if (chat!!.modelId != requestModel) {
+        if (!temporary && chat!!.raw.obj("chat").array("models") != JsonArray(requestModels.map(String::j))) {
             chat = client.updateChat(chat!!.id, JsonObject(execution.patch(chat!!.raw.obj("chat").array("files")) +
-                ("models" to JsonArray(listOf(requestModel.j())))))
+                ("models" to JsonArray(requestModels.map(String::j)))))
         }
         val contextPatch = owuContextPatch(chat!!.raw.obj("chat"), config.remoteContextBudget, config.remoteCompactPercent)
-        if (contextPatch.isNotEmpty()) chat = client.updateChat(chat!!.id, contextPatch)
+        if (!temporary && contextPatch.isNotEmpty()) chat = client.updateChat(chat!!.id, contextPatch)
+        check(client === bridge.api) { "OpenWebUI 连接已切换" }
         val remoteChat = checkNotNull(chat)
         bridge.rememberChat(local, remoteChat)
         val serverUserId = bridge.remoteMessage(local, user.id)
         bridge.bindMessage(local, user.id, serverUserId)
-        bridge.bindMessage(local, responseId, responseId)
+        val responses = requestModels.mapIndexed { index, model -> model to if (index == 0) responseId else UUID.randomUUID().toString() }
+        responses.forEach { (_, id) -> bridge.bindMessage(local, id, id) }
         val files = remoteChat.raw.obj("chat").array("files").toMutableList()
         for (path in user.images) bridge.uploadImage(client, path)?.let(files::add)
         user.attachmentMeta?.items.orEmpty().filter { it.type != "image" }.forEach { item ->
@@ -111,9 +123,8 @@ class OpenWebUiProvider(
         }
         val serverMessage = jsonObject("id" to serverUserId.j(), "role" to "user".j(), "content" to user.text.j(),
             "parentId" to (user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull),
-            "timestamp" to JsonPrimitive(System.currentTimeMillis() / 1000), "files" to JsonArray(files))
-        val sid = bridge.socket.sessionId() ?: error("无法建立 OpenWebUI 实时连接，请检查服务和 WebSocket 设置")
-        bridge.socket.join(remoteChat.id)
+            "timestamp" to JsonPrimitive(System.currentTimeMillis() / 1000), "files" to JsonArray(files), "models" to JsonArray(requestModels.map(String::j)))
+        if (!temporary) bridge.socket.join(remoteChat.id)
         val stored = remoteChat.raw.obj("chat")
         val preferredTools = (stored["tool_ids"] as? JsonArray) ?: bridge.userSettings.obj("ui").array("tool_ids")
         val toolIds = execution.toolIds?.map(String::j) ?: preferredTools
@@ -121,7 +132,7 @@ class OpenWebUiProvider(
             put("model", requestModel.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
             put("id", responseId.j()); put("session_id", sid.j()); put("user_message", serverMessage)
             put("parent_id", user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull)
-            put("message_ids", JsonArray(listOf(jsonObject("model_id" to requestModel.j(), "message_id" to responseId.j()))))
+            put("message_ids", JsonArray(responses.map { (model, id) -> jsonObject("model_id" to model.j(), "message_id" to id.j()) }))
             put("machine_id", machine.j())
             if (machine.isNotBlank() && execution.directory.isNotBlank()) put("machine_cwd", execution.directory.j())
             put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
@@ -145,10 +156,24 @@ class OpenWebUiProvider(
         val done = CompletableDeferred<Unit>()
         var text = ""; var thought = ""
         var receipt = false
-        val snapshots = java.util.concurrent.atomic.AtomicReference(JsonObject(emptyMap()))
-        suspend fun snapshot(update: JsonObject) {
-            val raw = snapshots.updateAndGet { mergeOwuSnapshot(it, update) }
-            owuErrorText(raw["error"]).takeIf(String::isNotBlank)?.let { error(it) }
+        val snapshots = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+        val finished = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        var temporaryHistory = remoteChat.messages + (serverUserId to serverMessage) + responses.associate { (model, id) ->
+            id to jsonObject("id" to id.j(), "role" to "assistant".j(), "parentId" to serverUserId.j(), "model" to model.j(),
+                "timestamp" to JsonPrimitive(System.currentTimeMillis() / 1000), "content" to "".j(), "done" to JsonPrimitive(false))
+        }
+        fun publishSnapshots() {
+            val history = temporaryHistory.mapValues { (id, raw) -> JsonObject(raw + snapshots[id].orEmpty()) }
+            bridge.messageSync.publish(local, remoteChat.copy(messages = history, currentId = responseId))
+        }
+        suspend fun snapshot(id: String, update: JsonObject) {
+            if (client !== bridge.api) { done.completeExceptionally(IllegalStateException("OpenWebUI 连接已切换")); return }
+            val raw = snapshots.compute(id) { _, old -> mergeOwuSnapshot(old ?: JsonObject(emptyMap()), update) }!!
+            val errorText = owuErrorText(raw["error"])
+            if ((raw.flag("done") && pendingCalls(raw).isEmpty()) || errorText.isNotBlank()) finished += id
+            publishSnapshots()
+            if (id != responseId) { if (finished.size == responses.size) done.complete(Unit); return }
+            errorText.takeIf(String::isNotBlank)?.let { error(it) }
             val segments = owuSegments(raw)
             text = segments.filter { it.type == "answer" }.joinToString("\n") { it.content }
             thought = segments.filter { it.type == "thought" }.joinToString("\n") { it.content }
@@ -160,17 +185,18 @@ class OpenWebUiProvider(
             }
             val pending = pendingCalls(raw)
             if (pending.isNotEmpty()) bridge.handlePending(local, remoteChat.copy(currentId = responseId), pending.first())
-            if (raw.flag("done") && pending.isEmpty()) done.complete(Unit)
+            if (finished.size == responses.size) done.complete(Unit)
         }
         bridge.owned += local
         val events = launch {
             bridge.socket.events.collect { envelope ->
-                if (envelope.string("chat_id") != remoteChat.id || envelope.string("message_id") != responseId) return@collect
+                val id = envelope.string("message_id")
+                if (envelope.string("chat_id") != remoteChat.id || responses.none { it.second == id }) return@collect
                 val event = envelope.obj("data")
                 val payload = event["data"] as? JsonObject ?: JsonObject(emptyMap())
                 when (event.string("type")) {
-                    "chat:completion", "response:completion" -> snapshot(payload)
-                    "chat:message:error" -> done.completeExceptionally(IllegalStateException(owuErrorText(payload["error"] ?: payload)))
+                    "chat:completion", "response:completion" -> snapshot(id, payload)
+                    "chat:message:error" -> snapshot(id, jsonObject("error" to (payload["error"] ?: payload), "done" to JsonPrimitive(true)))
                     "chat:runs:cancel" -> done.complete(Unit)
                 }
             }
@@ -180,8 +206,20 @@ class OpenWebUiProvider(
             while (isActive && !done.isCompleted) {
                 delay(2000)
                 try {
-                    val latest = client.chat(remoteChat.id)
-                    latest.messages[responseId]?.let { snapshot(if (!latest.active) JsonObject(it + ("done" to JsonPrimitive(true))) else it) }
+                    if (temporary) {
+                        val state = client.json("api/v1/chats/${remoteChat.id}/runs/resume", jsonObject("session_id" to (bridge.socket.sessionId() ?: error("OpenWebUI 实时连接已断开")).j())).jsonObject
+                        state.array("streams").mapNotNull { it as? JsonObject }.forEach { stream ->
+                            val id = stream.string("message_id")
+                            if (responses.any { it.second == id }) snapshot(id, stream)
+                        }
+                        if (state.array("run_ids").isEmpty() && receipt) {
+                            responses.forEach { (_, id) -> snapshots[id]?.let { snapshot(id, JsonObject(it + ("done" to JsonPrimitive(true)))) } }
+                            check(finished.size == responses.size) { "OpenWebUI 临时回答已结束，但未收到完整结果" }
+                        }
+                    } else {
+                        val latest = client.chat(remoteChat.id)
+                        responses.forEach { (_, id) -> latest.messages[id]?.let { snapshot(id, if (!latest.active) JsonObject(it + ("done" to JsonPrimitive(true))) else it) } }
+                    }
                     failures = 0
                 }
                 catch (cancelled: CancellationException) { throw cancelled }
@@ -197,15 +235,28 @@ class OpenWebUiProvider(
                     delta.error?.let { error(it) }
                     if (delta.content.isNotEmpty()) { text += delta.content; send(StreamEvent.TextChunk(delta.content)) }
                     if (delta.thought.isNotEmpty()) { thought += delta.thought; send(StreamEvent.ThoughtChunk(delta.thought)) }
-                    if (delta.done) done.complete(Unit)
+                    if (delta.done) { finished += responseId; if (finished.size == responses.size) done.complete(Unit) }
                 }
             }
             check(receipt || done.isCompleted) { "OpenWebUI 未确认接收请求" }
             done.await(); completed = true
         } finally {
-            events.cancel(); poll.cancel(); bridge.owned -= local
+            events.cancel(); poll.cancel()
+            if (temporary && client === bridge.api) {
+                val history = temporaryHistory.mapValues { (id, raw) -> JsonObject(raw + snapshots[id].orEmpty()) }
+                bridge.messageSync.remember(local, remoteChat.copy(messages = history, currentId = responseId))
+            }
+            bridge.owned -= local
             if (!completed && receipt) withContext(NonCancellable) { runCatching { client.cancel(remoteChat.id) } }
-            bridge.scope.launch { delay(1500); runCatching { bridge.load(local) } }
+            bridge.scope.launch {
+                while (bridge.conversations.getLiveRun(local) != null) delay(500)
+                if (client === bridge.api) {
+                    runCatching {
+                        bridge.load(local)
+                        bridge.messageSync.snapshots.update { it - local }
+                    }.onFailure { OwuDiagnostics.error("MESSAGE SYNC", it) }
+                }
+            }
         }
         }.flowOn(Dispatchers.IO)
     }

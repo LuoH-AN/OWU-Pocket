@@ -31,6 +31,7 @@ class OpenWebUiBridge(
     internal val scope: CoroutineScope,
 ) {
     internal var api: OwuApi? = null
+    val messageSync = OwuConversationSync(context, this)
     private val nativeAuth = OwuNativeAuth(context)
     private val mutableAccount = MutableStateFlow<OwuAccount?>(null)
     val account = mutableAccount.asStateFlow()
@@ -127,6 +128,7 @@ class OpenWebUiBridge(
     fun start() {
         if (started) return
         started = true
+        scope.launch { messageSync.removePreviousSessions() }
         scope.launch {
             settings.awaitInitialLoad()
             combine(settings.customProviders, settings.providerBaseUrls, settings.apiKeys, settings.activeApiKeyIds) { customs, urls, _, _ ->
@@ -136,6 +138,7 @@ class OpenWebUiBridge(
                 val current = "${config?.id}|$url|$key"
                 if (fingerprint == current) return@collect
                 fingerprint = current
+                messageSync.accountChanged()
                 syncJob?.cancel(); socket.close(); api = null; mutableArchived.value = emptySet(); userSettings = JsonObject(emptyMap()); mutableAccount.value = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
                 mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
                 mutableExecutionRevision.update { it + 1 }
@@ -198,6 +201,7 @@ class OpenWebUiBridge(
         val user = access.user
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
+            messageSync.accountChanged()
             identity = nextIdentity
             promptRecords.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
             mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null; remoteChats.clear()
@@ -289,6 +293,14 @@ class OpenWebUiBridge(
         // The page reaches Room in one transaction; opening the drawer never fetches message bodies.
         folderStore.recordChats(memberships)
         conversations.upsertExternalConversationTitles(entries, updatePinned = pinnedIds != null || rows.any { "pinned" in it.raw })
+        rows.forEach { row ->
+            if ("last_read_at" in row.raw && "updated_at" in row.raw) {
+                val unread = !row.raw.flag("active") && !row.raw.flag("pending_approval") &&
+                    ((row.raw["updated_at"] as? JsonPrimitive)?.longOrNull ?: 0L) >
+                    ((row.raw["last_read_at"] as? JsonPrimitive)?.longOrNull ?: 0L)
+                conversations.setConversationUnreadGeneration(localChat(row.id), unread)
+            }
+        }
     }
     suspend fun refreshChats() = chatRefresh.withLock {
         val client = api ?: return@withLock
@@ -313,6 +325,7 @@ class OpenWebUiBridge(
             if (client !== api) return@withLock
             if (local in owned || conversations.getLiveRun(local) != null) continue
             val id = remoteChat(local) ?: continue
+            if (messageSync.isTemporary(local)) continue
             val row = rows.firstOrNull { it.id == id }
             val cached = remoteChats[local]
             if (cached != null) {
@@ -369,6 +382,7 @@ class OpenWebUiBridge(
                 text = model.text, participant = model.participant,
                 timestamp = (raw["timestamp"] as? JsonPrimitive)?.longOrNull?.times(1000) ?: stamp,
                 runId = root, runSequence = if (model.participant == Participant.USER) 0 else 1, consumedAtPass = if (model.participant == Participant.USER) 0 else null)).copy(
+                parentId = parent,
                 text = model.text, thoughts = model.thoughts,
                 images = attachments.first,
                 attachmentMeta = wireJson.encodeToString(attachments.second),
@@ -377,8 +391,8 @@ class OpenWebUiBridge(
                 toolCallJson = wireJson.encodeToString(segments),
             )
         }
-        val selections = remote.branch().drop(1).associate { raw ->
-            localMessage(local, raw.string("parentId")) to localMessage(local, raw.string("id"))
+        val selections = remote.branch().associate { raw ->
+            (raw.string("parentId").takeIf(String::isNotBlank)?.let { localMessage(local, it) } ?: "null") to localMessage(local, raw.string("id"))
         }
         val runSelections = linkedMapOf<String, String>()
         remote.branch().forEach { raw ->
@@ -396,7 +410,7 @@ class OpenWebUiBridge(
         val client = api ?: return null
         val id = remoteChat(local) ?: return null
         val previous = remoteChats[local]
-        val chat = client.chat(id)
+        val chat = if (messageSync.isTemporary(local)) remoteChats[local] ?: return null else client.chat(id)
         if (api !== client) return null
         if (remoteChats[local] !== previous) return remoteChats[local]
         if (local !in owned && conversations.getLiveRun(local) == null) {
@@ -408,7 +422,7 @@ class OpenWebUiBridge(
     }
     fun open(local: String) {
         observedChat = local
-        scope.launch { runCatching { load(local); remoteChat(local)?.let(socket::join) } }
+        scope.launch { runCatching { load(local); remoteChat(local)?.takeUnless { messageSync.isTemporary(local) }?.let(socket::join) } }
     }
     suspend fun createChatInFolder(folderId: String, model: String): String {
         val client = checkNotNull(api) { "请先连接 OpenWebUI" }
@@ -466,6 +480,7 @@ class OpenWebUiBridge(
         mutableExecutionRevision.update { it + 1 }
     }
     internal fun rememberChat(local: String, chat: OwuChat) {
+        messageSync.revision.update { it + 1 }
         mutableContextMessages.update { it + (local to chat.contextMessageIds().mapTo(linkedSetOf()) { id -> localMessage(local, id) }) }
         val usage = OwuContextUsage.parse(chat.raw.obj("context_usage"))
         mutableContextUsage.update { if (usage == null) it - local else it + (local to usage) }
@@ -478,7 +493,7 @@ class OpenWebUiBridge(
         val client = api ?: return emptyList()
         if (local != null && remoteChat(local) != null && remoteChats[local] == null) load(local)
         val execution = executionSettings(local)
-        val remote = local?.let(::remoteChat)
+        val remote = local?.takeUnless { messageSync.isTemporary(it) }?.let(::remoteChat)
         val models = client.models(execution.machineId, remote, execution.directory.takeIf { remote == null }.orEmpty())
             .filter { it.availableForMachine(execution.machineId) }.distinctBy { it.id }
         check(client === api && execution == executionSettings(local)) { "OpenWebUI 会话配置已切换" }

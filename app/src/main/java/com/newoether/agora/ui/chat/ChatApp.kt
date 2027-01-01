@@ -499,6 +499,7 @@ fun ChatApp(
                             )
                             Box(modifier = Modifier.fillMaxSize()) {
                             MessageList(
+                                owuSync = viewModel.openWebUi.messageSync,
                                 messages = StableMessageList(renderMessagesState.value),
                                 authoritativeMessages = StableMessageList(displayMessagesState.value),
                                 allMessages = StableMessageList(allMessagesState.value),

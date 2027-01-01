@@ -81,5 +81,6 @@ class OwuSocket {
     private fun emitRoom(chatId: String, type: String) {
         socket?.emit("events:chat", JSONObject().put("chat_id", chatId).put("data", JSONObject().put("type", type)))
     }
+    fun markRead(chatId: String) { emitRoom(chatId, "last_read_at") }
     fun close() { socket?.off(); socket?.disconnect(); socket = null; connected.value = false; activeChat = null }
 }

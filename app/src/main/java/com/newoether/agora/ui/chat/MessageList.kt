@@ -108,6 +108,7 @@ internal fun MessageList(
     observeMessage: (String) -> Flow<ChatMessage?> = { flowOf(null) },
     initialMessage: (String) -> ChatMessage? = { null },
     onMessageHydrated: (String?, String) -> Unit = { _, _ -> },
+    owuSync: com.newoether.agora.owu.OwuConversationSync? = null,
     onEditMessage: suspend (String, String) -> Boolean = { _, _ -> false },
     onSwitchBranch: (String?, String, Int) -> Unit = { _, _, _ -> },
     onRegenerate: (String) -> Boolean = { false },
@@ -522,6 +523,7 @@ internal fun MessageList(
             ?: Modifier
         val deleteTargetMessageId = presentation?.deleteTargetMessageId ?: message.id
         MessageItem(
+            owuSync = owuSync,
             message = message,
             conversationId = conversationId,
             outerPadding = pageSpacing[messageStub.id]?.let { PaddingValues(bottom = it.dp) } ?: PaddingValues(vertical = 8.dp),

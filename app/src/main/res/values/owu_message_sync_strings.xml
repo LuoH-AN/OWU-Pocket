@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_temporary_chat">Temporary chat</string>
+    <string name="owu_answer_models">Answer models</string>
+    <string name="owu_compare_answers">Compare answers</string>
+    <string name="owu_no_answers">No answers yet</string>
+    <string name="owu_good_answer">Good answer</string>
+    <string name="owu_bad_answer">Poor answer</string>
+    <string name="owu_answer_feedback">Answer feedback</string>
+    <string name="owu_feedback_comment">Comment (optional)</string>
+    <string name="owu_mark_unread">Mark as unread</string>
+</resources>

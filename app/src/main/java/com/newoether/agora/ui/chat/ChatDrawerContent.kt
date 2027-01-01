@@ -572,6 +572,22 @@ internal fun ChatDrawerContent(
                                         ) {
                                             val remoteMenuEnabled = menuEnabled && viewModel.openWebUi.canMoveChat(conversation.id)
                                             AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_mark_unread)) },
+                                                leadingIcon = { Icon(Icons.Rounded.MarkChatUnread, null) },
+                                                enabled = remoteMenuEnabled,
+                                                onClick = {
+                                                    showMenu = false
+                                                    scope.launch {
+                                                        try {
+                                                            viewModel.openWebUi.messageSync.markUnread(conversation.id)
+                                                            if (viewModel.currentConversationId.value == conversation.id) viewModel.createNewChat()
+                                                        }
+                                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                        catch (failure: Exception) { viewModel.emitSnackbar(failure.message.orEmpty()) }
+                                                    }
+                                                },
+                                            )
+                                            AgoraDropdownMenuItem(
                                                 text = { Text(stringResource(R.string.owu_chat_tags)) },
                                                 leadingIcon = { Icon(Icons.Rounded.Label, null) },
                                                 enabled = remoteMenuEnabled,

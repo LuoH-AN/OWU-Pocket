@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_temporary_chat">临时聊天</string>
+    <string name="owu_answer_models">回答模型</string>
+    <string name="owu_compare_answers">比较回答</string>
+    <string name="owu_no_answers">暂无回答</string>
+    <string name="owu_good_answer">回答有帮助</string>
+    <string name="owu_bad_answer">回答无帮助</string>
+    <string name="owu_answer_feedback">回答反馈</string>
+    <string name="owu_feedback_comment">补充说明（可选）</string>
+    <string name="owu_mark_unread">标为未读</string>
+</resources>

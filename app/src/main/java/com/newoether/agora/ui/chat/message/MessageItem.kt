@@ -142,6 +142,7 @@ internal fun MessageItem(
     onShare: (String) -> Unit = {},
     deleteTargetMessageId: String = message.id,
     conversationId: String? = null,
+    owuSync: com.newoether.agora.owu.OwuConversationSync? = null,
     conversationMessages: () -> List<ChatMessage> = { emptyList() },
     onRecompact: (String) -> Unit = {},
     onDelete: (String, (Boolean) -> Unit) -> Boolean = { _, _ -> false },
@@ -429,7 +430,8 @@ internal fun MessageItem(
                 } else MarkdownMediaGalleryHost(displayMessage.remoteFiles) {
                     // One viewer pages through every picture and video of this answer.
                     AssistantMessageContent(
-                        message = displayMessage,
+                        owuSync = owuSync,
+                        conversationId = conversationId,                        message = displayMessage,
                         includeOuterSpacing = includeAssistantOuterSpacing,
                         segmentAppearanceRegistry = segmentAppearanceRegistry,
                         contextAlpha = contextAlpha,

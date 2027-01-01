@@ -105,6 +105,8 @@ internal fun AssistantMessageContent(
     onLayoutMutationStarted: (String) -> Unit,
     onLayoutMutationSettled: (String) -> Unit,
     setThoughtBlockHeight: (Int) -> Unit,
+    owuSync: com.newoether.agora.owu.OwuConversationSync? = null,
+    conversationId: String? = null,
 ) {
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
@@ -586,6 +588,9 @@ internal fun AssistantMessageContent(
                     val ttsSettings = speechOutput?.settings?.collectAsState()?.value
                     val ttsState = speechOutput?.state?.collectAsState()?.value ?: SpeechOutputState.Idle
                     val actionContent: @Composable RowScope.() -> Unit = {
+                        if (owuSync != null && conversationId != null) com.newoether.agora.ui.chat.OwuFeedbackActions(
+                            owuSync, conversationId, message.id, actionAvailability.terminalEnabled,
+                        )
                         if (!actionCopyText.isNullOrBlank()) {
                             IconButton(
                                 onClick = {

@@ -97,6 +97,13 @@ internal fun ChatTopBar(
     onNewChat: () -> Unit,
 ) {
     val currentConversationId by viewModel.currentConversationId.collectAsState()
+    val temporaryChat by viewModel.openWebUi.messageSync.temporary.collectAsState()
+    val syncRevision by viewModel.openWebUi.messageSync.revision.collectAsState()
+    var selectingModels by remember { mutableStateOf(false) }
+    var comparing by remember { mutableStateOf<String?>(null) }
+    val controlOwner = currentConversationId
+    if (selectingModels) OwuAnswerModelsSheet(viewModel, controlOwner) { selectingModels = false }
+    comparing?.let { OwuCompareAnswersSheet(viewModel, it) { comparing = null } }
     val currentConversation by viewModel.currentConversation.collectAsState()
     val loadedOwnerId by viewModel.loadedMessagesConversationId.collectAsState()
     val isNewChatMode by viewModel.isNewChatMode.collectAsState()
@@ -129,6 +136,8 @@ internal fun ChatTopBar(
         isNewChatMode = isNewChatMode,
         conversations = conversations,
         currentConversationId = currentConversationId,
+        subtitle = if (viewModel.openWebUi.messageSync.isTemporary(currentConversationId) || isNewChatMode && (temporaryChat || viewModel.openWebUi.messageSync.temporaryEnforced())) stringResource(R.string.owu_temporary_chat) else null,
+        extraMenuContent = { dismiss -> OwuConversationMenu(viewModel, dismiss, { selectingModels = true }, { currentConversationId?.let { comparing = it } }) },
         currentConversationTitle = currentConversation?.title?.let {
             replaceCustomProviderIdsForDisplay(it, customProviders)
         },
@@ -234,6 +243,7 @@ internal fun ChatTopBar(
     peerDraftEditable: Boolean = true,
     existingSync: (@Composable () -> ExistingChatSync?)? = null,
     moreMenuContent: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+    extraMenuContent: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
     voiceAudioControl: (@Composable () -> Unit)? = null,
 ) {
     var moreMenuOpen by remember(
@@ -641,6 +651,7 @@ internal fun ChatTopBar(
                                         onNavigationClick()
                                     },
                                 )
+                                extraMenuContent?.invoke(this) { moreMenuOpen = false }
                                 if (moreMenuContent != null) moreMenuContent { moreMenuOpen = false } else {
                                 if (isNewChatMode && peerDraft != null) {
                                     NewChatSyncItem(peerDraft, peerDraftEditable)

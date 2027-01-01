@@ -273,6 +273,8 @@ class ChatViewModel(
             clearConversationGraph = { conversationUi.clearConversationGraph() },
             workspaces = conversationWorkspaces,
             abortRegeneration = { regenerationTransitions.abortCurrent() },
+            syncBranch = openWebUi.messageSync::selectBranch,
+            onBranchFailure = { emitSnackbar(it) },
             onTreeMutationCommitted = { conversationId ->
                 contextProjector.invalidate(conversationId)
             },
@@ -305,7 +307,7 @@ class ChatViewModel(
 
     // ── Auto Backup ───────────────────────────────────────────
 
-    val conversations: StateFlow<List<ChatConversation>?> = convRepo.getAllConversations()
+    val conversations: StateFlow<List<ChatConversation>?> = combine(convRepo.getAllConversations(), openWebUi.messageSync.revision) { rows, _ -> rows.filterNot { openWebUi.messageSync.isTemporary(it.id) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val currentConversationId: StateFlow<String?> get() = selectionController.currentConversationId
     internal val currentSubagentFamily = observeSelectedSubagentFamily(
@@ -343,6 +345,13 @@ class ChatViewModel(
     val currentConversation: StateFlow<ChatConversation?> = currentConversationId
         .flatMapLatest { id -> if (id == null) flowOf(null) else selectionController.observeSelectedChat(id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val temporaryChatCleanup = viewModelScope.launch {
+        var previous: String? = null
+        currentConversationId.collect { next ->
+            if (previous != next) openWebUi.messageSync.leave(previous)
+            previous = next
+        }
+    }
     private val unreadGenerationAcknowledger = UnreadGenerationAcknowledger(
         currentConversation = currentConversation,
         appForeground = AppForegroundTracker.foreground,
@@ -351,6 +360,7 @@ class ChatViewModel(
         scope = viewModelScope,
         onConversationRead = { conversationId ->
             AgoraForegroundService.cancelTerminalNotification(appContext, conversationId)
+            openWebUi.messageSync.markRead(conversationId)
         },
     )
     val currentLoop: StateFlow<com.newoether.agora.data.local.LoopEntity?> =
@@ -625,7 +635,7 @@ class ChatViewModel(
                     newChatEntryId = newChatEntryId.value,
                     modelId = currentActiveModel.value,
                     captureNewChatWorkspace = conversationWorkspaces::captureNewChatSnapshot,
-                )
+                )?.also { if (it.wasNewChat) openWebUi.messageSync.captureNewChat(it.conversationId) }
             },
             prepare = { target, composer ->
                 generationController.prepareForegroundSend(target, composer, phoneClient)
@@ -831,8 +841,14 @@ class ChatViewModel(
     fun switchBranch(parentId: String?, currentMessageId: String, direction: Int) =
         selectionController.switchBranch(parentId, currentMessageId, direction)
 
-    suspend fun editMessage(messageId: String, newText: String): Boolean =
-        generationController.editMessage(
+    suspend fun editMessage(messageId: String, newText: String): Boolean {
+        val local = currentConversationId.value
+        if (local != null && messages.value.firstOrNull { it.id == messageId }?.participant == Participant.MODEL && openWebUi.remoteChat(local) != null) {
+            return try { openWebUi.messageSync.editAssistant(local, messageId, newText) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()); false }
+        }
+        return generationController.editMessage(
             origin = phoneClient,
             conversationId = currentConversationId.value,
             messageId = messageId,
@@ -840,6 +856,7 @@ class ChatViewModel(
             modelId = currentActiveModel.value,
             visiblePath = messages.value.toList(),
         )
+    }
 
     suspend fun fetchModelsForProvider(name: String): List<String> = providerModelSyncUi.fetchModelsForProvider(name)
 

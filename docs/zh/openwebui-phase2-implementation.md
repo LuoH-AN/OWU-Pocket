@@ -1,0 +1,15 @@
+# 第二阶段实施记录
+
+对照本机部署的 OpenWebUI 0.14.3 backend、build/_app/immutable 中实际网页代码实施。
+
+| 能力 | 服务端协议与原生入口 |
+| --- | --- |
+| 编辑与重新生成 | 用户编辑由原生编辑服务创建 USER sibling，通过 completion.user_message 和 parentId 创建服务端分支；重新生成复用已保存用户 ID，由 insert_chat_turn 保留现有用户内容并追加回答。回答编辑写入新的 assistant 节点，旧 annotation/feedbackId 不复制，工具输出保留。 |
+| 分支同步 | 与网页 qi/hu 相同，以 /api/v1/chats/{id} 写 history.currentId。只提交选择，不用陈旧全量历史覆盖当前生成；服务器合并历史并返回确认。/view 是私有面板布局，不存分支，不覆盖网页布局。 |
+| 临时聊天 | temporary:{socketId}:{uuid}；completion 建立会话，/runs/resume 恢复实时 snapshot，/runs/cancel 取消。无 /chats/new 或普通聊天写入。临时 Room 投影在离开及下次启动删除，不出现在普通抽屉。 |
+| 多模型 | /chats/{id} 的 models、user_message.models、一次 completion.message_ids 列表。跟踪各回答 ID，主回答继续原生流，比较弹层查看全部快照，全部结束后等待本地 live run 释放再投影服务端图。使用现有会话生成参数和服务端模型配置。 |
+| 已读与反馈 | 服务端 last_read_at 投影原生未读点；可见的未读聊天发送 events:chat last_read_at；/chats/{id}/unread 用于长按菜单。反馈使用 /evaluations/feedback（已有 ID 时更新）并保存 annotation/feedbackId；包括 sibling_model_ids、meta、snapshot。 |
+
+保留账号切换检查、owned/live run 投影保护、服务端错误提示和取消语义。临时聊天不保存反馈，账号权限决定可用操作。
+
+本次按授权不运行测试、模拟器或额外验证工作流。只进行必要的 Release 编译、签名、发布及资产确认；无设备验收结果。暂停的本地运行、迁移和语音来源方案仍为未提交文档。
