@@ -452,7 +452,8 @@ class OpenWebUiBridge(
         val client = api ?: return emptyList()
         if (local != null && remoteChat(local) != null && remoteChats[local] == null) load(local)
         val execution = executionSettings(local)
-        val models = client.models(execution.machineId, local?.let(::remoteChat), execution.directory)
+        val remote = local?.let(::remoteChat)
+        val models = client.models(execution.machineId, remote, execution.directory.takeIf { remote == null }.orEmpty())
             .filter { it.availableForMachine(execution.machineId) }.distinctBy { it.id }
         check(client === api && execution == executionSettings(local)) { "OWU 会话配置已切换" }
         registerModels(models, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)

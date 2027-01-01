@@ -49,10 +49,11 @@ class OpenWebUiProvider(
         val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
         val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OWU 请求需要用户消息")
         var chat = bridge.remoteChat(local)?.let { client.chat(it) }
-        val execution = bridge.executionSettings(local)
+        val execution = chat?.let { OwuExecutionSettings.fromChat(it.raw.obj("chat"), bridge.userSettings.obj("ui")) }
+            ?: bridge.executionSettings(local)
         val machine = execution.machineId
         val requestModel = config.modelId
-        check(client.models(machine, chat?.id, execution.directory).any {
+        check(client.models(machine, chat?.id, execution.directory.takeIf { chat == null }.orEmpty()).any {
             it.id == requestModel && it.availableForMachine(machine)
         }) { "此模型在当前终端和工作目录中不可用，请重新选择模型" }
         if (chat == null) {
