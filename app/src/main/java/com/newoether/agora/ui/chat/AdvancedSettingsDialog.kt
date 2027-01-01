@@ -5,6 +5,10 @@ import com.newoether.agora.presentation.validGenerationParameters
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.Icons
+import com.newoether.agora.ui.components.SmoothBottomSheet
+import com.newoether.agora.ui.components.smoothSheetBottomPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -46,13 +50,20 @@ fun AdvancedSettingsDialog(
         presencePenalty = presencePenalty
     )
 
-    AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.advanced_generation_title), fontWeight = FontWeight.Bold) },
-        text = {
+    val scroll = rememberScrollState()
+    SmoothBottomSheet(onDismissRequest = onDismiss, contentAtTop = { scroll.value == 0 }, header = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.advanced_generation_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = {
+                contextWindow = null; contextInput = ""; contextFollowServer = null; temperature = null; maxTokens = null
+                topP = null; frequencyPenalty = null; presencePenalty = null
+            }) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.gen_reset)) }
+            TextButton(enabled = (contextInput.isBlank() || ContextBudget.parse(contextInput) != null) && validGenerationParameters(currentSettings()),
+                onClick = { onSave(currentSettings()) }) { Text(stringResource(R.string.save)) }
+        }
+    }, content = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState())
+                modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding())
             ) {
                 val fmt2: (Float) -> String = { v -> String.format(Locale.US, "%.2f", v) }
                 val gDefaults = globalDefaults
@@ -71,7 +82,6 @@ fun AdvancedSettingsDialog(
                     value = contextInput, onValueChange = { contextInput = it; contextWindow = ContextBudget.parse(it); if (contextWindow != null) contextFollowServer = false },
                     label = { Text(stringResource(R.string.owu_context_custom)) },
                     placeholder = { Text(gDefaults.contextWindow?.toString().orEmpty()) },
-                    supportingText = { Text(stringResource(R.string.owu_context_input_hint)) },
                     isError = contextInput.isNotBlank() && ContextBudget.parse(contextInput) == null,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                 )
@@ -136,25 +146,7 @@ fun AdvancedSettingsDialog(
                     onReset = { presencePenalty = null }
                 )
             }
-        },
-        confirmButton = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = {
-                    contextWindow = null; contextInput = ""; contextFollowServer = null; temperature = null; maxTokens = null
-                    topP = null; frequencyPenalty = null; presencePenalty = null
-                }) { Text(stringResource(R.string.gen_reset)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.provider_cancel))
-                    }
-                    TextButton(enabled = (contextInput.isBlank() || ContextBudget.parse(contextInput) != null) && validGenerationParameters(currentSettings()), onClick = { onSave(currentSettings()) }) {
-                        Text(stringResource(R.string.provider_save))
-                    }
-                }
-            }
-        },
-        dismissButton = null
-    )
+    })
 }
 
 /**

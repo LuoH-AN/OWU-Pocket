@@ -257,15 +257,6 @@ private fun SettingsNavigationItem(
                     fontWeight = FontWeight.Medium,
                     color = primaryContentColor,
                 )
-                category.descriptionRes?.let { descriptionRes ->
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(descriptionRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = supportingContentColor,
-                        maxLines = 1,
-                    )
-                }
             }
         }
     }
@@ -346,14 +337,6 @@ internal fun SettingsCategoryHome(
                                         fontWeight = FontWeight.Medium,
                                     ),
                                 )
-                                category.descriptionRes?.let { descriptionRes ->
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = stringResource(descriptionRes),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
                         }
                     }

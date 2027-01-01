@@ -31,9 +31,9 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
     var deletion by remember(account?.server, account?.id, kind) { mutableStateOf<OwuResource?>(null) }
     val title = stringResource(when (kind) { OwuResourceKind.TOOLS -> R.string.tools; OwuResourceKind.FUNCTIONS -> R.string.owu_functions; else -> R.string.settings_skills })
     suspend fun refresh() {
-        val client = checkNotNull(viewModel.openWebUi.api) { "请先连接 OWU" }
+        val client = checkNotNull(viewModel.openWebUi.api) { "请先连接 OpenWebUI" }
         val loaded = client.resources(kind, account?.role == "admin")
-        check(client === viewModel.openWebUi.api) { "OWU 连接已切换" }
+        check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
         rows = loaded
         if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
     }
@@ -54,24 +54,20 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
         catch (failure: Exception) { error = failure.message }
         finally { busy = false }
     }
-    CollapsingSettingsLazyScaffold(title = title, onBack = onBack) {
-        item {
-            SettingsGroup(title = title, items = buildList {
-                add { SettingsItem(headlineContent = { Text(stringResource(R.string.owu_refresh)) }, leadingContent = { Icon(Icons.Rounded.Refresh, null) },
-                    modifier = Modifier.clickable(enabled = !busy) { run { refresh() } }) }
-                if (account?.canCreate(kind) == true) add { SettingsAddItem(label = stringResource(R.string.skills_add), onClick = { if (!busy) { creating = true; error = null } }) }
-                add { SettingsItem(headlineContent = { Text(stringResource(R.string.owu_resource_status)) },
-                    supportingContent = { Text(stringResource(R.string.owu_resource_status_desc)) }) }
-            })
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+    CollapsingSettingsLazyScaffold(title = title, onBack = onBack, actions = {
+        if (account?.canCreate(kind) == true) IconButton(enabled = !busy, onClick = { creating = true; error = null }) {
+            Icon(Icons.Rounded.Add, stringResource(R.string.skills_add))
         }
+    }) {
+        error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
         rows.forEachIndexed { index, record ->
             item(key = record.id) {
                 SettingsGroupRow(index, rows.size) {
                     SettingsItem(headlineContent = { Text(record.name) },
-                        supportingContent = { Text(record.description.ifBlank { record.id }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(record.description.ifBlank { record.id }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { Icon(Icons.Rounded.Extension, null) },
                         trailingContent = {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Box {
                                 var menu by remember { mutableStateOf(false) }
                                 IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Rounded.MoreVert, null) }
@@ -87,10 +83,11 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
                             Switch(checked = record.active, enabled = !busy && record.writable(account), onCheckedChange = { run {
                                 val client = checkNotNull(viewModel.openWebUi.api)
                                 val saved = client.toggleResource(record)
-                                check(client === viewModel.openWebUi.api) { "OWU 连接已切换" }
+                                check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
                                 rows = rows.map { if (it.id == saved.id) saved else it }
                                 if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
                             } })
+                            }
                         }, modifier = Modifier.clickable(enabled = !busy) { run {
                             editor = if (kind == OwuResourceKind.FUNCTIONS && account?.role != "admin") record else checkNotNull(viewModel.openWebUi.api).resource(record)
                         } })
@@ -107,7 +104,7 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
             onSave = { name, description, content, id -> run {
                 val client = checkNotNull(viewModel.openWebUi.api)
                 val saved = client.saveResource(kind, original, id.orEmpty(), name, description, content)
-                check(client === viewModel.openWebUi.api) { "OWU 连接已切换" }
+                check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
                 rows = (rows.filterNot { it.id == saved.id } + saved).sortedBy { it.name }
                 creating = false; editor = null
                 if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
@@ -119,7 +116,7 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
             confirmButton = { TextButton(enabled = !busy, onClick = { run {
                 val client = checkNotNull(viewModel.openWebUi.api)
                 client.deleteResource(item)
-                check(client === viewModel.openWebUi.api) { "OWU 连接已切换" }
+                check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
                 rows = rows.filterNot { it.id == item.id }; deletion = null
                 if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
             } }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.delete)) } },

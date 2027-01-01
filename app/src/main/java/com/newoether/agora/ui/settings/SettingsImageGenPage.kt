@@ -96,7 +96,7 @@ fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val customProviders by viewModel.settings.customProviders.collectAsState()
     var showModelDialog by remember { mutableStateOf(false) }
     var showAllModels by remember { mutableStateOf(false) }
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     // Source from ALL synced models plus the manually added ones (image models needn't be enabled
     // for chat). Default to the image-likely subset so the list stays short; "show all" is the escape

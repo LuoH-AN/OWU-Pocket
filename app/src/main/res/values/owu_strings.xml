@@ -6,10 +6,10 @@
     <string name="owu_move_to_folder">Move to folder</string>
     <string name="owu_remove_from_folder">Remove from folder</string>
     <string name="owu_ungrouped">Ungrouped</string>
-    <string name="owu_server_tools">Manage tools and machines in Open WebUI. This chat uses its server configuration.</string>
-    <string name="owu_open_server">Open Open WebUI</string>
+    <string name="owu_server_tools">Manage tools and machines in OpenWebUI. This chat uses its server configuration.</string>
+    <string name="owu_open_server">Open OpenWebUI</string>
     <string name="owu_delete_folder">Delete folder “%1$s”?</string>
-    <string name="owu_delete_folder_description">This deletes the folder and its subfolders. Chats move to Ungrouped. Open WebUI also removes associated tasks, memories and resources. This cannot be undone.</string>
+    <string name="owu_delete_folder_description">This deletes the folder and its subfolders. Chats move to Ungrouped. OpenWebUI also removes associated tasks, memories and resources. This cannot be undone.</string>
     <string name="owu_diagnostics">Requests and errors</string>
     <string name="owu_diagnostics_description">Request addresses, response snippets and errors are recorded automatically. Credentials are hidden. Copy or share a report when reporting a problem.</string>
     <string name="owu_copy_report">Copy report</string>
@@ -17,7 +17,7 @@
     <string name="owu_clear_logs">Clear</string>
     <string name="owu_errors_only">Errors only</string>
     <string name="owu_browser_login">Sign in with browser</string>
-    <string name="owu_connection_address">Open WebUI address</string>
+    <string name="owu_connection_address">OpenWebUI address</string>
     <string name="owu_profile">Profile</string>
     <string name="owu_connection_status">Connection status</string>
     <string name="owu_server">Server</string>

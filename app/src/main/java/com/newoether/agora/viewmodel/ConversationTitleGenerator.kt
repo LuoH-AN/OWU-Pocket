@@ -336,6 +336,7 @@ class ConversationTitleGenerator(
                 newTitle = cleaned,
             )
         ) {
+            (provider as? com.newoether.agora.owu.OpenWebUiProvider)?.saveGeneratedTitle(conversationId, cleaned)
             return Result.Success(cleaned)
         }
         val current = conversations.getConversation(conversationId)

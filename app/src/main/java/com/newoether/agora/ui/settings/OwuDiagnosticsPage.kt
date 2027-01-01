@@ -76,7 +76,7 @@ internal fun OwuDiagnosticsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                     })
             }, {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_share_report)) }, leadingContent = { Icon(Icons.Rounded.Share, null) },
-                    supportingContent = { Text(stringResource(R.string.owu_full_report)) }, modifier = Modifier.clickable { share(null) })
+                    modifier = Modifier.clickable { share(null) })
             }, {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_clear_logs)) }, leadingContent = { Icon(Icons.Rounded.Delete, null) },
                     modifier = Modifier.clickable { OwuDiagnostics.clear() })

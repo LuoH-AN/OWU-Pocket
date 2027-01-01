@@ -69,7 +69,7 @@ fun SettingsSkillsPage(
 ) {
     val accessSkills by viewModel.settings.accessSkills.collectAsState()
     val catalogRevision by viewModel.skillManager.catalogRevision.collectAsState()
-    val showDocumentationFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocumentationFab = false
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val motionPolicy = LocalAgoraMotionPolicy.current

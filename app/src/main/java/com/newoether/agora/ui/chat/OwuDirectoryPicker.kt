@@ -3,6 +3,11 @@ package com.newoether.agora.ui.chat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.ArrowForward
+import com.newoether.agora.ui.components.SmoothBottomSheet
+import com.newoether.agora.ui.components.smoothSheetBottomPadding
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,19 +54,25 @@ internal fun OwuDirectoryPicker(machine: String, local: String?, initial: String
         finally { busy = false }
     }
     fun browse(target: String) { path = target; requestedPath = target; reload++ }
-    AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.owu_working_directory), fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.heightIn(max = 400.dp)) {
+    val listState = rememberLazyListState()
+    SmoothBottomSheet(onDismissRequest = onDismiss, contentAtTop = {
+        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+    }, header = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.owu_working_directory), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(enabled = !busy && error == null && listing?.path == path && listing?.writable != false && listing != null,
+                onClick = { onSelect(path) }) { Text(stringResource(R.string.save)) }
+        }
+    }, content = {
+            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding())) {
                 OutlinedTextField(path, { path = it }, enabled = !busy, singleLine = true,
                     label = { Text(stringResource(R.string.owu_working_directory)) },
                     leadingIcon = { Icon(Icons.Rounded.Folder, null) },
+                    trailingIcon = { IconButton(enabled = !busy && path.isNotBlank(), onClick = { browse(path) }) { Icon(Icons.Rounded.ArrowForward, stringResource(R.string.owu_browse)) } },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (!busy && path.isNotBlank()) browse(path) }))
-                LazyColumn(Modifier.weight(1f, fill = false)) {
+                LazyColumn(Modifier.weight(1f), state = listState) {
                     item(key = "parent") {
                         SettingsItem(headlineContent = { Text(stringResource(R.string.owu_parent_directory)) },
                             leadingContent = { Icon(Icons.Rounded.ArrowUpward, null) },
@@ -93,15 +104,5 @@ internal fun OwuDirectoryPicker(machine: String, local: String?, initial: String
                     }
                 }
             }
-        },
-        // Same action layout as the original SystemPromptPickerDialog.
-        confirmButton = { Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            TextButton(enabled = !busy && path.isNotBlank(), onClick = { browse(path) }) { Text(stringResource(R.string.owu_browse)) }
-            Spacer(Modifier.weight(1f))
-            TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
-            Spacer(Modifier.width(8.dp))
-            TextButton(enabled = !busy && error == null && listing?.path == path && listing?.writable != false && listing != null,
-                onClick = { onSelect(path) }) { Text(stringResource(R.string.save)) }
-        } },
-    )
+    })
 }

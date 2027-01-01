@@ -46,7 +46,7 @@ fun SettingsAutomationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val toolsEnabled by viewModel.settings.automationToolsEnabled.collectAsState()
     val exactEnabled by viewModel.settings.exactExecutionEnabled.collectAsState()
     val wakeLockEnabled by viewModel.settings.automationWakeLockEnabled.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
     val alarmManager = remember {
         context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     }

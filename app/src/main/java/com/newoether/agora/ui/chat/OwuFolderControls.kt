@@ -62,6 +62,7 @@ internal fun OwuDrawerFolder(
     viewModel: ChatViewModel,
     onEdit: (OwuFolderEditor) -> Unit,
     onDelete: (OwuFolder) -> Unit,
+    onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -115,6 +116,9 @@ internal fun OwuDrawerFolder(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                IconButton(onClick = onNewChat, enabled = enabled && folder.writable, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Add, stringResource(R.string.new_chat), Modifier.size(20.dp))
+                }
                 Icon(
                     Icons.Rounded.ChevronRight,
                     contentDescription = null,
@@ -126,6 +130,9 @@ internal fun OwuDrawerFolder(
             }
         }
         AgoraDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.new_chat)) },
+                leadingIcon = { Icon(Icons.Rounded.Add, null) }, enabled = folder.writable,
+                onClick = { menu = false; onNewChat() })
             AgoraDropdownMenuItem(
                 text = { Text(stringResource(R.string.owu_new_subfolder)) },
                 enabled = folder.writable,

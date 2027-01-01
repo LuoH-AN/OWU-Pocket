@@ -100,7 +100,7 @@ internal fun ProviderRemoteEditor(
     val openAiResponsesApiEnabled by viewModel.settings.openAiResponsesApiEnabled.collectAsState()
     val anthropicCacheEnabled by viewModel.settings.anthropicCacheEnabled.collectAsState()
     val anthropicCacheTtl by viewModel.settings.anthropicCacheTtl.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     val customConfig = customProviders.firstOrNull { it.name == providerName }
     // Identity is fixed when the page opens. A successful rename removes the old name from the

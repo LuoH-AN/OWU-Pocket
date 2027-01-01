@@ -27,9 +27,9 @@ internal suspend fun OwuApi.prompts(): List<JsonObject> {
 }
 
 internal suspend fun OpenWebUiBridge.refreshPrompts() = promptWrites.withLock {
-    val client = checkNotNull(api) { "请先连接 OWU" }
+    val client = checkNotNull(api) { "请先连接 OpenWebUI" }
     val incoming = client.prompts()
-    check(client === api) { "OWU 连接已切换" }
+    check(client === api) { "OpenWebUI 连接已切换" }
     settings.awaitInitialLoad()
     val current = settings.systemPrompts.value
     val records = incoming.associate { raw ->
@@ -56,7 +56,7 @@ internal fun OpenWebUiBridge.promptWritable(entry: SystemPromptEntry): Boolean {
 
 internal suspend fun OpenWebUiBridge.savePrompt(entry: SystemPromptEntry, title: String,
     system: List<PromptTemplateItem>, user: List<PromptTemplateItem>, assistant: List<PromptTemplateItem>) = promptWrites.withLock {
-    val client = checkNotNull(api) { "请先连接 OWU" }
+    val client = checkNotNull(api) { "请先连接 OpenWebUI" }
     check(promptWritable(entry)) { "此提示词没有编辑权限" }
     val original = promptRecords[entry.id]
     val template = entry.copy(title = title, content = "", systemItems = system, userItems = user, assistantItems = assistant)
@@ -73,19 +73,19 @@ internal suspend fun OpenWebUiBridge.savePrompt(entry: SystemPromptEntry, title:
     })
     val path = original?.let { "id/${owuResourceId(it.string("id"))}/update" } ?: "create"
     val result = client.json("api/v1/prompts/$path", body)
-    check(result is JsonObject && result.string("id").isNotBlank()) { "OWU 未确认提示词保存成功" }
-    check(client === api) { "OWU 连接已切换" }
+    check(result is JsonObject && result.string("id").isNotBlank()) { "OpenWebUI 未确认提示词保存成功" }
+    check(client === api) { "OpenWebUI 连接已切换" }
     promptRecords[entry.id] = result
     settings.replaceSystemPromptsAndAwait(settings.systemPrompts.value.filterNot { it.id == entry.id } + storedTemplate)
 }
 
 internal suspend fun OpenWebUiBridge.deletePrompt(entry: SystemPromptEntry) = promptWrites.withLock {
     check(promptWritable(entry)) { "此提示词没有删除权限" }
-    val client = checkNotNull(api) { "请先连接 OWU" }
+    val client = checkNotNull(api) { "请先连接 OpenWebUI" }
     promptRecords[entry.id]?.let { raw ->
-        check(client.json("api/v1/prompts/id/${owuResourceId(raw.string("id"))}/delete", method = "DELETE") == JsonPrimitive(true)) { "OWU 未确认提示词删除成功" }
+        check(client.json("api/v1/prompts/id/${owuResourceId(raw.string("id"))}/delete", method = "DELETE") == JsonPrimitive(true)) { "OpenWebUI 未确认提示词删除成功" }
     }
-    check(client === api) { "OWU 连接已切换" }
+    check(client === api) { "OpenWebUI 连接已切换" }
     promptRecords.remove(entry.id)
     settings.replaceSystemPromptsAndAwait(settings.systemPrompts.value.filterNot { it.id == entry.id })
 }

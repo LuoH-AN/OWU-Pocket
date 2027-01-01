@@ -64,7 +64,7 @@ fun SettingsContextPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             }, {
                 val presets = ContextBudget.PRESETS
                 var index by remember(window) { mutableFloatStateOf(presets.indices.minBy { kotlin.math.abs(presets[it].toLong() - window) }.toFloat()) }
-                ContextSliderItem(Icons.Rounded.Memory, stringResource(R.string.context_window), stringResource(R.string.owu_context_input_hint),
+                ContextSliderItem(Icons.Rounded.Memory, stringResource(R.string.context_window), "",
                     ContextBudget.compactLabel(presets[index.toInt().coerceIn(0, presets.lastIndex)]), index,
                     0f..presets.lastIndex.toFloat(), presets.size - 2,
                     { index = kotlin.math.round(it) }, {
@@ -72,22 +72,20 @@ fun SettingsContextPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                     })
             }, {
                 var draft by remember(percent) { mutableFloatStateOf(percent.toFloat()) }
-                ContextSliderItem(Icons.Rounded.Compress, stringResource(R.string.context_compact_threshold), stringResource(R.string.owu_context_threshold_desc),
+                ContextSliderItem(Icons.Rounded.Compress, stringResource(R.string.context_compact_threshold), "",
                     "${draft.toInt()}%", draft, 50f..100f, 49, { draft = it }, { viewModel.settings.setContextCompactThresholdPercent(draft.toInt()) })
             }, {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.context_visualize)) },
-                    supportingContent = { Text(stringResource(R.string.owu_context_usage_desc)) },
                     trailingContent = { Switch(visualize, viewModel.settings::setVisualizeContextRollout) })
             }))
             SettingsGroup(title = stringResource(R.string.owu_context_server), items = buildList {
                 add {
                     SettingsItem(headlineContent = { Text(stringResource(R.string.owu_context_server_cap)) },
-                        supportingContent = { Text(config?.get("CONTEXT_COMPACTION_TOKEN_CAP")?.toString() ?: stringResource(R.string.owu_context_usage_desc)) },
+                        supportingContent = { Text(config?.get("CONTEXT_COMPACTION_TOKEN_CAP")?.toString() ?: "—") },
                         modifier = Modifier.clickable(enabled = admin && !busy) { editing = "CONTEXT_COMPACTION_TOKEN_CAP" })
                 }
                 add {
                     SettingsItem(headlineContent = { Text(stringResource(R.string.context_compact_auto)) },
-                        supportingContent = { Text(stringResource(R.string.owu_context_server_desc)) },
                         trailingContent = { Switch(config?.flag("ENABLE_CONTEXT_COMPACTION") == true,
                             { update(jsonObject("ENABLE_CONTEXT_COMPACTION" to JsonPrimitive(it))) }, enabled = admin && config != null && !busy) })
                 }
@@ -103,15 +101,7 @@ fun SettingsContextPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         config?.string("CONTEXT_COMPACTION_PROMPT_TEMPLATE").orEmpty(),
                         onClick = { if (admin && config != null && !busy) editing = "CONTEXT_COMPACTION_PROMPT_TEMPLATE" })
                 }
-                add {
-                    SettingsItem(headlineContent = { Text(stringResource(R.string.owu_refresh)) }, modifier = Modifier.clickable(enabled = !busy) {
-                        scope.launch {
-                            try { config = checkNotNull(viewModel.openWebUi.api).chatConfig(); error = null }
-                            catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { error = failure.message }
-                        }
-                    })
-                }
+
             })
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
@@ -201,12 +191,6 @@ private fun ContextSliderItem(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
                 Slider(
                     value = sliderValue,
                     onValueChange = onValueChange,

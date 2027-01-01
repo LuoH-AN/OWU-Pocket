@@ -390,6 +390,10 @@ internal fun ChatDrawerContent(
                                         val (folder, depth) = foldersById.getValue(key.removePrefix("folder:"))
                                         OwuDrawerFolder(folder, depth, folderState.isExpanded(folder.id), !isSwitching, viewModel,
                                             onEdit = { folderEditor = it }, onDelete = { deletingFolder = it },
+                                            onNewChat = {
+                                                viewModel.createNewChatInFolder(folder.id)
+                                                scope.launch { onRequestClose(); inputFocusRequester.requestFocus() }
+                                            },
                                             modifier = rowMotion)
                                         return@items
                                     }

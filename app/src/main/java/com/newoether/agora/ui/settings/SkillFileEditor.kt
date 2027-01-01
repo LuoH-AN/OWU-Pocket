@@ -13,6 +13,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
 import com.newoether.agora.ui.components.clearFocusOnTap
+import com.newoether.agora.ui.components.SmoothBottomSheet
+import com.newoether.agora.ui.components.smoothSheetBottomPadding
+import androidx.compose.ui.Alignment
 
 /** The existing Skills file editor, shared by native files and OWU workspace resources. */
 @Composable
@@ -26,15 +29,22 @@ internal fun SkillFileEditor(
     var content by remember { mutableStateOf(initialContent) }
     var id by remember { mutableStateOf(identifier.orEmpty()) }
     val validId = identifier == null || id.matches(Regex("[a-z_][a-z0-9_]*"))
-    AlertDialog(
-        modifier = Modifier.clearFocusOnTap(), containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    SmoothBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() }, contentAtTop = { scroll.value == 0 },
+        header = {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (!readOnly) TextButton(enabled = !busy && name.isNotBlank() && content.isNotBlank() && validId,
+                    onClick = { onSave(name.trim(), description, content, id.takeIf { identifier != null }) }) {
+                    Text(stringResource(R.string.save))
+                }
+            }
+        },
+        content = { Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding()).clearFocusOnTap()) {
             if (identifier != null) {
                 OutlinedTextField(id, { id = it }, label = { Text(stringResource(R.string.owu_resource_id)) },
                     singleLine = true, isError = id.isNotEmpty() && !validId, enabled = !busy && !readOnly,
-                    supportingText = { Text(stringResource(R.string.owu_resource_id_hint)) },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
             }
@@ -47,13 +57,10 @@ internal fun SkillFileEditor(
             if (content.isNotBlank() || !readOnly) {
             OutlinedTextField(content, { content = it }, label = { Text(stringResource(R.string.skills_content)) },
                 readOnly = readOnly, enabled = !busy, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 400.dp),
+                minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } },
-        confirmButton = { if (!readOnly) TextButton(enabled = !busy && name.isNotBlank() && content.isNotBlank() && validId,
-            onClick = { onSave(name.trim(), description, content, id.takeIf { identifier != null }) }) { Text(stringResource(R.string.provider_save)) } },
-        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(stringResource(R.string.provider_cancel)) } },
     )
 }

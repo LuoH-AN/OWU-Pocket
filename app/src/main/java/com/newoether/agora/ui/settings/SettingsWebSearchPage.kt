@@ -51,7 +51,7 @@ fun SettingsWebSearchPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     LaunchedEffect(webSearchNumResults) { resultCountGate.reconcile(webSearchNumResults) }
 
     // No-op bring-into-view to prevent auto-scrolling on text field focus
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     CollapsingSettingsScaffold(
         title = stringResource(R.string.web_search_title),

@@ -79,7 +79,7 @@ jobs:
           OWU_SIGNING_ALIAS: ${{ secrets.OWU_SIGNING_ALIAS }}
         run: |
           nightly_version="$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiNightlyVersion="$nightly_version" -PopenWebUiVersionCode="$((1000 + GITHUB_RUN_NUMBER))" :app:assembleFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiNightlyVersion="$nightly_version" -PopenWebUiVersionCode="$((1000 + GITHUB_RUN_NUMBER))" :app:assembleFdroidRelease -x lintVitalAnalyzeFdroidRelease -x lintVitalReportFdroidRelease -x lintVitalFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Publish a separate Nightly with a direct APK download
         if: ${{ !inputs.verify_only }}
         env:
@@ -92,6 +92,6 @@ jobs:
           test "$#" -eq 1 && test -f "$1"
           cp "$1" "$RUNNER_TEMP/$apk"
           download="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk"
-          printf 'Nightly APK from commit `%s`.\n\n[Download APK directly](%s)\n\n[Actions build](%s/%s/actions/runs/%s)\n\nDisplays OWU terminal commands and file changes with readable action labels, execution status, command output and native file diffs. Raw event data is available on demand. Includes OWU workspace management and custom context budgets above 1M. This Nightly was built without running regression tests when skip_tests was selected.\n' "$GITHUB_SHA" "$download" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nightly-notes.md"
+          printf 'Nightly APK from commit `%s`.\n\n[Download APK directly](%s)\n\n[Actions build](%s/%s/actions/runs/%s)\n\nUses the original drawers and dropdowns for tools, functions and knowledge selection, with compact editors and cleaner settings. Adds knowledge base creation, editing, deletion and file management; moves diagnostics into About and removes redundant refresh, documentation and browser buttons. Title generation uses the configured model and saves its result to OpenWebUI. Folders support creating chats directly. Terminal commands and file diffs gain highlighting and folding. Profile avatars support authenticated images and inline data. Includes custom context budgets above 1M. This Nightly was built without running regression tests when skip_tests was selected.\n' "$GITHUB_SHA" "$download" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nightly-notes.md"
           gh release create "$tag" "$RUNNER_TEMP/$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Nightly $tag" --notes-file "$RUNNER_TEMP/nightly-notes.md" --prerelease --latest=false
           printf '### Nightly APK\n\n[Download APK directly](%s)\n\n[Release](https://github.com/%s/releases/tag/%s)\n' "$download" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"

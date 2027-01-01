@@ -299,7 +299,6 @@ internal val baseSettingsGroups = listOf(
     SettingsGroupData(titleRes = R.string.settings_group_memory_data, items = listOf(
         SettingsCategory("knowledge", R.string.owu_knowledge, R.string.owu_knowledge_scope_desc, Icons.Rounded.Folder),
         SettingsCategory("memory", R.string.settings_memory, R.string.settings_memory_desc, Icons.Rounded.Description),
-        SettingsCategory("diagnostics", R.string.owu_diagnostics, R.string.owu_diagnostics_description, Icons.Rounded.BugReport),
         SettingsCategory("skills", R.string.settings_skills, R.string.settings_skills_desc, Icons.Rounded.Extension),
         SettingsCategory("datacontrol", R.string.settings_data_control, R.string.settings_data_control_desc, Icons.Rounded.Storage),
         SettingsCategory("usage", R.string.settings_usage, R.string.settings_usage_desc, Icons.Rounded.BarChart),

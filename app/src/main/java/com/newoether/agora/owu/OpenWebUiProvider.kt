@@ -21,19 +21,31 @@ class OpenWebUiProvider(
         val client = bridge.connection(baseUrl ?: defaultBaseUrl, apiKey, interactive = true)
         return client.models().filter { it.availableForMachine("") }.map { it.id }.distinct()
     }
+    suspend fun saveGeneratedTitle(local: String, title: String) {
+        val client = bridge.api ?: return
+        val remote = bridge.remoteChat(local) ?: return
+        if (bridge.conversations.getConversation(local)?.title != title) return
+        val updated = client.updateChat(remote, jsonObject("title" to title.j()))
+        check(client === bridge.api) { "OpenWebUI 连接已切换" }
+        bridge.rememberChat(local, updated)
+    }
     override fun generateResponse(messages: List<ChatMessage>, config: ProviderConfig): Flow<StreamEvent> {
         if (config.responseMessageId?.startsWith(ModelConstants.COMPACT_MSG_PREFIX) == true) {
             return flow {
                 val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
-                val local = checkNotNull(config.conversationId) { "OWU 压缩请求缺少会话" }
-                val remote = checkNotNull(bridge.remoteChat(local)) { "请先将此会话同步到 OWU，再压缩上下文" }
+                val local = checkNotNull(config.conversationId) { "OpenWebUI 压缩请求缺少会话" }
+                val remote = checkNotNull(bridge.remoteChat(local)) { "请先将此会话同步到 OpenWebUI，再压缩上下文" }
                 emit(StreamEvent.TextChunk(client.compactSummary(remote, config.modelId)))
             }.flowOn(Dispatchers.IO)
         }
         if (config.responseMessageId == null) {
             val endpoint = OwuEndpoint.parse(config.baseUrl ?: defaultBaseUrl)
-            return com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api/v1"))
-                .generateResponse(messages, config.copy(baseUrl = endpoint.url("api/v1"), responsesApiEnabled = false))
+            return flow {
+                val client = bridge.connection(endpoint.root, config.apiKey, interactive = true)
+                emitAll(com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api/v1"))
+                    .generateResponse(messages, config.copy(apiKey = client.token,
+                        baseUrl = endpoint.url("api/v1"), responsesApiEnabled = false)))
+            }.flowOn(Dispatchers.IO)
         }
         return channelFlow {
         val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
@@ -47,7 +59,7 @@ class OpenWebUiProvider(
         val systemPrompt = resolved?.systemPrompt ?: config.systemPrompt
         val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
         val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
-        val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OWU 请求需要用户消息")
+        val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OpenWebUI 请求需要用户消息")
         var chat = bridge.remoteChat(local)?.let { client.chat(it) }
         val execution = chat?.let { OwuExecutionSettings.fromChat(it.raw.obj("chat"), bridge.userSettings.obj("ui")) }
             ?: bridge.executionSettings(local)
@@ -62,7 +74,7 @@ class OpenWebUiProvider(
             bridge.bindChat(local, chat.id)
             if (machine.isNotBlank() && execution.directory.isNotBlank()) {
                 val location = client.setMachineDirectory(machine, execution.directory, chat!!.id)
-                check(location.cwd.isNotBlank()) { "OWU 未确认工作目录" }
+                check(location.cwd.isNotBlank()) { "OpenWebUI 未确认工作目录" }
             }
             chat = client.updateChat(chat!!.id, JsonObject(execution.patch() + ("params" to initialParams)))
             // Forks and restored native transcripts keep their context when they first reach OWU.
@@ -100,7 +112,7 @@ class OpenWebUiProvider(
         val serverMessage = jsonObject("id" to serverUserId.j(), "role" to "user".j(), "content" to user.text.j(),
             "parentId" to (user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull),
             "timestamp" to JsonPrimitive(System.currentTimeMillis() / 1000), "files" to JsonArray(files))
-        val sid = bridge.socket.sessionId() ?: error("无法建立 OWU 实时连接，请检查服务和 WebSocket 设置")
+        val sid = bridge.socket.sessionId() ?: error("无法建立 OpenWebUI 实时连接，请检查服务和 WebSocket 设置")
         bridge.socket.join(remoteChat.id)
         val stored = remoteChat.raw.obj("chat")
         val preferredTools = (stored["tool_ids"] as? JsonArray) ?: bridge.userSettings.obj("ui").array("tool_ids")
@@ -114,6 +126,8 @@ class OpenWebUiProvider(
             if (machine.isNotBlank() && execution.directory.isNotBlank()) put("machine_cwd", execution.directory.j())
             put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
             put("features", JsonObject(stored.obj("features") + config.remoteFeatures.orEmpty()))
+            put("background_tasks", jsonObject("title_generation" to JsonPrimitive(false)))
+            (execution.filterIds?.let { JsonArray(it.map(String::j)) } ?: stored["filter_ids"])?.let { put("filter_ids", it) }
             put("params", JsonObject(owuContextParams(stored.obj("params"), config.remoteContextBudget, config.remoteCompactPercent) + buildMap {
                 config.temperature?.let { put("temperature", JsonPrimitive(it)) }
                 config.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
@@ -184,7 +198,7 @@ class OpenWebUiProvider(
                     if (delta.done) done.complete(Unit)
                 }
             }
-            check(receipt || done.isCompleted) { "OWU 未确认接收请求" }
+            check(receipt || done.isCompleted) { "OpenWebUI 未确认接收请求" }
             done.await(); completed = true
         } finally {
             events.cancel(); poll.cancel(); bridge.owned -= local

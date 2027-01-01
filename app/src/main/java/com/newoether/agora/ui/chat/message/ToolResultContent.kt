@@ -173,11 +173,11 @@ internal fun ResolvedToolDetailContent(
                 if (index > 0) Spacer(Modifier.height(12.dp))
                 JsonOrPlainView(value)
             }
-            is ToolDetailBody.Shell -> ShellResult(body)
+            is ToolDetailBody.Shell -> ShellResult(body, segment.toolCallId)
             is ToolDetailBody.Paths -> FileGlobResult(body)
             is ToolDetailBody.Grep -> FileGrepResult(body)
             is ToolDetailBody.FileContent -> FileReadResult(body)
-            is ToolDetailBody.Edit -> FileEditResult(body)
+            is ToolDetailBody.Edit -> CollapsibleMessageBody(messageKey = "tool-diff:${segment.toolCallId}") { FileEditResult(body) }
             is ToolDetailBody.Search -> Unit
         }
         presentation.supplemental.forEach { value ->
@@ -433,7 +433,7 @@ internal fun ToolMutedContent(message: String) {
 
 
 @Composable
-private fun ShellResult(body: ToolDetailBody.Shell) {
+private fun ShellResult(body: ToolDetailBody.Shell, callId: String?) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -447,7 +447,7 @@ private fun ShellResult(body: ToolDetailBody.Shell) {
     }
     body.output?.let {
         Spacer(Modifier.height(8.dp))
-        TerminalOutput(it)
+        CollapsibleMessageBody(messageKey = "tool-output:$callId") { TerminalOutput(it) }
     }
     body.metadata?.let {
         Spacer(Modifier.height(8.dp))
@@ -517,21 +517,8 @@ private fun WebSearchResult(
 
 @Composable
 internal fun TerminalOutput(output: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        NoAutoScrollSelectionContainer {
-            Text(
-                text = output,
-                style = ChatType.thoughtCodeLarge,
-                fontFamily = MonoFamily,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(10.dp),
-            )
-        }
-    }
+    ChatMarkdownCodeBlock(output, autoWrap = false,
+        language = if (output.trimStart().firstOrNull() in setOf('{', '[')) "json" else "text")
 }
 
 @Composable

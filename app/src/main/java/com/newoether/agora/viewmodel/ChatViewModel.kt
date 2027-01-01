@@ -34,6 +34,7 @@ import com.newoether.agora.util.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -702,6 +703,17 @@ class ChatViewModel(
         )
     }
 
+    private var creatingFolderChat = false
+    fun createNewChatInFolder(folderId: String) {
+        if (creatingFolderChat) return
+        creatingFolderChat = true
+        viewModelScope.launch {
+            try { selectConversation(openWebUi.createChatInFolder(folderId, currentActiveModel.value)) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()) }
+            finally { creatingFolderChat = false }
+        }
+    }
     fun createNewChat() = selectionController.createNewChat()
 
     internal fun restoreNewChatDestination(onFailure: (() -> Unit)? = null) =

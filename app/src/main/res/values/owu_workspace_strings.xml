@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="owu_context_mode">Context mode</string>
-    <string name="owu_context_mode_desc">Use the server settings or an explicit token budget.</string>
+    <string name="owu_context_mode_desc">Choose a context budget.</string>
     <string name="owu_follow_server">Follow server</string>
     <string name="owu_follow_global">Follow app default</string>
     <string name="owu_custom">Custom</string>
-    <string name="owu_context_custom">Custom context tokens</string>
-    <string name="owu_context_input_hint">Enter tokens or K/M, for example 2500000 or 2M. K = 1024, M = 1048576. No 1M app limit.</string>
-    <string name="owu_context_threshold_desc">Send this percentage of the custom budget as the OWU compaction threshold. The server cap still applies.</string>
+    <string name="owu_context_custom">Context budget</string>
+    <string name="owu_context_input_hint">Tokens, K or M (for example 2M).</string>
+    <string name="owu_context_threshold_desc">Compaction threshold.</string>
     <string name="owu_context_usage_desc">Prefer the server context usage; label local counts as estimates.</string>
     <string name="owu_context_server">Server context settings</string>
-    <string name="owu_context_server_cap">Server compaction token cap</string>
-    <string name="owu_context_server_desc">OWU owns compaction. Administrators can change its settings here.</string>
+    <string name="owu_context_server_cap">Compaction limit</string>
+    <string name="owu_context_server_desc">OpenWebUI runs compaction.</string>
     <string name="owu_context_retention">Retained context percentage (10–50)</string>
     <string name="owu_resource_id">Resource ID</string>
     <string name="owu_resource_id_hint">Use lowercase letters, digits and underscores; start with a letter or underscore.</string>
     <string name="owu_resource_status">Server availability</string>
-    <string name="owu_resource_status_desc">Changes are saved to OWU. Access and availability follow your account permissions.</string>
+    <string name="owu_resource_status_desc">Saved to OpenWebUI.</string>
     <string name="owu_functions">Functions</string>
-    <string name="owu_functions_desc">View OWU functions; administrators can edit their source and activation.</string>
-    <string name="owu_tools_desc">Manage tools on the OWU server.</string>
-    <string name="owu_model_source">Models from OWU</string>
-    <string name="owu_model_source_desc">Models follow the selected terminal, chat and working directory. Custom names survive refresh.</string>
+    <string name="owu_functions_desc">Manage functions.</string>
+    <string name="owu_tools_desc">Manage tools.</string>
+    <string name="owu_model_source">Models from OpenWebUI</string>
+    <string name="owu_model_source_desc">Available models.</string>
     <string name="owu_knowledge">Knowledge</string>
     <string name="owu_knowledge_scope">Chat knowledge selection</string>
-    <string name="owu_knowledge_scope_desc">Choose knowledge for the current chat or new chats. Attachments remain associated with the chat.</string>
+    <string name="owu_knowledge_scope_desc">Manage knowledge bases.</string>
     <string name="owu_context_reported">Server reported context</string>
     <string name="owu_context_estimated">Estimated context</string>
     <string name="owu_tool_command">Run command</string>
@@ -33,4 +33,7 @@
     <string name="owu_tool_workdir">Working directory</string>
     <string name="owu_tool_show_raw">Show raw data</string>
     <string name="owu_tool_hide_raw">Hide raw data</string>
+    <string name="owu_knowledge_create">New knowledge base</string>
+    <string name="owu_knowledge_files">Files</string>
+    <string name="owu_knowledge_add_file">Add file</string>
 </resources>

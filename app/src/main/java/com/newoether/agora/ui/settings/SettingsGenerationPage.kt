@@ -71,7 +71,7 @@ fun SettingsGenerationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
     }
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     CollapsingSettingsScaffold(
         title = stringResource(R.string.generation_title),
@@ -276,12 +276,6 @@ private fun GenParamSlider(
                         )
                     }
                 }
-                Text(
-                    text = desc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
                 Slider(
                     value = sliderPos,
                     onValueChange = sliderGate::updateFromGesture,
@@ -392,12 +386,6 @@ private fun GenParamSlider(
                         )
                     }
                 }
-                Text(
-                    text = desc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
                 Slider(
                     value = sliderPos,
                     onValueChange = sliderGate::updateFromGesture,

@@ -24,7 +24,7 @@ data class OwuEndpoint(val root: String) {
         fun parse(input: String): OwuEndpoint {
             val url = input.trim().trimEnd('/').toHttpUrl()
             require(url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null) {
-                "请填写 OWU 服务地址，不要包含账号、查询参数或页面锚点"
+                "请填写 OpenWebUI 服务地址，不要包含账号、查询参数或页面锚点"
             }
             var path = url.encodedPath.trimEnd('/')
             for (suffix in listOf("/api/v1", "/api")) if (path.endsWith(suffix)) {

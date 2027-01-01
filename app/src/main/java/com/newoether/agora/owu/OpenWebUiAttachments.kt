@@ -41,7 +41,7 @@ internal suspend fun OpenWebUiBridge.uploadFile(client: OwuApi, uri: String, mim
     val source = Uri.parse(uri)
     val file = if (source.scheme == "file") File(source.path.orEmpty()) else File(uri)
     if (!file.isFile) return@withContext null
-    require(file.length() <= 32 * 1024 * 1024) { "OWU 单个附件最大 32 MiB" }
+    require(file.length() <= 32 * 1024 * 1024) { "OpenWebUI 单个附件最大 32 MiB" }
     val uploaded = client.upload(name ?: file.name, mime ?: "application/octet-stream", file.readBytes())
     JsonObject(uploaded + mapOf("type" to "file".j(), "name" to (name ?: file.name).j(), "file" to uploaded,
         "url" to client.endpoint.url("api/v1/files/${uploaded.string("id")}/content").j()))

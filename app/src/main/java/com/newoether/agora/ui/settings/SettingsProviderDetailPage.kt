@@ -45,7 +45,7 @@ fun SettingsProviderDetailPage(
         return
     }
     var editorRoute by remember(providerName) { mutableStateOf<LocalChatEditorRoute?>(null) }
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
     BackHandler(enabled = editorRoute != null) { editorRoute = null }
     GuardedAnimatedContent(
         targetState = editorRoute,
@@ -88,7 +88,7 @@ private fun LocalProviderSettingsList(
         viewModel.settings.localLowContextModeEnabled.collectAsState()
     val localInferenceThreads by viewModel.settings.localInferenceThreads.collectAsState()
     val localKvCacheType by viewModel.settings.localKvCacheType.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     var showDeleteModelConfirm by remember { mutableStateOf<LocalChatModelConfig?>(null) }
 

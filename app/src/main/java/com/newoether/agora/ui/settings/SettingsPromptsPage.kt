@@ -24,6 +24,7 @@ import java.util.UUID
 
 @Composable
 fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+    val account by viewModel.openWebUi.account.collectAsState()
     val prompts by viewModel.settings.systemPrompts.collectAsState()
     val active by viewModel.settings.activeSystemPromptId.collectAsState()
     val syncError by viewModel.openWebUi.libraryError.collectAsState()
@@ -41,6 +42,9 @@ fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             catch (failure: Exception) { viewModel.emitSnackbar(failure.message ?: failure.toString()) }
             finally { busy = false }
         }
+    }
+    LaunchedEffect(account?.server, account?.id) {
+        if (account != null) run { viewModel.openWebUi.refreshPrompts() }
     }
     LaunchedEffect(syncError) { syncError?.let { viewModel.emitSnackbar(it) } }
     GuardedAnimatedContent(targetState = editor, forward = editor != null, contentKey = { it?.id }) { entry ->
@@ -159,9 +163,6 @@ private fun PromptList(
                 }
             }
             SettingsGroupColumn {
-                SettingsGroup(title = "", items = listOf {
-                    SettingsItem(headlineContent = { Text(stringResource(R.string.owu_refresh)) }, modifier = Modifier.clickable { onRefresh() })
-                })
                 SettingsGroup(title = stringResource(R.string.prompts_title), items = promptItems)
             }
     }

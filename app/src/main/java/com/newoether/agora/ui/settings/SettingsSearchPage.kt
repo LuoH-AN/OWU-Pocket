@@ -54,7 +54,7 @@ private val searchMethods = listOf(
 fun SettingsSearchPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val embeddingModels by viewModel.settings.embeddingModels.collectAsState()
     val cacheRows by viewModel.ragManager.cacheRows.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
     val embeddingModelIds = remember(embeddingModels) { embeddingModels.map(EmbeddingModelConfig::id) }
     LaunchedEffect(viewModel.ragManager, embeddingModelIds) {
         viewModel.ragManager.observeCachePresentation()

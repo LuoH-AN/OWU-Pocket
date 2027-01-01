@@ -96,7 +96,7 @@ internal fun ChatMarkdownCodeBlock(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             CompositionLocalProvider(LocalMarkdownPadding provides assets.renderContext.padding) {
-                ChatCodeBlockSourceText(AnnotatedString(code), codeStyle, autoWrap = autoWrap)
+                ChatCodeBlockSourceText(if (language.isNullOrBlank()) AnnotatedString(code) else toolCodeText(code), codeStyle, autoWrap = autoWrap)
             }
         }
     }

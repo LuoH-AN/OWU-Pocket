@@ -210,7 +210,7 @@ private fun DiffLines(lines: List<ToolDetailDiffLine>) {
                             )
                         }
                         Text(
-                            text = line.text,
+                            text = toolCodeText(line.text),
                             style = ChatType.thoughtCodeLarge,
                             fontFamily = MonoFamily,
                             color = if (line.kind == ToolDetailDiffKind.CONTEXT) muted

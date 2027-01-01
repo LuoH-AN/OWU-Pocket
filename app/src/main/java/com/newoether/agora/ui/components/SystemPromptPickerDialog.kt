@@ -9,6 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -54,7 +61,7 @@ internal fun SystemPromptPickerDialog(
 ) {
     val systemPrompts by settings.systemPrompts.collectAsState()
     val activeSystemPromptId by settings.activeSystemPromptId.collectAsState()
-    val showDocFab by settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
     var promptDraft by remember { mutableStateOf<SystemPromptEntry?>(null) }
     var pendingCreatedPromptId by remember { mutableStateOf<String?>(null) }
     var savingPromptDraft by remember { mutableStateOf(false) }
@@ -70,12 +77,18 @@ internal fun SystemPromptPickerDialog(
         }
     }
 
-    AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.system_prompt), fontWeight = FontWeight.Bold) },
-        text = {
-            LazyColumn {
+    val listState = rememberLazyListState()
+    SmoothBottomSheet(onDismissRequest = onDismiss, contentAtTop = {
+        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+    }, header = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.system_prompt), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = { promptDraft = DefaultSystemPrompt.create().copy(title = "") }) { Icon(Icons.Rounded.Add, stringResource(R.string.memory_create)) }
+            TextButton(onClick = { onSave(selectedPromptId) }) { Text(stringResource(R.string.save)) }
+        }
+    }, content = {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(bottom = smoothSheetBottomPadding())) {
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -103,26 +116,7 @@ internal fun SystemPromptPickerDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = { promptDraft = DefaultSystemPrompt.create().copy(title = "") }) {
-                    Text(stringResource(R.string.memory_create))
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                TextButton(onClick = { onSave(selectedPromptId) }) {
-                    Text(stringResource(R.string.save))
-                }
-            }
-        },
-    )
+    })
 
     promptDraft?.let { draft ->
         Dialog(

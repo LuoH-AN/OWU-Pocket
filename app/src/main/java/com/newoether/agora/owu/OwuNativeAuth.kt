@@ -80,7 +80,7 @@ internal class OwuNativeAuth(private val context: Context) {
 
     private fun validated(record: JsonObject): JsonObject {
         check(record.string("token").isNotBlank() && record.string("refresh_token").isNotBlank() && record.expiry() > System.currentTimeMillis() / 1000) {
-            "OWU 未返回有效的原生登录会话"
+            "OpenWebUI 未返回有效的原生登录会话"
         }
         return record
     }
@@ -96,13 +96,13 @@ internal class OwuNativeAuth(private val context: Context) {
                 "state" to state.j(), "code_challenge" to Pkce.challenge(verifier).j(),
             )).jsonObject
             val session = request.string("session_id")
-            check(runCatching { UUID.fromString(session) }.isSuccess) { "OWU 未返回有效的登录请求" }
+            check(runCatching { UUID.fromString(session) }.isSuccess) { "OpenWebUI 未返回有效的登录请求" }
             openInBrowser(context, client.endpoint.url("auth/sessions/$session"))
             val result = withTimeout(600_000) {
                 server.await(path) { params ->
                     val outcome = runCatching {
-                        check(params["state"] == state) { "OWU 登录回调不匹配，请重新连接" }
-                        val code = checkNotNull(params["code"]?.takeIf(String::isNotBlank)) { "OWU 登录回调缺少授权码" }
+                        check(params["state"] == state) { "OpenWebUI 登录回调不匹配，请重新连接" }
+                        val code = checkNotNull(params["code"]?.takeIf(String::isNotBlank)) { "OpenWebUI 登录回调缺少授权码" }
                         validated(client.json("api/v1/auths/sessions/exchange", jsonObject(
                             "session_id" to session.j(), "code" to code.j(),
                             "code_verifier" to verifier.j(), "redirect_uri" to redirect.j(),

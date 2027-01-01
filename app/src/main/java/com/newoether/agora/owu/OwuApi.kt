@@ -31,14 +31,14 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     private fun httpError(status: Int, detail: JsonElement?, route: String): OwuHttpException {
         val serverDetail = owuErrorText(detail)
         val message = when (status) {
-            401 -> "登录已失效，请重新登录 OWU"
+            401 -> "登录已失效，请重新登录 OpenWebUI"
             403 -> when (serverDetail) {
-                "A human session is required." -> "此 OWU 接口需要网页登录授权，API Key 不能代替登录（$route）"
-                "Use of API key is not enabled in the environment." -> "OWU 服务端未允许此账号使用 API Key（$route）"
-                "Access prohibited", "" -> "OWU 拒绝访问 $route；请检查账号权限或 API Key 的接口范围" + serverDetail.takeIf(String::isNotBlank)?.let { "（$it）" }.orEmpty()
+                "A human session is required." -> "此 OpenWebUI 接口需要网页登录授权，API Key 不能代替登录（$route）"
+                "Use of API key is not enabled in the environment." -> "OpenWebUI 服务端未允许此账号使用 API Key（$route）"
+                "Access prohibited", "" -> "OpenWebUI 拒绝访问 $route；请检查账号权限或 API Key 的接口范围" + serverDetail.takeIf(String::isNotBlank)?.let { "（$it）" }.orEmpty()
                 else -> serverDetail
             }
-            else -> serverDetail.ifBlank { "OWU 请求失败：HTTP $status（$route），详见请求日志" }
+            else -> serverDetail.ifBlank { "OpenWebUI 请求失败：HTTP $status（$route），详见请求日志" }
         }
         return OwuHttpException(status, message, serverDetail)
     }
@@ -59,7 +59,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
                 val source = response.body.source()
-                require(!source.request(16L * 1024 * 1024 + 1)) { "OWU 返回的数据过大，请缩小请求范围" }
+                require(!source.request(16L * 1024 * 1024 + 1)) { "OpenWebUI 返回的数据过大，请缩小请求范围" }
                 val text = source.readUtf8().removePrefix("\uFEFF").trim()
                 OwuDiagnostics.record("RESPONSE $id", "HTTP ${response.code} ${response.header("Content-Type")} ${(System.nanoTime() - started) / 1_000_000}ms\n$text", secrets)
                 if (!response.isSuccessful) {
@@ -71,7 +71,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
                     if (parsed is JsonPrimitive && parsed.isString && parsed.content.trim().firstOrNull() in listOf('{', '['))
                         wireJson.parseToJsonElement(parsed.content) else parsed
                 } catch (error: Exception) {
-                    throw IOException("OWU 返回了无法解析的 JSON（HTTP ${response.code}，$path）。请打开设置 → 请求与错误日志，复制报告。", error)
+                    throw IOException("OpenWebUI 返回了无法解析的 JSON（HTTP ${response.code}，$path）。请打开设置 → 请求与错误日志，复制报告。", error)
                 }
             }
         } catch (error: Exception) {
@@ -130,7 +130,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     suspend fun folders(): List<OwuFolder> {
         val value = json("api/v1/folders/")
         check(value is JsonArray || value is JsonObject && listOf("data", "items", "folders").any { value[it] is JsonArray }) {
-            "OWU 未返回分组列表，请查看请求与错误日志"
+            "OpenWebUI 未返回分组列表，请查看请求与错误日志"
         }
         return choices(value).map { OwuFolder.parse(it.raw) }
     }
@@ -144,7 +144,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     }
     suspend fun deleteFolder(id: String) {
         check(json("api/v1/folders/${resourceId(id)}?delete_contents=false", method = "DELETE") != JsonPrimitive(false)) {
-            "OWU 未删除此分组"
+            "OpenWebUI 未删除此分组"
         }
     }
     suspend fun moveChat(id: String, folderId: String?): OwuChat = OwuChat.parse(json("api/v1/chats/${resourceId(id)}/folder",
@@ -163,15 +163,15 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         val result = json("api/v1/chats/$id/compact", jsonObject("model" to model.j())).jsonObject
         check(result.flag("compacted")) {
             when (result.string("reason")) {
-                "disabled" -> "请先在 OWU 服务端启用上下文压缩"
-                "empty", "too_short" -> "OWU 当前分支没有足够的历史可供压缩"
-                else -> "OWU 未完成上下文压缩"
+                "disabled" -> "请先在 OpenWebUI 服务端启用上下文压缩"
+                "empty", "too_short" -> "OpenWebUI 当前分支没有足够的历史可供压缩"
+                else -> "OpenWebUI 未完成上下文压缩"
             }
         }
         val summary = chat(id).branch().asReversed().firstNotNullOfOrNull { message ->
             message.string("contextSummary").ifBlank { message.string("context_summary") }.takeIf(String::isNotBlank)
         }
-        return checkNotNull(summary) { "OWU 未返回压缩后的上下文摘要" }
+        return checkNotNull(summary) { "OpenWebUI 未返回压缩后的上下文摘要" }
     }
     suspend fun cancel(id: String) { json("api/v1/chats/$id/runs/cancel", JsonObject(emptyMap())) }
     suspend fun pin(id: String) { json("api/v1/chats/$id/pin", JsonObject(emptyMap())) }
@@ -189,7 +189,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         client.newCall(request("api/v1/files/$id/content")).execute().use { response ->
             requireSuccess(response)
             val source = response.body.source()
-            require(!source.request(32L * 1024 * 1024 + 1)) { "OWU 附件超过 32 MiB" }
+            require(!source.request(32L * 1024 * 1024 + 1)) { "OpenWebUI 附件超过 32 MiB" }
             source.readByteArray()
         }
     }
@@ -230,7 +230,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
                             else if (line.startsWith("data:")) {
                                 if (data.isNotEmpty()) data.append('\n')
                                 data.append(line.removePrefix("data:").trimStart())
-                                require(data.length <= 1024 * 1024) { "OWU 流事件过大" }
+                                require(data.length <= 1024 * 1024) { "OpenWebUI 流事件过大" }
                             }
                         }
                         if (data.isNotEmpty()) dispatch()

@@ -5,11 +5,12 @@ import kotlinx.serialization.json.*
 import java.net.URLDecoder
 
 @Serializable
-data class OwuExecutionSettings(val machineId: String = "", val directory: String = "", val toolIds: List<String>? = null, val knowledgeIds: List<String>? = null) {
+data class OwuExecutionSettings(val machineId: String = "", val directory: String = "", val toolIds: List<String>? = null, val knowledgeIds: List<String>? = null, val filterIds: List<String>? = null) {
     fun patch(existingFiles: JsonArray = JsonArray(emptyList())): JsonObject = JsonObject(buildMap {
         put("machine_id", machineId.j())
         put("working_directory", (directory.takeIf { machineId.isNotBlank() } ?: "").j())
         toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
+        filterIds?.let { put("filter_ids", JsonArray(it.map(String::j))) }
         knowledgeIds?.let { selected ->
             val files = existingFiles.filterNot { (it as? JsonObject)?.string("type") == "collection" }
             val collections = existingFiles.mapNotNull { it as? JsonObject }.filter { it.string("type") == "collection" }.associateBy { it.string("id") }
@@ -22,6 +23,7 @@ data class OwuExecutionSettings(val machineId: String = "", val directory: Strin
             stored.string("machine_id"), stored.string("working_directory"),
             ((stored["tool_ids"] as? JsonArray) ?: defaults.array("tool_ids")).map { it.jsonPrimitive.content },
             stored.array("files").mapNotNull { (it as? JsonObject)?.takeIf { file -> file.string("type") == "collection" }?.string("id") }.takeIf { stored["files"] is JsonArray },
+            ((stored["filter_ids"] as? JsonArray) ?: (defaults["filter_ids"] as? JsonArray))?.map { it.jsonPrimitive.content },
         )
     }
 }

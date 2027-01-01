@@ -32,7 +32,8 @@ internal fun mapRemoteToolEventDetail(
                 ?: result?.get("output")?.remoteText()
                 ?: rawResult?.takeUnless { result != null }?.let { it.remoteElement()?.remoteText() ?: it }
             body = ToolDetailBody.Shell(exit?.toString().orEmpty(), "", null, output)
-            code = ToolDetailCodeArgument("command", command, null, "sh")
+            val unwrapped = Regex("""^(?:\S*/)?(?:sh|bash|zsh)\s+-[a-z]*c\s+(['"])([\s\S]*)\1$""").matchEntire(command)?.groupValues?.get(2) ?: command
+            code = ToolDetailCodeArgument("command", unwrapped, null, "sh")
         }
         ToolKind.FILE_EDIT -> {
             val changes = arguments["changes"] as? JsonArray ?: result?.get("changes") as? JsonArray ?: return null
