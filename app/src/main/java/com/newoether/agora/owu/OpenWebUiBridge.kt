@@ -74,6 +74,10 @@ class OpenWebUiBridge(
     private val messageIds = ConcurrentHashMap<String, String>()
     private val libraryNames = ConcurrentHashMap<String, String>()
     internal val owned = ConcurrentHashMap.newKeySet<String>()
+    private val mutableArchived = MutableStateFlow<Set<String>>(emptySet())
+    val archivedChats = mutableArchived.asStateFlow()
+    private val chatManagementWrites = Mutex()
+    private val archiveRevision = java.util.concurrent.atomic.AtomicLong()
     private val mutableActive = MutableStateFlow<Set<String>>(emptySet())
     val active: StateFlow<Set<String>> = mutableActive.asStateFlow()
     private var fingerprint = ""
@@ -132,7 +136,7 @@ class OpenWebUiBridge(
                 val current = "${config?.id}|$url|$key"
                 if (fingerprint == current) return@collect
                 fingerprint = current
-                syncJob?.cancel(); socket.close(); api = null; userSettings = JsonObject(emptyMap()); mutableAccount.value = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
+                syncJob?.cancel(); socket.close(); api = null; mutableArchived.value = emptySet(); userSettings = JsonObject(emptyMap()); mutableAccount.value = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
                 mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
                 mutableExecutionRevision.update { it + 1 }
                 folderStore.reset()
@@ -147,6 +151,7 @@ class OpenWebUiBridge(
                         configuredKey = key
                         identity = connected.endpoint.root + "|" + user.string("id")
                         folderStore.selectIdentity(identity)
+                        mutableArchived.value = indexPrefs.getStringSet("$identity:archived", emptySet()).orEmpty().toSet()
                         chatIds.clear(); messageIds.clear(); libraryNames.clear()
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
                         runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
@@ -197,6 +202,7 @@ class OpenWebUiBridge(
             promptRecords.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
             mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null; remoteChats.clear()
             folderStore.selectIdentity(identity)
+            mutableArchived.value = indexPrefs.getStringSet("$identity:archived", emptySet()).orEmpty().toSet()
             chatIds.clear(); messageIds.clear(); libraryNames.clear()
             runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
             runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":messages", "{}")!!) }.getOrNull()?.let(messageIds::putAll)
@@ -261,8 +267,11 @@ class OpenWebUiBridge(
         if (settings.selectedModel.value == com.newoether.agora.util.Constants.EXAMPLE_MODEL_ID && ids.isNotEmpty()) settings.setSelectedModel(ids.first())
     }
     private suspend fun publishTitles(client: OwuApi, rows: List<OwuChoice>, folderId: String? = null,
-        pinnedIds: Set<String>? = null) {
+        pinnedIds: Set<String>? = null, archiveVersion: Long = archiveRevision.get()) {
         if (client !== api) return
+        if (archiveVersion == archiveRevision.get()) rows.forEach { row ->
+            if ("archived" in row.raw) recordArchived(localChat(row.id), row.raw.flag("archived"))
+        }
         val memberships = linkedMapOf<String, String?>()
         val entries = rows.distinctBy { it.id }.map { row ->
             val local = localChat(row.id)
@@ -283,11 +292,15 @@ class OpenWebUiBridge(
     }
     suspend fun refreshChats() = chatRefresh.withLock {
         val client = api ?: return@withLock
+        val archiveVersion = archiveRevision.get()
         val rows = client.allChats(includeFolders = false)
         val pinnedRows = runCatching { client.pinnedChats() }.getOrNull()
         if (client !== api) return@withLock
         val pinnedIds = pinnedRows?.map { it.id }?.toSet()
-        publishTitles(client, rows + pinnedRows.orEmpty(), pinnedIds = pinnedIds)
+        runCatching { client.archivedChatTitles() }.onSuccess { archived ->
+            if (client === api && archiveVersion == archiveRevision.get()) replaceArchived(archived)
+        }.onFailure { if (it is CancellationException) throw it }
+        publishTitles(client, rows + pinnedRows.orEmpty(), pinnedIds = pinnedIds, archiveVersion = archiveVersion)
         folderStore.refresh(client, emptyMap()) { client === api }
         for ((folder, _) in folderStore.state.value.tree()) {
             if (folderStore.state.value.isExpanded(folder.id) && mutableFolderPages.value[folder.id]?.page == null)
@@ -327,6 +340,7 @@ class OpenWebUiBridge(
     internal suspend fun project(local: String, remote: OwuChat) {
         if (local in owned || conversations.getLiveRun(local) != null) return
         val stamp = (remote.raw["updated_at"] as? JsonPrimitive)?.longOrNull?.times(1000) ?: System.currentTimeMillis()
+        if ("archived" in remote.raw) recordArchived(local, remote.raw.flag("archived"))
         val old = conversations.getConversation(local)
         val ordered = mutableListOf<Pair<String, JsonObject>>()
         val seen = mutableSetOf<String>()
@@ -561,6 +575,7 @@ class OpenWebUiBridge(
     }
     suspend fun loadFolderChats(id: String, refresh: Boolean = false) {
         val client = checkNotNull(api) { "请先连接 OpenWebUI" }
+        val archiveVersion = archiveRevision.get()
         val lock = folderLoads.getOrPut(id) { Mutex() }
         if (!lock.tryLock()) return
         try {
@@ -572,7 +587,7 @@ class OpenWebUiBridge(
                 ?.let { it != mutableAccount.value?.id } == true
             val rows = client.folderChats(id, shared, page)
             if (client !== api || folderStore.state.value.folders.none { it.id == id }) return
-            publishTitles(client, rows, id)
+            publishTitles(client, rows, id, archiveVersion = archiveVersion)
             if (client !== api) return
             val ids = rows.map { localChat(it.id) }.distinct()
             val combined = if (refresh) ids else (previous.ids + ids).distinct()
@@ -618,7 +633,61 @@ class OpenWebUiBridge(
         val remote = api?.chat(id) ?: return@launch
         if (remote.raw.flag("pinned") != pinned) api?.pin(id)
     } } }
-    fun archive(local: String) { scope.launch { remoteChat(local)?.let { api?.archive(it) } } }
+    internal fun replaceArchived(rows: List<OwuChoice>) {
+        mutableArchived.value = rows.mapTo(linkedSetOf()) { localChat(it.id) }
+        indexPrefs.edit().putStringSet("$identity:archived", mutableArchived.value).apply()
+    }
+    private fun recordArchived(local: String, archived: Boolean) {
+        mutableArchived.update { if (archived) it + local else it - local }
+        indexPrefs.edit().putStringSet("$identity:archived", mutableArchived.value).apply()
+    }
+    suspend fun setChatArchived(local: String, archived: Boolean) = chatManagementWrites.withLock {
+        val client = checkNotNull(api) { "请先连接 OpenWebUI" }
+        val id = checkNotNull(remoteChat(local)) { "请先将会话保存到 OpenWebUI" }
+        val saved = client.setChatArchived(id, archived)
+        check(client === api) { "OpenWebUI 连接已切换" }
+        archiveRevision.incrementAndGet()
+        recordArchived(local, archived)
+        rememberChat(local, saved)
+        project(local, saved)
+    }
+    internal suspend fun restoreArchivedChat(client: OwuApi, remote: String) {
+        check(client === api) { "OpenWebUI 连接已切换" }
+        setChatArchived(localChat(remote), false)
+    }
+    internal suspend fun searchChatPage(text: String, page: Int): OwuChatSearchPage {
+        val client = checkNotNull(api) { "请先连接 OpenWebUI" }
+        val archiveVersion = archiveRevision.get()
+        val result = client.searchChats(text, page)
+        check(client === api) { "OpenWebUI 连接已切换" }
+        publishTitles(client, result.rows, archiveVersion = archiveVersion)
+        check(client === api) { "OpenWebUI 连接已切换" }
+        return result.copy(rows = result.rows.map { it.copy(id = localChat(it.id)) })
+    }
+    internal suspend fun searchChatSnippet(local: String, text: String): String {
+        val client = checkNotNull(api) { "请先连接 OpenWebUI" }
+        val id = checkNotNull(remoteChat(local)) { "OpenWebUI 未找到会话" }
+        val snippet = client.chatSearchSnippet(id, text)
+        check(client === api) { "OpenWebUI 连接已切换" }
+        return snippet
+    }
+    suspend fun forkChat(local: String, message: String?): String = chatManagementWrites.withLock {
+        check(local !in owned && conversations.getLiveRun(local) == null) { "请等待回复完成后再分叉" }
+        val client = checkNotNull(api) { "请先连接 OpenWebUI" }
+        val id = checkNotNull(remoteChat(local)) { "请先将会话保存到 OpenWebUI" }
+        val fork = client.forkChat(id, message?.let { remoteMessage(local, it) })
+        check(client === api) { "OpenWebUI 连接已切换" }
+        val destination = localChat(fork.id)
+        project(destination, fork)
+        rememberChat(destination, fork)
+        val folder = fork.raw.string("folder_id").takeIf(String::isNotBlank)
+        folderStore.recordChat(destination, folder)
+        if (folder != null) mutableFolderPages.update { pages ->
+            val previous = pages[folder] ?: OwuFolderPage()
+            pages + (folder to previous.copy(ids = (listOf(destination) + previous.ids).distinct()))
+        }
+        destination
+    }
     fun delete(local: String) { scope.launch { remoteChat(local)?.let { api?.json("api/v1/chats/$it", method = "DELETE") } } }
     fun deleteMessage(local: String?, message: String) { if (local != null) scope.launch { remoteChat(local)?.let {
         api?.json("api/v1/chats/$it/messages/${remoteMessage(local, message)}", method = "DELETE")

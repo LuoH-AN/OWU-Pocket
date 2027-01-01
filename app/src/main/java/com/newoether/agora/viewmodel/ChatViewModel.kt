@@ -24,6 +24,7 @@ import com.newoether.agora.data.repository.ConversationSettingsTransferCoordinat
 import com.newoether.agora.data.repository.SettingsRepository
 import com.newoether.agora.model.ChatConversation
 import com.newoether.agora.model.ChatMessage
+import com.newoether.agora.model.Participant
 import com.newoether.agora.sandbox.SandboxManager
 import com.newoether.agora.sandbox.SandboxManagerFactory
 import com.newoether.agora.service.AgoraForegroundService
@@ -730,8 +731,26 @@ class ChatViewModel(
     internal fun restoreConversationDestination(id: String, onFailure: (() -> Unit)? = null) =
         selectionController.restoreConversationDestination(id, onFailure)
 
-    fun forkConversationFrom(messageId: String? = null, onResult: (Boolean) -> Unit = {}): Boolean =
-        chatRuntime.conversationForkShare.fork(phoneClient, messageId, onResult = onResult)
+    fun forkConversationFrom(messageId: String? = null, onResult: (Boolean) -> Unit = {}): Boolean {
+        val owner = currentConversationId.value ?: return false
+        if (!openWebUi.canMoveChat(owner)) return chatRuntime.conversationForkShare.fork(phoneClient, messageId, onResult = onResult)
+        val leaf = messageId ?: messages.value.lastOrNull { it.participant == Participant.USER || it.participant == Participant.MODEL }?.id
+        viewModelScope.launch {
+            var opened = false
+            try {
+                val destination = openWebUi.forkChat(owner, leaf)
+                if (currentConversationId.value == owner) { selectConversation(destination); opened = true }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()) }
+            finally { onResult(opened) }
+        }
+        return true
+    }
+
+    suspend fun archiveConversation(id: String) {
+        openWebUi.setChatArchived(id, true)
+        if (currentConversationId.value == id) createNewChat()
+    }
 
     fun shareGeneration(assistantMessageId: String) =
         chatRuntime.conversationForkShare.shareGeneration(phoneClient, assistantMessageId)

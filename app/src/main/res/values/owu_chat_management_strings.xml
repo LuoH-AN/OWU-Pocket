@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_chat_tags">Tags</string>
+    <string name="owu_add_tag">Add tag</string>
+    <string name="owu_no_tags">No tags</string>
+    <string name="owu_tag_gray">Gray</string>
+    <string name="owu_tag_red">Red</string>
+    <string name="owu_tag_orange">Orange</string>
+    <string name="owu_tag_yellow">Yellow</string>
+    <string name="owu_tag_green">Green</string>
+    <string name="owu_tag_blue">Blue</string>
+    <string name="owu_tag_purple">Purple</string>
+    <string name="owu_tag_pink">Pink</string>
+    <string name="owu_share_link">Share link</string>
+    <string name="owu_create_share">Create read-only snapshot</string>
+    <string name="owu_update_share">Update read-only snapshot</string>
+    <string name="owu_revoke_share">Revoke share link</string>
+    <string name="owu_revoke_share_desc">Anyone with the link will lose access to this shared chat.</string>
+    <string name="owu_archive_chat">Archive</string>
+</resources>

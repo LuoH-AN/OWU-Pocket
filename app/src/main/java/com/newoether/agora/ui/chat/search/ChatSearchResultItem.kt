@@ -36,6 +36,7 @@ internal fun SearchResultItem(
     score: Float = 0f,
     query: String,
     customProviders: List<CustomProviderConfig>,
+    serverResult: Boolean = false,
     onClick: () -> Unit
 ) {
     val displayTitle = replaceCustomProviderIdsForDisplay(title, customProviders)
@@ -99,7 +100,7 @@ internal fun SearchResultItem(
                     )
                 }
             }
-            messages.take(2).forEach { msg ->
+            messages.filter { it.text.isNotBlank() }.take(2).forEach { msg ->
                 val role = if (msg.participant == Participant.USER)
                     stringResource(R.string.search_role_user)
                 else
@@ -110,7 +111,7 @@ internal fun SearchResultItem(
                 )
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = textColor)) { append("$role: ") }
+                        if (!serverResult) withStyle(SpanStyle(color = textColor)) { append("$role: ") }
                         withStyle(SpanStyle(color = textColor)) {
                             append(highlight(snippetAroundMatch(displayMessageText, query)))
                         }

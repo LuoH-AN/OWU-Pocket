@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_chat_tags">标签</string>
+    <string name="owu_add_tag">添加标签</string>
+    <string name="owu_no_tags">暂无标签</string>
+    <string name="owu_tag_gray">灰色</string>
+    <string name="owu_tag_red">红色</string>
+    <string name="owu_tag_orange">橙色</string>
+    <string name="owu_tag_yellow">黄色</string>
+    <string name="owu_tag_green">绿色</string>
+    <string name="owu_tag_blue">蓝色</string>
+    <string name="owu_tag_purple">紫色</string>
+    <string name="owu_tag_pink">粉色</string>
+    <string name="owu_share_link">分享链接</string>
+    <string name="owu_create_share">创建只读快照</string>
+    <string name="owu_update_share">更新只读快照</string>
+    <string name="owu_revoke_share">撤销分享链接</string>
+    <string name="owu_revoke_share_desc">撤销后，任何人都无法再通过此链接访问分享的会话。</string>
+    <string name="owu_archive_chat">归档</string>
+</resources>
