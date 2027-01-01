@@ -10,6 +10,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwuApiTest {
+    @Test fun modelDiscoveryUsesSelectedMachineChatAndDirectory() = runBlocking {
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setBody("""{"data":[]}""")) }
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/owu/").toString()), "t")
+            api.models("telegram", "chat1", "/work/my project")
+            val request = server.takeRequest()
+            assertEquals("/owu/api/models", request.requestUrl!!.encodedPath)
+            assertEquals("telegram", request.requestUrl!!.queryParameter("machine_id"))
+            assertEquals("chat1", request.requestUrl!!.queryParameter("chat_id"))
+            assertEquals("/work/my project", request.requestUrl!!.queryParameter("cwd"))
+            api.models("", "chat1", "/old")
+            assertEquals("/owu/api/models", server.takeRequest().path)
+        }
+    }
+
+    @Test fun changingDirectoryPostsToTheSelectedChatSession() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"cwd":"/work/app","root":"/work"}"""))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
+            assertEquals("/work/app", api.setMachineDirectory("template:work", "/work/app", "chat1").cwd)
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/v1/machines/template%3Awork/chats/chat1/files/cwd", request.path)
+            assertEquals("/work/app", wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject.string("path"))
+        }
+    }
+
     @Test fun folderChatEndpointDoesNotNeedFolderIdsInTitleRows() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""[{"id":"inside","title":"Inside"}]"""))

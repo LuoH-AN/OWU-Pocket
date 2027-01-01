@@ -365,21 +365,25 @@ internal fun ChatDrawerContent(
                                 items(
                                     conversationKeys,
                                     key = { it },
+                                    contentType = { it.substringBefore(':') },
                                 ) { key ->
+                                    // Every row, including section labels, follows the same placement.
+                                    // New contents appear after travel; collapsed contents leave immediately.
+                                    val rowMotion = Modifier.animateItem(
+                                        fadeInSpec = tween(180, delayMillis = if (motionPolicy.allowSpatialTransitions) 400 else 0),
+                                        placementSpec = if (motionPolicy.allowSpatialTransitions) tween(400) else null,
+                                        fadeOutSpec = null,
+                                    )
                                     if (key.startsWith("folder-page:")) {
                                         val id = key.removePrefix("folder-page:")
-                                        OwuFolderPageControls(id, folderPages[id], !isSwitching, viewModel)
+                                        Box(rowMotion) { OwuFolderPageControls(id, folderPages[id], !isSwitching, viewModel) }
                                         return@items
                                     }
                                     if (key.startsWith("folder:")) {
                                         val (folder, depth) = foldersById.getValue(key.removePrefix("folder:"))
                                         OwuDrawerFolder(folder, depth, folderState.isExpanded(folder.id), !isSwitching, viewModel,
                                             onEdit = { folderEditor = it }, onDelete = { deletingFolder = it },
-                                            modifier = Modifier.animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = if (motionPolicy.allowSpatialTransitions) tween(400) else null,
-                                                fadeOutSpec = tween(180),
-                                            ))
+                                            modifier = rowMotion)
                                         return@items
                                     }
                                     if (key.startsWith("section:")) {
@@ -392,7 +396,8 @@ internal fun ChatDrawerContent(
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
+                                            modifier = rowMotion
+                                                .fillMaxWidth()
                                                 // Extra top space separates Conversations from the Pinned group.
                                                 .padding(
                                                     start = 16.dp,
@@ -457,17 +462,7 @@ internal fun ChatDrawerContent(
                                     )
 
                                     Box(
-                                        modifier = Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = if (
-                                                motionPolicy.allowSpatialTransitions
-                                            ) {
-                                                tween(400)
-                                            } else {
-                                                null
-                                            },
-                                            fadeOutSpec = tween(180),
-                                        ),
+                                        modifier = rowMotion,
                                     ) {
                                         Surface(
                                             modifier = Modifier

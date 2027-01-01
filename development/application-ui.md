@@ -10,6 +10,27 @@ The minimum supported Android version is Android 8.0 (API 26). Android 7 (API 24
 supported. The default Mi Outfit family retains one variable font resource with its five explicit
 weights; every supported platform must apply those variation settings.
 
+## OWU Android client scope (2027-01-01)
+
+The owner's current OWU client requirements override Agora-local feature assumptions here.
+Chat model discovery uses only the selected machine, opened remote chat and working directory.
+Disabled machines never contribute agent models or get inferred from a previously selected model.
+Changing the scope clears stale model choices while discovery is pending. Existing chats read OWU's
+machine/directory/tool settings; New Chat preferences stay isolated by server/account. Empty tool
+lists mean all tools are disabled. Directory selection uses the machine's chat-session `files/cwd`
+POST, and model discovery forwards `machine_id`, `chat_id` and `cwd` like OWU's browser.
+
+Folder, pagination, conversation and section rows share stable keys and the same 400ms placement
+motion. New rows fade in after placement; collapsed rows are removed immediately so old text cannot
+remain underneath a relocated heading. Reduced Motion removes placement travel. The established
+drawer viewport, fonts, shapes and scroll owner remain authoritative.
+
+All builds run in GitHub Actions, with only necessary focused regressions; optional and visual
+tests belong to the owner's manual verification. Do not run a full suite or emulator for this work.
+Each successful build publishes its own uniquely tagged Nightly prerelease with a direct `.apk`
+asset, signed with the permanent APK key. Previous Nightlies are retained; delivery is never a ZIP
+or a repeatedly overwritten shared Nightly release.
+
 ## Global English UI title capitalization
 English title-like UI copy must use conventional Title Case. This is a hard UI constraint, not a
 page-specific preference. It applies to page and sheet titles, section and group headings, setting

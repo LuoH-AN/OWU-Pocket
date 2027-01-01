@@ -117,4 +117,57 @@ class OpenWebUiProjectionTest {
         assertFalse(reopened.preference("memory:context:project"))
     }
 
+    @Test fun savingExecutionSettingsChangesTheSessionAndCanDisableEverything() = runBlocking {
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"cwd":"/work/canonical"}"""))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"id":"remote","chat":{"machine_id":"telegram","working_directory":"/work/canonical","tool_ids":[]}}"""))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"id":"remote","chat":{"machine_id":"","working_directory":"","tool_ids":[]}}"""))
+            server.start()
+            bridge.api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
+            bridge.bindChat("local", "remote")
+            bridge.saveExecutionSettings("local", OwuExecutionSettings("telegram", "/work/alias", emptyList()))
+            assertEquals("/work/canonical", bridge.executionSettings("local").directory)
+            val cwd = server.takeRequest()
+            assertEquals("/api/v1/machines/telegram/chats/remote/files/cwd", cwd.path)
+            assertEquals("/work/alias", wireJson.parseToJsonElement(cwd.body.readUtf8()).jsonObject.string("path"))
+            val patch = wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject.obj("chat")
+            assertEquals("/work/canonical", patch.string("working_directory"))
+            bridge.saveExecutionSettings("local", OwuExecutionSettings(directory = "/old", toolIds = emptyList()))
+            val disabled = wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject.obj("chat")
+            assertEquals("", disabled.string("machine_id"))
+            assertEquals("", disabled.string("working_directory"))
+            assertEquals(JsonArray(emptyList()), disabled["tool_ids"])
+            assertEquals(OwuExecutionSettings("", "", emptyList()), bridge.executionSettings("local"))
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test fun executionSettingsFollowRemoteEditsAndKeepDisabledTools() {
+        bridge.userSettings = jsonObject("ui" to jsonObject("tool_ids" to JsonArray(listOf("search".j()))))
+        fun execution(machine: String, directory: String) = OwuChat.parse(jsonObject("id" to "remote".j(),
+            "chat" to jsonObject("machine_id" to machine.j(), "working_directory" to directory.j(), "tool_ids" to JsonArray(emptyList()))))
+        bridge.rememberChat("local", execution("telegram", "/work"))
+        val firstRevision = bridge.executionRevision.value
+        assertEquals(OwuExecutionSettings("telegram", "/work", emptyList()), bridge.executionSettings("local"))
+        bridge.rememberChat("local", execution("", ""))
+        assertTrue(bridge.executionRevision.value > firstRevision)
+        assertEquals(OwuExecutionSettings("", "", emptyList()), bridge.executionSettings("local"))
+        val disabledRevision = bridge.executionRevision.value
+        bridge.rememberChat("local", execution("", ""))
+        assertEquals(disabledRevision, bridge.executionRevision.value)
+    }
+
+    @Test fun newChatExecutionSettingsSurviveReopeningAndDoNotLeakIntoRemoteChats() = runBlocking {
+        val selected = OwuExecutionSettings("telegram", "/work", emptyList())
+        bridge.saveExecutionSettings(null, selected)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val reopened = OpenWebUiBridge(context, SettingsRepository(SettingsManager(context), scope), repository,
+            AskUserController(), MemoryManager(context), SkillManager(context), scope)
+        assertEquals(selected, reopened.executionSettings(null))
+        assertEquals(selected, reopened.executionSettings("newly-created-local"))
+        reopened.rememberChat("existing", OwuChat.parse(jsonObject("id" to "remote".j(),
+            "chat" to jsonObject("machine_id" to "".j(), "working_directory" to "".j(), "tool_ids" to JsonArray(emptyList())))))
+        assertEquals(OwuExecutionSettings("", "", emptyList()), reopened.executionSettings("existing"))
+    }
+
 }

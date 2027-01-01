@@ -32,6 +32,7 @@
     <string name="owu_author">作者：LuoH-AN</string>
     <string name="owu_acknowledgment">感谢 Agora 提供原始安卓界面。</string>
     <string name="owu_terminal">终端</string>
+    <string name="owu_terminal_disabled">不启用终端</string>
     <string name="owu_working_directory">工作目录</string>
     <string name="owu_server_default">服务端默认</string>
     <string name="owu_memory_type_user">用户记忆</string>

@@ -8,7 +8,7 @@ on:
       - '.github/workflows/owu-signing.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: open-web-ui-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -46,17 +46,26 @@ jobs:
         run: bash .github/prepare-owu-runtime.sh --release-only
       - name: Run focused OWU regression tests
         run: |
-          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.owu.OwuFoldersTest' --tests 'com.newoether.agora.owu.OwuDirectoriesTest' --tests 'com.newoether.agora.owu.OpenWebUiFoldersTest' --tests 'com.newoether.agora.owu.OpenWebUiProjectionTest.folderMembershipSurvivesTitleListsWithoutFolderIds' --tests 'com.newoether.agora.owu.OwuApiTest.folderChatEndpointDoesNotNeedFolderIdsInTitleRows' --tests 'com.newoether.agora.owu.OwuApiTest.sharedFolderChatsReadChatsEnvelope' --tests 'com.newoether.agora.owu.OwuApiTest.pinnedChatsUseDedicatedEndpoint' --tests 'com.newoether.agora.owu.OwuApiTest.machineDirectoryAndListingUseTerminalProxyRoutes' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.owu.OwuExecutionSettingsTest' --tests 'com.newoether.agora.owu.OwuApiTest.modelDiscoveryUsesSelectedMachineChatAndDirectory' --tests 'com.newoether.agora.owu.OwuApiTest.changingDirectoryPostsToTheSelectedChatSession' --tests 'com.newoether.agora.owu.OpenWebUiProjectionTest.savingExecutionSettingsChangesTheSessionAndCanDisableEverything' --tests 'com.newoether.agora.owu.OpenWebUiProjectionTest.executionSettingsFollowRemoteEditsAndKeepDisabledTools' --tests 'com.newoether.agora.owu.OpenWebUiProjectionTest.newChatExecutionSettingsSurviveReopeningAndDoNotLeakIntoRemoteChats' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Build ARM64 APK
         env:
           OWU_SIGNING_STORE_FILE: ${{ runner.temp }}/owu-release.jks
           OWU_SIGNING_PASSWORD: ${{ secrets.OWU_SIGNING_PASSWORD }}
           OWU_SIGNING_ALIAS: ${{ secrets.OWU_SIGNING_ALIAS }}
         run: |
-          bash gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Open-Web-UI-APK
-          path: app/build/outputs/apk/fdroid/release/*.apk
-          if-no-files-found: error
-          retention-days: 30
+          nightly_version="$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiNightlyVersion="$nightly_version" -PopenWebUiVersionCode="$((1000 + GITHUB_RUN_NUMBER))" :app:assembleFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Publish a separate Nightly with a direct APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="nightly-$(date -u +%Y%m%d)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          apk="Open-Web-UI-${tag}-arm64-v8a.apk"
+          set -- app/build/outputs/apk/fdroid/release/*.apk
+          test "$#" -eq 1 && test -f "$1"
+          cp "$1" "$RUNNER_TEMP/$apk"
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk"
+          printf 'Nightly APK from commit `%s`.\n\n[Download APK directly](%s)\n\n[Actions build](%s/%s/actions/runs/%s)\n\nTerminal/model and working-directory changes have focused regression coverage. Please check folder animation and text layout manually.\n' "$GITHUB_SHA" "$download" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nightly-notes.md"
+          gh release create "$tag" "$RUNNER_TEMP/$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Nightly $tag" --notes-file "$RUNNER_TEMP/nightly-notes.md" --prerelease --latest=false
+          printf '### Nightly APK\n\n[Download APK directly](%s)\n\n[Release](https://github.com/%s/releases/tag/%s)\n' "$download" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"

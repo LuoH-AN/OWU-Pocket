@@ -128,13 +128,14 @@ fun ChatApp(
             parsed.modelName in localToolIncapableModels
     }
     val enabledModels by viewModel.settings.enabledModels.collectAsState()
+    val scopedModels by viewModel.openWebUiChatModels.collectAsState()
     val developerOptionsEnabled by viewModel.settings.developerOptionsEnabled.collectAsState()
     val debugModelEnabled by viewModel.settings.debugModelEnabled.collectAsState()
     val voicePhaseLabelEnabled by viewModel.settings.voicePhaseLabelEnabled.collectAsState()
     val modelAliases by viewModel.settings.modelAliases.collectAsState()
     val modelProviderNames by viewModel.settings.modelProviderNames.collectAsState()
     val chatEnabledModels = validChatModels(
-        enabledModels,
+        enabledModels.intersect(scopedModels),
         developerOptionsEnabled,
         debugModelEnabled,
     )

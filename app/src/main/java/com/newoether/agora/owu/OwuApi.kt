@@ -80,9 +80,13 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     fun withToken(value: String): OwuApi = OwuApi(endpoint, value, client)
     suspend fun user(): JsonObject = json("api/v1/auths/").jsonObject
     suspend fun version(): String = json("api/version").jsonObject.string("version")
-    suspend fun models(machineId: String = ""): List<OwuChoice> {
+    suspend fun models(machineId: String = "", chatId: String? = null, cwd: String = ""): List<OwuChoice> {
         val url = endpoint.url("api/models").toHttpUrl().newBuilder()
-        if (machineId.isNotBlank()) url.addQueryParameter("machine_id", machineId)
+        if (machineId.isNotBlank()) {
+            url.addQueryParameter("machine_id", machineId)
+            chatId?.let { url.addQueryParameter("chat_id", it) }
+            cwd.takeIf(String::isNotBlank)?.let { url.addQueryParameter("cwd", it) }
+        }
         val path = url.build().toString().removePrefix(endpoint.root + "/")
         return choices(json(path))
     }
@@ -105,11 +109,14 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     }
 
     private fun machineFilesRoute(id: String, chatId: String?, path: String): String =
-        "api/v1/machines/${resourceId(id)}/" +
+        "api/v1/machines/${java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")}/" +
             (chatId?.let { "chats/${resourceId(it)}/" } ?: "") + "files/$path"
 
     suspend fun machineDirectory(id: String, chatId: String? = null): OwuMachineDirectory =
         OwuMachineDirectory.parse(json(machineFilesRoute(id, chatId, "cwd")).jsonObject)
+
+    suspend fun setMachineDirectory(id: String, directory: String, chatId: String): OwuMachineDirectory =
+        OwuMachineDirectory.parse(json(machineFilesRoute(id, chatId, "cwd"), jsonObject("path" to directory.j())).jsonObject)
 
     suspend fun machineDirectories(id: String, directory: String, chatId: String? = null): OwuDirectoryListing {
         val url = endpoint.url(machineFilesRoute(id, chatId, "list")).toHttpUrl().newBuilder()

@@ -32,6 +32,7 @@
     <string name="owu_author">Author: LuoH-AN</string>
     <string name="owu_acknowledgment">Thanks to Agora for the original Android interface.</string>
     <string name="owu_terminal">Terminal</string>
+    <string name="owu_terminal_disabled">Terminal Disabled</string>
     <string name="owu_working_directory">Working directory</string>
     <string name="owu_server_default">Server default</string>
     <string name="owu_memory_type_user">User memories</string>

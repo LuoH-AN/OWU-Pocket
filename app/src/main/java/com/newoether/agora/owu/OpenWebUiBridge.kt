@@ -86,6 +86,9 @@ class OpenWebUiBridge(
         set(value) { mutableTools.value = value }
     private val mutableMachines = MutableStateFlow<List<OwuChoice>>(emptyList())
     val machines = mutableMachines.asStateFlow()
+    private val mutableExecutionRevision = MutableStateFlow(0L)
+    val executionRevision = mutableExecutionRevision.asStateFlow()
+    private val modelWrites = Mutex()
     internal var knowledgeCatalog: List<OwuChoice> = emptyList()
     private var syncJob: Job? = null
     private var started = false
@@ -106,6 +109,8 @@ class OpenWebUiBridge(
                 if (fingerprint == current) return@collect
                 fingerprint = current
                 syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableActive.value = emptySet()
+                mutableMachines.value = emptyList()
+                mutableExecutionRevision.update { it + 1 }
                 folderStore.reset()
                 mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null
                 mutableMemories.value = emptyList()
@@ -176,12 +181,14 @@ class OpenWebUiBridge(
         }
         folderStore.selectIdentity(identity)
         api = connected; configuredKey = key
+        mutableExecutionRevision.update { it + 1 }
         accountConnected(connected, user)
         socket.connect(OwuSession(connected.endpoint, connected.token, user))
         syncJob = scope.launch {
             toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
             knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
             userSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
+            mutableExecutionRevision.update { it + 1 }
             refreshModels(connected, OPEN_WEB_UI_NAME)
             while (isActive && api === connected) {
                 if (!keepSession(baseUrl, key, connected)) break
@@ -246,16 +253,20 @@ class OpenWebUiBridge(
         } }
     }
     private suspend fun refreshModels(client: OwuApi, provider: String) {
-        val models = client.models().toMutableList()
+        val models = client.models().filter { it.availableForMachine("") }
         val availableMachines = runCatching { client.machines() }.getOrDefault(emptyList())
-        if (client === api) mutableMachines.value = availableMachines
-        availableMachines.forEach { machine ->
-            models += runCatching { client.models(machine.id) }.getOrDefault(emptyList())
-        }
+        if (client !== api) return
+        mutableMachines.value = availableMachines
+        registerModels(models, provider)
+        mutableExecutionRevision.update { it + 1 }
+    }
+    private suspend fun registerModels(models: List<OwuChoice>, provider: String) = modelWrites.withLock {
+        settings.awaitInitialLoad()
         val unique = models.distinctBy { it.id }
         val ids = unique.map { "$OPEN_WEB_UI_ID:${it.id}" }
-        settings.saveAvailableModels(provider, ids)
-        settings.setEnabledModels(settings.enabledModels.value + ids)
+        val known = settings.availableModels.value[provider].orEmpty()
+        settings.saveAvailableModels(provider, (known + ids).distinct())
+        settings.setEnabledModels(settings.enabledModels.value + (ids - known.toSet()))
         settings.saveModelAliases(settings.modelAliases.value + unique.associate { "$OPEN_WEB_UI_ID:${it.id}" to it.name })
         if (settings.selectedModel.value == com.newoether.agora.util.Constants.EXAMPLE_MODEL_ID && ids.isNotEmpty()) settings.setSelectedModel(ids.first())
     }
@@ -306,11 +317,13 @@ class OpenWebUiBridge(
                 val active = row?.raw?.flag("active") == true || cached.active
                 val pending = row?.raw?.flag("pending_approval") == true ||
                     pendingCalls(cached.messages[cached.currentId] ?: JsonObject(emptyMap())).isNotEmpty()
-                if (unchanged && !active && !pending) continue
+                // OWU saves machine/directory changes without changing the chat's activity time.
+                if (unchanged && !active && !pending && local != observedChat) continue
             }
             val chat = client.chat(id)
             if (client !== api) return@withLock
-            remoteChats[local] = chat
+            if (remoteChats[local] !== cached) continue
+            rememberChat(local, chat)
             if ("folder_id" in chat.raw) folderStore.recordChat(local, chat.raw.string("folder_id").takeIf(String::isNotBlank))
             val calls = pendingCalls(chat.messages[chat.currentId] ?: JsonObject(emptyMap()))
             val running = chat.active || calls.isNotEmpty()
@@ -378,11 +391,13 @@ class OpenWebUiBridge(
     internal suspend fun load(local: String): OwuChat? {
         val client = api ?: return null
         val id = remoteChat(local) ?: return null
+        val previous = remoteChats[local]
         val chat = client.chat(id)
         if (api !== client) return null
+        if (remoteChats[local] !== previous) return remoteChats[local]
         if (local !in owned && conversations.getLiveRun(local) == null) {
             project(local, chat)
-            remoteChats[local] = chat
+            rememberChat(local, chat)
             if ("folder_id" in chat.raw) folderStore.recordChat(local, chat.raw.string("folder_id").takeIf(String::isNotBlank))
         }
         return chat
@@ -402,9 +417,7 @@ class OpenWebUiBridge(
     }
     fun executionSettings(local: String?): OwuExecutionSettings {
         local?.let { remoteChats[it]?.raw?.obj("chat") }?.let { stored ->
-            return OwuExecutionSettings(stored.string("machine_id"), stored.string("working_directory"),
-                (stored["tool_ids"] as? JsonArray)?.map { it.jsonPrimitive.content }
-                    ?: userSettings.obj("ui").array("tool_ids").map { it.jsonPrimitive.content })
+            return OwuExecutionSettings.fromChat(stored, userSettings.obj("ui"))
         }
         val raw = indexPrefs.getString("$identity:execution:${local ?: "new"}", null)
             ?: if (local != null && remoteChat(local) == null) indexPrefs.getString("$identity:execution:new", null) else null
@@ -413,18 +426,37 @@ class OpenWebUiBridge(
     }
     suspend fun saveExecutionSettings(local: String?, value: OwuExecutionSettings) {
         val client = checkNotNull(api) { "请先连接 OWU" }
-        val patch = JsonObject(buildMap {
-            put("machine_id", value.machineId.j()); put("working_directory", value.directory.j())
-            value.toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
-        })
+        var saved = if (value.machineId.isBlank()) value.copy(directory = "") else value
         local?.let { owner -> remoteChat(owner)?.let { remote ->
-                val chat = client.updateChat(remote, patch)
+                if (saved.machineId.isNotBlank() && saved.directory.isNotBlank()) {
+                    val location = client.setMachineDirectory(saved.machineId, saved.directory, remote)
+                    check(location.cwd.isNotBlank()) { "OWU 未确认工作目录" }
+                    saved = saved.copy(directory = location.cwd)
+                }
+                val chat = client.updateChat(remote, saved.patch())
                 check(client === api) { "OWU 连接已切换" }
-                remoteChats[owner] = chat
+                rememberChat(owner, chat)
             }
         }
         check(client === api) { "OWU 连接已切换" }
-        indexPrefs.edit().putString("$identity:execution:${local ?: "new"}", wireJson.encodeToString(value)).apply()
+        indexPrefs.edit().putString("$identity:execution:${local ?: "new"}", wireJson.encodeToString(saved)).apply()
+        mutableExecutionRevision.update { it + 1 }
+    }
+    internal fun rememberChat(local: String, chat: OwuChat) {
+        val previous = remoteChats.put(local, chat)
+        val defaults = userSettings.obj("ui")
+        if (previous == null || OwuExecutionSettings.fromChat(previous.raw.obj("chat"), defaults) !=
+            OwuExecutionSettings.fromChat(chat.raw.obj("chat"), defaults)) mutableExecutionRevision.update { it + 1 }
+    }
+    internal suspend fun chatModels(local: String?): List<OwuChoice> {
+        val client = api ?: return emptyList()
+        if (local != null && remoteChat(local) != null && remoteChats[local] == null) load(local)
+        val execution = executionSettings(local)
+        val models = client.models(execution.machineId, local?.let(::remoteChat), execution.directory)
+            .filter { it.availableForMachine(execution.machineId) }.distinctBy { it.id }
+        check(client === api && execution == executionSettings(local)) { "OWU 会话配置已切换" }
+        registerModels(models, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)
+        return models
     }
     suspend fun refreshMemories(folderId: String? = memoryFolderId) {
         memoryFolderId = folderId
@@ -528,7 +560,7 @@ class OpenWebUiBridge(
         val remote = client.moveChat(id, folderId)
         check(client === api) { "OWU 连接已切换，请重新操作" }
         folderStore.recordChat(local, remote.raw.string("folder_id").takeIf(String::isNotBlank))
-        remoteChats[local] = remote
+        rememberChat(local, remote)
     }
     fun rename(local: String, title: String) { scope.launch { remoteChat(local)?.let { api?.updateChat(it, jsonObject("title" to title.j())) } } }
     fun pin(local: String, pinned: Boolean) { scope.launch { remoteChat(local)?.let { id ->

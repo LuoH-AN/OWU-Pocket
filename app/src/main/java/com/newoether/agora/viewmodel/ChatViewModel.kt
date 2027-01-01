@@ -281,7 +281,23 @@ class ChatViewModel(
      *  ChatApp wires this to trigger a single haptics.confirm() for all three paths. */
     @Volatile var onSendAccepted: ((conversationId: String, messageId: String) -> Unit)? = null
 
-    val currentActiveModel: StateFlow<String> get() = selectionController.currentActiveModel
+    internal val openWebUiChatModels: StateFlow<Set<String>> by lazy {
+        combine(currentConversationId, isNewChatMode, openWebUi.executionRevision) { id, newChat, revision ->
+            (id.takeUnless { newChat }) to revision
+        }.transformLatest { (owner, _) ->
+            emit(emptySet<String>())
+            try {
+                emit(openWebUi.chatModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:${it.id}" }.toSet())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message ?: "OWU 模型加载失败") }
+        }.combine(settings.enabledModels) { available, enabled -> available.intersect(enabled) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    }
+    val currentActiveModel: StateFlow<String> by lazy {
+        combine(selectionController.currentActiveModel, openWebUiChatModels, settings.selectedModel) { active, models, fallback ->
+            active.takeIf { it in models } ?: fallback.takeIf { it in models } ?: models.firstOrNull().orEmpty()
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    }
 
     fun getProviderForModel(modelId: String): String = providerRegistry.providerForModel(modelId)
 

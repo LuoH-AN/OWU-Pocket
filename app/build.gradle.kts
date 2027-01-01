@@ -39,8 +39,8 @@ android {
         applicationId = "io.github.luohan.openwebui"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
-        versionName = "1.4.1"
+        versionCode = providers.gradleProperty("openWebUiVersionCode").orNull?.toInt() ?: 50
+        versionName = "1.5.0" + providers.gradleProperty("openWebUiNightlyVersion").orNull?.let { "-nightly.$it" }.orEmpty()
 
 
         ndk {

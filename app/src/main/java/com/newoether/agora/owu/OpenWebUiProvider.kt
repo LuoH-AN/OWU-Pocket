@@ -19,11 +19,7 @@ class OpenWebUiProvider(
         // Validate API-key access through the model endpoint before requesting a human session.
         if (apiKey.isNotBlank()) bridge.discovery(baseUrl ?: defaultBaseUrl, apiKey).models()
         val client = bridge.connection(baseUrl ?: defaultBaseUrl, apiKey, interactive = true)
-        val models = client.models().toMutableList()
-        runCatching { client.machines() }.getOrDefault(emptyList()).forEach { machine ->
-            models += runCatching { client.models(machine.id) }.getOrDefault(emptyList())
-        }
-        return models.map { it.id }.distinct()
+        return client.models().filter { it.availableForMachine("") }.map { it.id }.distinct()
     }
     override fun generateResponse(messages: List<ChatMessage>, config: ProviderConfig): Flow<StreamEvent> {
         if (config.responseMessageId?.startsWith(ModelConstants.COMPACT_MSG_PREFIX) == true) {
@@ -54,24 +50,19 @@ class OpenWebUiProvider(
         val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OWU 请求需要用户消息")
         var chat = bridge.remoteChat(local)?.let { client.chat(it) }
         val execution = bridge.executionSettings(local)
-        val machine = execution.machineId.ifBlank {
-            if (config.modelId.startsWith("agent:")) config.modelId.split(':').getOrNull(1).orEmpty() else chat?.machineId.orEmpty()
-        }
-        var requestModel = config.modelId
-        if (requestModel.startsWith("agent:") && machine.isNotBlank() && requestModel.split(':').getOrNull(1) != machine) {
-            val suffix = requestModel.split(':').drop(2).joinToString(":")
-            requestModel = client.models(machine).firstOrNull { it.id == "agent:$machine:$suffix" || it.id.endsWith(":$suffix") }?.id
-                ?: error("所选终端没有此模型，请选择该终端对应的模型")
-        }
+        val machine = execution.machineId
+        val requestModel = config.modelId
+        check(client.models(machine, chat?.id, execution.directory).any {
+            it.id == requestModel && it.availableForMachine(machine)
+        }) { "此模型在当前终端和工作目录中不可用，请重新选择模型" }
         if (chat == null) {
             chat = client.createChat(requestModel, machine)
             bridge.bindChat(local, chat.id)
-            if (execution.directory.isNotBlank() || execution.toolIds != null) {
-                chat = client.updateChat(chat!!.id, JsonObject(buildMap {
-                    put("working_directory", execution.directory.j())
-                    execution.toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
-                }))
+            if (machine.isNotBlank() && execution.directory.isNotBlank()) {
+                val location = client.setMachineDirectory(machine, execution.directory, chat!!.id)
+                check(location.cwd.isNotBlank()) { "OWU 未确认工作目录" }
             }
+            chat = client.updateChat(chat!!.id, execution.patch())
             // Forks and restored native transcripts keep their context when they first reach OWU.
             val previous = input.filter { it.id != user.id && it.participant in setOf(Participant.USER, Participant.MODEL) }
             if (previous.isNotEmpty()) {
@@ -88,7 +79,12 @@ class OpenWebUiProvider(
                 chat = client.updateChat(chat!!.id, jsonObject("title" to it.j()))
             }
         }
+        if (chat!!.modelId != requestModel) {
+            chat = client.updateChat(chat!!.id, JsonObject(execution.patch() +
+                ("models" to JsonArray(listOf(requestModel.j())))))
+        }
         val remoteChat = checkNotNull(chat)
+        bridge.rememberChat(local, remoteChat)
         val serverUserId = bridge.remoteMessage(local, user.id)
         bridge.bindMessage(local, user.id, serverUserId)
         bridge.bindMessage(local, responseId, responseId)
@@ -106,15 +102,15 @@ class OpenWebUiProvider(
         val sid = bridge.socket.sessionId() ?: error("无法建立 OWU 实时连接，请检查服务和 WebSocket 设置")
         bridge.socket.join(remoteChat.id)
         val stored = remoteChat.raw.obj("chat")
-        val preferredTools = stored.array("tool_ids").ifEmpty { bridge.userSettings.obj("ui").array("tool_ids") }
+        val preferredTools = (stored["tool_ids"] as? JsonArray) ?: bridge.userSettings.obj("ui").array("tool_ids")
         val toolIds = execution.toolIds?.map(String::j) ?: preferredTools
         val body = JsonObject(buildMap {
             put("model", requestModel.j()); put("stream", JsonPrimitive(true)); put("chat_id", remoteChat.id.j())
             put("id", responseId.j()); put("session_id", sid.j()); put("user_message", serverMessage)
             put("parent_id", user.parentId?.let { bridge.remoteMessage(local, it).j() } ?: JsonNull)
             put("message_ids", JsonArray(listOf(jsonObject("model_id" to requestModel.j(), "message_id" to responseId.j()))))
-            if (machine.isNotBlank()) put("machine_id", machine.j())
-            if (execution.directory.isNotBlank()) put("working_directory", execution.directory.j())
+            put("machine_id", machine.j())
+            if (machine.isNotBlank() && execution.directory.isNotBlank()) put("machine_cwd", execution.directory.j())
             put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
             put("features", JsonObject(stored.obj("features") + config.remoteFeatures.orEmpty()))
             put("params", JsonObject(stored.obj("params") + buildMap {
