@@ -1,6 +1,7 @@
 package com.newoether.agora.owu
 
 import android.content.Context
+import com.newoether.agora.R
 import com.newoether.agora.data.OPEN_WEB_UI_ID
 import com.newoether.agora.model.ModelId
 import kotlinx.coroutines.*
@@ -12,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 
 /** Message selections are chat history; /view belongs to the viewer's panel layout. */
-class OwuConversationSync(context: Context, private val bridge: OpenWebUiBridge) {
+class OwuConversationSync(private val context: Context, private val bridge: OpenWebUiBridge) {
     private val prefs = context.getSharedPreferences("owu-message-sync", Context.MODE_PRIVATE)
     private val writes = ConcurrentHashMap<String, Mutex>()
     private val temporaryIds = ConcurrentHashMap.newKeySet<String>()
@@ -76,6 +77,7 @@ class OwuConversationSync(context: Context, private val bridge: OpenWebUiBridge)
         val models = values.map { ModelId.parse(it).modelName }.distinct()
         require(models.isNotEmpty()) { "请选择回答模型" }
         check(models.size == 1 || multipleAllowed()) { "此账户不允许多个模型同时回答" }
+        require(owuModelSelectionCompatible(models)) { context.getString(R.string.owu_agent_single_only) }
         if (local != null) {
             val client = checkNotNull(bridge.api) { "请先连接 OpenWebUI" }
             check(local !in bridge.owned && bridge.conversations.getLiveRun(local) == null) { "请等待回答完成" }
@@ -98,6 +100,7 @@ class OwuConversationSync(context: Context, private val bridge: OpenWebUiBridge)
         val selected = selectedModels(local)
         return (if (selected.size <= 1) listOf(primary) else listOf(primary) + selected.filter { it != primary }).distinct().also {
             check(it.size == 1 || multipleAllowed()) { "此账户不允许多个模型同时回答" }
+            require(owuModelSelectionCompatible(it)) { context.getString(R.string.owu_agent_single_only) }
         }
     }
     fun remember(local: String, chat: OwuChat) {
@@ -189,3 +192,7 @@ class OwuConversationSync(context: Context, private val bridge: OpenWebUiBridge)
         remember(local, updated)
     }
 }
+
+/** The deployed server only permits one agent entry, with no other models in that turn. */
+internal fun owuModelSelectionCompatible(models: Collection<String>): Boolean =
+    models.size <= 1 || models.none { it.removePrefix("$OPEN_WEB_UI_ID:").startsWith("agent:") }

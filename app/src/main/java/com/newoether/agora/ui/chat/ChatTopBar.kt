@@ -99,10 +99,8 @@ internal fun ChatTopBar(
     val currentConversationId by viewModel.currentConversationId.collectAsState()
     val temporaryChat by viewModel.openWebUi.messageSync.temporary.collectAsState()
     val syncRevision by viewModel.openWebUi.messageSync.revision.collectAsState()
-    var selectingModels by remember { mutableStateOf(false) }
+    var selectingModels by remember(currentConversationId) { mutableStateOf(false) }
     var comparing by remember { mutableStateOf<String?>(null) }
-    val controlOwner = currentConversationId
-    if (selectingModels) OwuAnswerModelsSheet(viewModel, controlOwner) { selectingModels = false }
     comparing?.let { OwuCompareAnswersSheet(viewModel, it) { comparing = null } }
     val currentConversation by viewModel.currentConversation.collectAsState()
     val loadedOwnerId by viewModel.loadedMessagesConversationId.collectAsState()
@@ -137,7 +135,13 @@ internal fun ChatTopBar(
         conversations = conversations,
         currentConversationId = currentConversationId,
         subtitle = if (viewModel.openWebUi.messageSync.isTemporary(currentConversationId) || isNewChatMode && (temporaryChat || viewModel.openWebUi.messageSync.temporaryEnforced())) stringResource(R.string.owu_temporary_chat) else null,
-        extraMenuContent = { dismiss -> OwuConversationMenu(viewModel, dismiss, { selectingModels = true }, { currentConversationId?.let { comparing = it } }) },
+        extraMenuOnly = selectingModels,
+        onMoreMenuDismiss = { selectingModels = false },
+        extraMenuContent = { dismiss ->
+            if (selectingModels) OwuAnswerModelsMenu(viewModel, currentConversationId,
+                onBack = { selectingModels = false }, onDismiss = { selectingModels = false; dismiss() })
+            else OwuConversationMenu(viewModel, dismiss, { selectingModels = true }, { currentConversationId?.let { comparing = it } })
+        },
         currentConversationTitle = currentConversation?.title?.let {
             replaceCustomProviderIdsForDisplay(it, customProviders)
         },
@@ -244,6 +248,8 @@ internal fun ChatTopBar(
     existingSync: (@Composable () -> ExistingChatSync?)? = null,
     moreMenuContent: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
     extraMenuContent: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+    extraMenuOnly: Boolean = false,
+    onMoreMenuDismiss: () -> Unit = {},
     voiceAudioControl: (@Composable () -> Unit)? = null,
 ) {
     var moreMenuOpen by remember(
@@ -623,6 +629,7 @@ internal fun ChatTopBar(
                                 onClick = {
                                     moreMenuConversationId = currentConversationId
                                     moreMenuRequest = Any()
+                                    onMoreMenuDismiss()
                                     moreMenuOpen = true
                                 },
                                 modifier = Modifier.size(chatTopBarButtonSize),
@@ -638,11 +645,12 @@ internal fun ChatTopBar(
                                 onDismissRequest = {
                                     moreMenuOpen = false
                                     moreMenuRequest = null
+                                    onMoreMenuDismiss()
                                 },
                                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 tonalElevation = 16.dp,
                             ) {
-                                AgoraDropdownMenuItem(
+                                if (!extraMenuOnly) AgoraDropdownMenuItem(
                                     text = { Text(stringResource(R.string.message_navigation)) },
                                     leadingIcon = { Icon(MessageRouteIcon, null) },
                                     enabled = navigationEnabled,
@@ -652,7 +660,7 @@ internal fun ChatTopBar(
                                     },
                                 )
                                 extraMenuContent?.invoke(this) { moreMenuOpen = false }
-                                if (moreMenuContent != null) moreMenuContent { moreMenuOpen = false } else {
+                                if (extraMenuOnly) Unit else if (moreMenuContent != null) moreMenuContent { moreMenuOpen = false } else {
                                 if (isNewChatMode && peerDraft != null) {
                                     NewChatSyncItem(peerDraft, peerDraftEditable)
                                 } else if (hasConversationTarget && peerChat != null && peerChat.id == menuConversationId) {
