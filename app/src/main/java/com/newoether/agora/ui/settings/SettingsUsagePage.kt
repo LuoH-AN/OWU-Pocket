@@ -291,6 +291,7 @@ internal fun SettingsUsageContent(
                 )
             }
 
+            if (summary != null || error == null) {
             SettingsGroup(
                 title = stringResource(R.string.usage_chart_daily),
                 items = listOf({
@@ -328,7 +329,7 @@ internal fun SettingsUsageContent(
 
             ShareGroup(
                 title = stringResource(R.string.usage_by_model),
-                shares = summary?.byModel ?: if (error != null) emptyList() else null,
+                shares = summary?.byModel,
                 label = modelLabel,
                 format = format,
                 percent = percent,
@@ -336,6 +337,7 @@ internal fun SettingsUsageContent(
             )
             tools?.let { ShareGroup(stringResource(R.string.owu_usage_tools), it, { name -> name }, format, percent, staleAlpha,
                 countLabel = stringResource(R.string.owu_usage_tool_calls)) }
+            }
         }
     }
 }
