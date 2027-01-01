@@ -339,8 +339,9 @@ class SettingsRepository(
 
     // System prompts
     internal suspend fun replaceSystemPromptsAndAwait(entries: List<SystemPromptEntry>) {
-        settingsManager.systemPromptStore.update { entries }
-        systemPrompts.first { it == entries }
+        val normalized = entries.map { it.copy(builtInMigrationVersion = com.newoether.agora.data.DefaultSystemPrompt.BUILT_IN_MIGRATION_VERSION) }
+        settingsManager.systemPromptStore.update { normalized }
+        systemPrompts.first { it == normalized }
     }
     fun addSystemPrompt(
         title: String,

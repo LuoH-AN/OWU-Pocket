@@ -56,7 +56,7 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_model_source)) },
                     supportingContent = { Text(stringResource(R.string.owu_model_source_desc)) })
             }))
-            OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search)) },
+            OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.models_search_hint)) },
                 singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }

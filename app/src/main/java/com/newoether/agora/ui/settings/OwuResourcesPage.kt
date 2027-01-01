@@ -65,11 +65,11 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
             })
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         }
-        rows.forEachIndexed { index, item ->
-            item(key = item.id) {
+        rows.forEachIndexed { index, record ->
+            item(key = record.id) {
                 SettingsGroupRow(index, rows.size) {
-                    SettingsItem(headlineContent = { Text(item.name) },
-                        supportingContent = { Text(item.description.ifBlank { item.id }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    SettingsItem(headlineContent = { Text(record.name) },
+                        supportingContent = { Text(record.description.ifBlank { record.id }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { Icon(Icons.Rounded.Extension, null) },
                         trailingContent = {
                             Box {
@@ -77,20 +77,20 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
                                 IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Rounded.MoreVert, null) }
                                 AgoraDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, onClick = { menu = false; run {
-                                        editor = if (kind == OwuResourceKind.FUNCTIONS && account?.role != "admin") item else checkNotNull(viewModel.openWebUi.api).resource(item)
+                                        editor = if (kind == OwuResourceKind.FUNCTIONS && account?.role != "admin") record else checkNotNull(viewModel.openWebUi.api).resource(record)
                                     } })
-                                    if (item.writable(account)) {
-                                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deletion = item })
+                                    if (record.writable(account)) {
+                                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deletion = record })
                                     }
                                 }
                             }
-                            Switch(checked = item.active, enabled = !busy && item.writable(account), onCheckedChange = { run {
-                                val saved = checkNotNull(viewModel.openWebUi.api).toggleResource(item)
+                            Switch(checked = record.active, enabled = !busy && record.writable(account), onCheckedChange = { run {
+                                val saved = checkNotNull(viewModel.openWebUi.api).toggleResource(record)
                                 rows = rows.map { if (it.id == saved.id) saved else it }
                                 if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
                             } })
                         }, modifier = Modifier.clickable(enabled = !busy) { run {
-                            editor = if (kind == OwuResourceKind.FUNCTIONS && account?.role != "admin") item else checkNotNull(viewModel.openWebUi.api).resource(item)
+                            editor = if (kind == OwuResourceKind.FUNCTIONS && account?.role != "admin") record else checkNotNull(viewModel.openWebUi.api).resource(record)
                         } })
                 }
             }
