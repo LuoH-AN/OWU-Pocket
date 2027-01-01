@@ -141,11 +141,52 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
         }
     }
     val stale = countingVisible && current != null
+
+    SettingsUsageContent(overview, summary, period, metric, today, locale, ::count, ::percent,
+        onMetricSelect = { metric = UsageMetric.entries[it] },
+        onPeriodSelect = { period = UsagePeriod.entries[it] },
+        summaryForPeriod = { shown -> current?.let { UsageStats.period(it, shown, zone, today) } },
+        modelLabel = { modelAliasDisplayName(it, aliases, customProviders) },
+        onBack = onBack, stale = stale, countingVisible = countingVisible)
+}
+
+/** Both clients use the original complete Usage page; only data and supported counters vary. */
+@Composable
+internal fun SettingsUsageContent(
+    overview: com.newoether.agora.data.UsageOverview?,
+    summary: com.newoether.agora.data.UsagePeriodSummary?,
+    period: UsagePeriod,
+    metric: UsageMetric,
+    today: LocalDate,
+    locale: Locale,
+    format: (Long) -> String,
+    percent: (Double) -> String,
+    onMetricSelect: (Int) -> Unit,
+    onPeriodSelect: (Int) -> Unit,
+    summaryForPeriod: (UsagePeriod) -> com.newoether.agora.data.UsagePeriodSummary?,
+    modelLabel: (String) -> String,
+    onBack: () -> Unit,
+    stale: Boolean = false,
+    countingVisible: Boolean = false,
+    countMetricLabel: String = stringResource(R.string.usage_metric_requests),
+    overviewCountLabel: String = stringResource(R.string.usage_total_requests),
+    messageCounts: Boolean = false,
+    streakDetail: String? = null,
+    tokenCards: List<StatsCard>? = null,
+    tools: List<UsageShare>? = null,
+    error: String? = null,
+    onRetry: (() -> Unit)? = null,
+) {
     val staleAlpha = statsStaleAlpha(stale)
     val motion = LocalAgoraMotionPolicy.current
-
     CollapsingSettingsScaffold(title = stringResource(R.string.settings_usage), onBack = onBack) {
         SettingsGroupColumn {
+            error?.let {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    onRetry?.let { retry -> androidx.compose.material3.TextButton(onClick = retry) { Text(stringResource(R.string.retry)) } }
+                }
+            }
             SettingsGroup(
                 title = stringResource(R.string.usage_activity),
                 items = listOf({
@@ -153,10 +194,10 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         PillTabSwitcher(
                             tabs = listOf(
                                 stringResource(R.string.usage_metric_tokens),
-                                stringResource(R.string.usage_metric_requests),
+                                countMetricLabel,
                             ),
                             selectedIndex = metric.ordinal,
-                            onSelect = { metric = UsageMetric.entries[it] },
+                            onSelect = onMetricSelect,
                             tabHeight = 40.dp,
                         )
                         Spacer(Modifier.height(12.dp))
@@ -166,8 +207,9 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                                 today = today,
                                 metric = metric,
                                 locale = locale,
-                                format = ::count,
+                                format = format,
                                 refreshing = countingVisible,
+                                messageCounts = messageCounts,
                             )
                         }
                     }
@@ -181,22 +223,24 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                     StatsCard(
                         Icons.Rounded.DataUsage,
                         stringResource(R.string.usage_total_tokens),
-                        overview?.let { count(it.totalTokens) },
+                        overview?.let { format(it.totalTokens) } ?: if (error != null) "—" else null,
                     ),
                     StatsCard(
                         Icons.Rounded.SwapHoriz,
-                        stringResource(R.string.usage_total_requests),
-                        overview?.let { count(it.totalRequests) },
+                        overviewCountLabel,
+                        overview?.let { format(it.totalRequests) } ?: if (error != null) "—" else null,
                     ),
                     StatsCard(
                         Icons.Rounded.LocalFireDepartment,
                         stringResource(R.string.usage_streak),
-                        overview?.let { pluralStringResource(R.plurals.usage_streak_days, it.currentStreakDays, it.currentStreakDays) },
+                        overview?.let { pluralStringResource(R.plurals.usage_streak_days, it.currentStreakDays, it.currentStreakDays) } ?: if (error != null) "—" else null,
+                        detail = streakDetail,
                     ),
                     StatsCard(
                         Icons.Rounded.EmojiEvents,
                         stringResource(R.string.usage_longest_streak),
-                        overview?.let { pluralStringResource(R.plurals.usage_streak_days, it.longestStreakDays, it.longestStreakDays) },
+                        overview?.let { pluralStringResource(R.plurals.usage_streak_days, it.longestStreakDays, it.longestStreakDays) } ?: if (error != null) "—" else null,
+                        detail = streakDetail,
                     ),
                 ),
             )
@@ -216,32 +260,32 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         stringResource(R.string.usage_all),
                     ),
                     selectedIndex = period.ordinal,
-                    onSelect = { period = UsagePeriod.entries[it] },
+                    onSelect = onPeriodSelect,
                 )
                 Spacer(Modifier.height(12.dp))
                 StatsCardGrid(
                     title = null,
                     stale = stale,
-                    cards = listOf(
+                    cards = tokenCards ?: listOf(
                         StatsCard(
                             Icons.Rounded.Upload,
                             stringResource(R.string.usage_input),
-                            summary?.let { count(it.inputTokens) },
+                            summary?.let { format(it.inputTokens) },
                         ),
                         StatsCard(
                             Icons.Rounded.Download,
                             stringResource(R.string.usage_output),
-                            summary?.let { count(it.outputTokens) },
+                            summary?.let { format(it.outputTokens) },
                         ),
                         StatsCard(
                             Icons.Rounded.Cached,
                             stringResource(R.string.usage_cached),
-                            summary?.let { count(it.cachedInputTokens) },
+                            summary?.let { format(it.cachedInputTokens) },
                         ),
                         StatsCard(
                             Icons.Rounded.Percent,
                             stringResource(R.string.usage_cache_hit),
-                            summary?.let { s -> s.cacheHitRate?.let(::percent) ?: "—" },
+                            summary?.let { s -> s.cacheHitRate?.let(percent) ?: "—" },
                         ),
                     ),
                 )
@@ -265,7 +309,7 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                             val shownSummary = if (shown == period) {
                                 summary
                             } else {
-                                current?.let { UsageStats.period(it, shown, zone, today) }
+                                summaryForPeriod(shown)
                             }
                             // Crossfade expects a single child; the chart emits the plot and its
                             // caption, and a bare slot stacked the caption onto the value axis.
@@ -274,7 +318,7 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                                     bars = shownSummary?.bars.orEmpty(),
                                     today = today,
                                     locale = locale,
-                                    format = ::count,
+                                    format = format,
                                 )
                             }
                         }
@@ -282,15 +326,16 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 }),
             )
 
-            val modelLabel: (String) -> String = { modelAliasDisplayName(it, aliases, customProviders) }
             ShareGroup(
                 title = stringResource(R.string.usage_by_model),
-                shares = summary?.byModel,
+                shares = summary?.byModel ?: if (error != null) emptyList() else null,
                 label = modelLabel,
-                format = ::count,
-                percent = ::percent,
+                format = format,
+                percent = percent,
                 alpha = staleAlpha,
             )
+            tools?.let { ShareGroup(stringResource(R.string.owu_usage_tools), it, { name -> name }, format, percent, staleAlpha,
+                countLabel = stringResource(R.string.owu_usage_tool_calls)) }
         }
     }
 }

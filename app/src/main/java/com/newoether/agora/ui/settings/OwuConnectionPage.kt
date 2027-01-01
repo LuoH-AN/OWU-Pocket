@@ -79,22 +79,12 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
                         Icon(Icons.Rounded.Edit, stringResource(R.string.provider_edit))
                     } }, modifier = Modifier.clickable(enabled = !busy) { editingAddress = true })
             })
-            SettingsGroup(title = stringResource(R.string.owu_profile), items = listOf {
-                if (account == null) SettingsItem(
-                    headlineContent = { Text(stringResource(R.string.owu_browser_login)) },
+            val profile = account
+            if (profile == null) SettingsGroup(title = stringResource(R.string.owu_profile), items = listOf {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_browser_login)) },
                     leadingContent = { OwuAvatar(null, null, 48.dp) },
                     modifier = Modifier.clickable(enabled = !busy, onClick = action))
-                else account?.let { profile -> OwuProfileCard(profile, token) }
-            })
-            account?.let { profile ->
-                val status = statusText(profile)
-                val items = buildList<@Composable () -> Unit> {
-                    if (status.isNotBlank()) add { OwuInfoItem(stringResource(R.string.owu_status), status, Icons.Rounded.Mood) }
-                    if (profile.bio.isNotBlank()) add { OwuInfoItem(stringResource(R.string.owu_bio), profile.bio, Icons.Rounded.Notes) }
-                }
-                if (items.isNotEmpty()) SettingsGroup(title = "", items = items)
-            }
-            if (account != null) OwuAccountActions(viewModel)
+            }) else OwuAccountActions(viewModel, profileContent = { OwuProfileCard(profile, token) })
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             message?.takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
@@ -127,6 +117,10 @@ private fun OwuProfileCard(account: OwuAccount, token: String?) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                statusText(account).takeIf(String::isNotBlank)?.let { status ->
+                    Text(status, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

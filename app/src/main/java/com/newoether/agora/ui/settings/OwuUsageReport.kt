@@ -2,6 +2,9 @@ package com.newoether.agora.ui.settings
 
 import com.newoether.agora.data.UsageDay
 import com.newoether.agora.data.UsageShare
+import com.newoether.agora.data.UsagePeriod
+import com.newoether.agora.data.UsagePeriodSummary
+import com.newoether.agora.data.UsageBar
 import java.time.LocalDate
 import kotlinx.serialization.json.*
 
@@ -11,8 +14,25 @@ internal data class OwuUsageReport(
     val days: Map<LocalDate, UsageDay>,
     val models: List<UsageShare>,
     val tools: List<UsageShare>,
+    val firstMessageAt: Long?,
+    val modelInputTokens: Long,
+    val modelOutputTokens: Long,
 ) {
     fun total(key: String): Long = (totals[key] as? JsonPrimitive)?.longOrNull ?: 0L
+    private val periodTokens: Long get() = days.values.sumOf { it.tokens }
+    fun periodInputTokens(period: UsagePeriod): Long? = if (period == UsagePeriod.ALL) total("input_tokens")
+        else modelInputTokens.takeIf { models.sumOf { it.tokens } == periodTokens }
+    fun periodOutputTokens(period: UsagePeriod): Long? = if (period == UsagePeriod.ALL) total("output_tokens")
+        else modelOutputTokens.takeIf { models.sumOf { it.tokens } == periodTokens }
+    fun summary(period: UsagePeriod, today: LocalDate): UsagePeriodSummary {
+        val first = period.days?.let { today.minusDays(it - 1) } ?: days.keys.minOrNull() ?: today
+        val bars = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }
+            .map { UsageBar(it, days[it]?.tokens ?: 0L) }.toList()
+        val missing = (periodTokens - models.sumOf { it.tokens }).coerceAtLeast(0L)
+        val shares = models + if (missing > 0) listOf(UsageShare("", missing, 0)) else emptyList()
+        return UsagePeriodSummary(periodTokens, periodInputTokens(period) ?: 0L, 0L,
+            periodOutputTokens(period) ?: 0L, null, bars, shares)
+    }
 }
 
 internal fun owuUsageDays(value: JsonElement?): Map<LocalDate, UsageDay> {
@@ -40,4 +60,7 @@ internal fun owuUsageReport(value: JsonObject): OwuUsageReport = OwuUsageReport(
         UsageShare(item["name"]!!.jsonPrimitive.content, 0L,
             (item["count"] as? JsonPrimitive)?.longOrNull ?: 0L)
     },
+    (value["first_message_at"] as? JsonPrimitive)?.longOrNull,
+    (value["top_models"] as? JsonArray).orEmpty().sumOf { ((it as? JsonObject)?.get("input_tokens") as? JsonPrimitive)?.longOrNull ?: 0L },
+    (value["top_models"] as? JsonArray).orEmpty().sumOf { ((it as? JsonObject)?.get("output_tokens") as? JsonPrimitive)?.longOrNull ?: 0L },
 )

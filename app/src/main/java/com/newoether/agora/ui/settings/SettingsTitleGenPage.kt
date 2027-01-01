@@ -18,6 +18,7 @@ import com.newoether.agora.viewmodel.ChatViewModel
 
 @Composable
 fun SettingsTitleGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+    val editor = rememberOwuPreferenceEditor(viewModel)
     val enabled by viewModel.settings.titleGenerationEnabled.collectAsState()
     val model by viewModel.settings.titleGenerationModel.collectAsState()
     val prompt by viewModel.settings.titleGenerationPrompt.collectAsState()
@@ -27,10 +28,13 @@ fun SettingsTitleGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val models by viewModel.settings.enabledModels.collectAsState()
     var modelMenu by remember { mutableStateOf(false) }
     var editingPrompt by remember { mutableStateOf(false) }
+    val titleGenEnabled = editor.checked("title", enabled)
     CollapsingSettingsScaffold(title = stringResource(R.string.settings_title_gen), onBack = onBack) {
         SettingsGroupColumn {
-            OwuTitlePreference(viewModel)
-            SettingsGroup(title = "", items = listOf({
+            SettingsGroup(title = stringResource(R.string.settings_title_gen), items = buildList {
+                add { OwuPreferenceRow(editor, "title", R.string.title_gen_auto, Icons.Rounded.Title,
+                    fallback = enabled, description = R.string.title_gen_auto_desc) }
+                if (titleGenEnabled) add {
                 Box {
                     SettingsItem(headlineContent = { Text(stringResource(R.string.title_gen_model)) },
                         supportingContent = { Text(model?.let { modelAliasDisplayName(it, aliases, providers) } ?: stringResource(R.string.title_gen_current_model), maxLines = 1) },
@@ -44,15 +48,20 @@ fun SettingsTitleGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         }
                     }
                 }
-            }, {
-                SettingsItem(headlineContent = { Text(stringResource(R.string.title_gen_notifications)) }, leadingContent = { Icon(Icons.Rounded.Notifications, null) },
+                }
+                add {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.title_gen_notifications)) },
+                    supportingContent = { Text(stringResource(R.string.title_gen_notifications_desc)) }, leadingContent = { Icon(Icons.Rounded.Notifications, null) },
                     trailingContent = { Switch(notifications, viewModel.settings::setTitleGenerationNotificationsEnabled) },
                     modifier = Modifier.clickable { viewModel.settings.setTitleGenerationNotificationsEnabled(!notifications) })
-            }, {
-                SettingsItem(headlineContent = { Text(stringResource(R.string.title_gen_prompt)) }, leadingContent = { Icon(Icons.Rounded.Psychology, null) },
-                    supportingContent = prompt.takeIf(String::isNotBlank)?.let { value -> { Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
-                    modifier = Modifier.clickable { editingPrompt = true })
-            }))
+                }
+            })
+            SettingsGroup(title = stringResource(R.string.advanced_title), items = listOf {
+                PromptSettingItem(title = stringResource(R.string.title_gen_prompt),
+                    description = stringResource(R.string.title_gen_prompt_desc), prompt = prompt,
+                    onClick = { editingPrompt = true })
+            })
+            editor.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
     if (editingPrompt) PromptEditDialog(title = stringResource(R.string.title_gen_prompt), initialPrompt = prompt,

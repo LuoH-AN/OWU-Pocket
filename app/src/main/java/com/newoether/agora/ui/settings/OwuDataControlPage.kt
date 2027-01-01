@@ -57,7 +57,7 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     LaunchedEffect(account?.id, account?.server) { run {} }
     CollapsingSettingsLazyScaffold(title = stringResource(R.string.settings_data_control), onBack = onBack) {
         item {
-            SettingsGroup(title = "OpenWebUI", items = listOf({
+            SettingsGroup(title = "", items = listOf({
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_export_chats)) },
                     leadingContent = { Icon(Icons.Rounded.Download, null) },
                     modifier = Modifier.clickable(enabled = !busy && account != null) { export.launch("OpenWebUI-chats.ndjson") })

@@ -51,7 +51,18 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         throw httpError(response.code, responseError(response.body.string().take(4096)), response.request.url.encodedPath)
     }
 
-    suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
+    suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement {
+        try { return jsonOnce(path, body, method) }
+        catch (failure: IOException) {
+            val interrupted = failure is java.io.EOFException || failure is java.net.SocketException ||
+                failure.message?.contains("unexpected end of stream", ignoreCase = true) == true
+            if (method != "GET" || !interrupted || failure is java.io.InterruptedIOException) throw failure
+            kotlinx.coroutines.delay(500)
+            return jsonOnce(path, body, method)
+        }
+    }
+
+    private suspend fun jsonOnce(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
         val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { body?.string(it)?.takeIf(String::isNotBlank) }

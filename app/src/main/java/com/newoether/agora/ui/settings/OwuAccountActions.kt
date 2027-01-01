@@ -19,7 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun OwuAccountActions(viewModel: ChatViewModel) {
+internal fun OwuAccountActions(viewModel: ChatViewModel, profileContent: @Composable () -> Unit) {
     val profile by viewModel.openWebUi.account.collectAsState()
     val scope = rememberCoroutineScope()
     var editing by remember(profile?.id, profile?.server) { mutableStateOf<String?>(null) }
@@ -36,8 +36,10 @@ internal fun OwuAccountActions(viewModel: ChatViewModel) {
     }
     val fields = listOf("name" to R.string.owu_account_name, "bio" to R.string.owu_bio,
         "profile_image_url" to R.string.owu_account_avatar, "password" to R.string.owu_account_password)
-    SettingsGroup(title = "", items = fields.map { (key, label) -> {
+    SettingsGroup(title = stringResource(R.string.owu_profile), items = listOf(profileContent) + fields.map { (key, label) -> {
+        val value = when (key) { "name" -> profile?.name; "bio" -> profile?.bio; else -> null }
         SettingsItem(headlineContent = { Text(stringResource(label)) },
+            supportingContent = value?.takeIf(String::isNotBlank)?.let { { Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
             leadingContent = { Icon(when (key) {
                 "name" -> Icons.Rounded.Badge
                 "bio" -> Icons.Rounded.Notes
