@@ -62,7 +62,10 @@ fun AdvancedSettingsDialog(
                     icon = androidx.compose.material.icons.Icons.Rounded.Memory,
                     selected = contextFollowServer?.let { if (it) "server" else "custom" } ?: "global",
                     choices = listOf("global" to R.string.owu_follow_global, "server" to R.string.owu_follow_server, "custom" to R.string.owu_custom),
-                    onSelect = { contextFollowServer = when (it) { "server" -> true; "custom" -> false; else -> null } },
+                    onSelect = {
+                        contextFollowServer = when (it) { "server" -> true; "custom" -> false; else -> null }
+                        if (it == "global") { contextWindow = null; contextInput = "" }
+                    },
                 )
                 OutlinedTextField(
                     value = contextInput, onValueChange = { contextInput = it; contextWindow = ContextBudget.parse(it); if (contextWindow != null) contextFollowServer = false },
