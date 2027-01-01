@@ -29,7 +29,7 @@ internal fun Resources.remoteToolDetailPresentation(segment: MessageSegment): To
                     ?: shellExecutionSummary(native),
             device = segment.toolTarget?.takeIf(String::isNotBlank)
                 ?: if (remoteToolEventKind(segment.toolName) != null) "Codex"
-                else if (segment.remoteToolSource == "open_web_ui") "OWU" else getString(R.string.local_title),
+                else if (segment.remoteToolSource == "open_web_ui") "OpenWebUI" else getString(R.string.local_title),
             output = body.output ?: getString(R.string.tool_no_output).takeUnless { native.isActive },
         )
         is ToolDetailBody.Paths -> body.takeIf { it.values.isNotEmpty() }
