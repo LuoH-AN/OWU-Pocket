@@ -28,22 +28,27 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         return builder.method(method, requestBody).build()
     }
 
-    private fun requireSuccess(response: Response) {
-        if (response.isSuccessful) return
-        val text = response.body.string().take(4096)
-        val detail = runCatching { wireJson.parseToJsonElement(text).jsonObject["detail"] }.getOrNull()
-        val serverDetail = contentText(detail)
-        val route = response.request.url.encodedPath
-        val message = when (response.code) {
+    private fun httpError(status: Int, detail: JsonElement?, route: String): OwuHttpException {
+        val serverDetail = owuErrorText(detail)
+        val message = when (status) {
             401 -> "登录已失效，请重新登录 OWU"
             403 -> when (serverDetail) {
                 "A human session is required." -> "此 OWU 接口需要网页登录授权，API Key 不能代替登录（$route）"
                 "Use of API key is not enabled in the environment." -> "OWU 服务端未允许此账号使用 API Key（$route）"
-                else -> "OWU 拒绝访问 $route；请检查账号权限或 API Key 的接口范围"
+                "Access prohibited", "" -> "OWU 拒绝访问 $route；请检查账号权限或 API Key 的接口范围" + serverDetail.takeIf(String::isNotBlank)?.let { "（$it）" }.orEmpty()
+                else -> serverDetail
             }
-            else -> contentText(detail).ifBlank { "OWU 请求失败（${response.code}）" }
+            else -> serverDetail.ifBlank { "OWU 请求失败：HTTP $status（$route），详见请求日志" }
         }
-        throw OwuHttpException(response.code, message, serverDetail)
+        return OwuHttpException(status, message, serverDetail)
+    }
+    private fun responseError(text: String): JsonElement? {
+        val body = runCatching { wireJson.parseToJsonElement(text).jsonObject }.getOrNull()
+        return body?.get("detail") ?: body?.get("error") ?: body?.get("message")
+    }
+    private fun requireSuccess(response: Response) {
+        if (response.isSuccessful) return
+        throw httpError(response.code, responseError(response.body.string().take(4096)), response.request.url.encodedPath)
     }
 
     suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
@@ -58,8 +63,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
                 val text = source.readUtf8().removePrefix("\uFEFF").trim()
                 OwuDiagnostics.record("RESPONSE $id", "HTTP ${response.code} ${response.header("Content-Type")} ${(System.nanoTime() - started) / 1_000_000}ms\n$text", secrets)
                 if (!response.isSuccessful) {
-                    val detail = runCatching { wireJson.parseToJsonElement(text).jsonObject["detail"] }.getOrNull()
-                    throw OwuHttpException(response.code, contentText(detail).ifBlank { "OWU 请求失败：HTTP ${response.code}（$path），详见请求日志" }, contentText(detail))
+                    throw httpError(response.code, responseError(text), response.request.url.encodedPath)
                 }
                 if (text.isEmpty()) return@use JsonNull
                 try {

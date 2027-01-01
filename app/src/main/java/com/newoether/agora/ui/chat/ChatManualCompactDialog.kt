@@ -49,6 +49,7 @@ internal fun ChatManualCompactDialog(
     onCompact: (model: String, prompt: String, retainCount: Int) -> Unit,
     onDismiss: () -> Unit,
     preserveContext: Boolean = false,
+    serverOwned: Boolean = false,
 ) {
     var model by remember(initialModel) { mutableStateOf(initialModel) }
     var prompt by remember(initialPrompt) { mutableStateOf(initialPrompt) }
@@ -123,6 +124,10 @@ internal fun ChatManualCompactDialog(
                         }
                     }
                 }
+                if (serverOwned) {
+                    Text(stringResource(R.string.owu_context_server_desc), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it; error = null },
@@ -142,6 +147,7 @@ internal fun ChatManualCompactDialog(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                }
                 error?.let { message ->
                     Text(
                         message,
@@ -167,12 +173,12 @@ internal fun ChatManualCompactDialog(
                     val count = retain.toIntOrNull()
                     when {
                         model !in enabledModels -> error = unavailableModelError
-                        prompt.isBlank() -> error = emptyPromptError
-                        count == null -> error = invalidRetainError
+                        !serverOwned && prompt.isBlank() -> error = emptyPromptError
+                        !serverOwned && count == null -> error = invalidRetainError
                         else -> {
                             error = null
                             submitting = true
-                            onCompact(model, prompt, count)
+                            onCompact(model, if (serverOwned) initialPrompt else prompt, if (serverOwned) initialRetainCount else requireNotNull(count))
                         }
                     }
                 },
