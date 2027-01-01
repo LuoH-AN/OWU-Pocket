@@ -13,12 +13,53 @@ class OwuApiTest {
     @Test fun folderChatEndpointDoesNotNeedFolderIdsInTitleRows() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""[{"id":"inside","title":"Inside"}]"""))
-            server.enqueue(MockResponse().setBody("[]"))
+            server.enqueue(MockResponse().setBody("""[{"id":"next","title":"Next"}]"""))
             server.start()
             val api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
             assertEquals("inside", api.folderChats("f").single().id)
+            assertEquals("next", api.folderChats("f", page = 2).single().id)
             assertEquals("/api/v1/chats/folder/f/list?page=1&sort_by=updated_at", server.takeRequest().path)
             assertEquals("/api/v1/chats/folder/f/list?page=2&sort_by=updated_at", server.takeRequest().path)
+        }
+    }
+
+    @Test fun sharedFolderChatsReadChatsEnvelope() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"chats":[{"id":"shared","title":"Shared","updated_at":1}],"folder_permission":"read","total":1,"has_more":false}"""))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
+            assertEquals("shared", api.folderChats("f", shared = true).single().id)
+            assertEquals("/api/v1/folders/f/shared/chats?page=1&sort_by=updated_at", server.takeRequest().path)
+        }
+    }
+
+    @Test fun pinnedChatsUseDedicatedEndpoint() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""[{"id":"pinned","title":"Pinned","updated_at":1}]"""))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
+            assertEquals("pinned", api.pinnedChats().single().id)
+            assertEquals("/api/v1/chats/pinned", server.takeRequest().path)
+        }
+    }
+
+    @Test fun machineDirectoryAndListingUseTerminalProxyRoutes() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"cwd":"/work/project","home":"/home/u","root":"/work"}"""))
+            server.enqueue(MockResponse().setBody("""{"entries":[{"name":"src","type":"directory"},{"name":"a.txt","type":"file"}],"writable":true}"""))
+            server.start()
+            val api = OwuApi(OwuEndpoint.parse(server.url("/owu/").toString()), "t")
+            val cwd = api.machineDirectory("m1", "chat1")
+            assertEquals("/work/project", cwd.cwd)
+            assertEquals("/home/u", cwd.home)
+            assertEquals("/work", cwd.root)
+            val listing = api.machineDirectories("m1", "/work/project", "chat1")
+            assertEquals(listOf("src"), listing.directories)
+            assertEquals(true, listing.writable)
+            val requests = (1..2).map { server.takeRequest() }
+            assertEquals("/owu/api/v1/machines/m1/chats/chat1/files/cwd", requests[0].path)
+            assertEquals("/owu/api/v1/machines/m1/chats/chat1/files/list", requests[1].requestUrl?.encodedPath)
+            assertEquals("/work/project", requests[1].requestUrl?.queryParameter("directory"))
         }
     }
 

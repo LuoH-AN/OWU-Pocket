@@ -86,27 +86,35 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         val path = url.build().toString().removePrefix(endpoint.root + "/")
         return choices(json(path))
     }
-    suspend fun chats(page: Int = 1): List<OwuChoice> = choices(json("api/v1/chats/?page=$page&include_pinned=true&include_folders=true"), title = true)
-    suspend fun allChats(): List<OwuChoice> {
+    suspend fun chats(page: Int = 1, includeFolders: Boolean = true): List<OwuChoice> = choices(json("api/v1/chats/?page=$page&include_pinned=true&include_folders=$includeFolders"), title = true)
+    suspend fun pinnedChats(): List<OwuChoice> = choices(json("api/v1/chats/pinned"), title = true)
+    suspend fun allChats(includeFolders: Boolean = true): List<OwuChoice> {
         val rows = linkedMapOf<String, OwuChoice>()
         var page = 1
         while (true) {
-            val next = chats(page++)
+            val next = chats(page++, includeFolders)
             if (next.isEmpty() || next.all { it.id in rows }) break
             next.forEach { rows[it.id] = it }
         }
         return rows.values.toList()
     }
-    suspend fun folderChats(id: String, shared: Boolean = false): List<OwuChoice> {
-        val rows = linkedMapOf<String, OwuChoice>()
-        var page = 1
-        while (true) {
-            val route = if (shared) "api/v1/folders/${resourceId(id)}/shared/chats" else "api/v1/chats/folder/${resourceId(id)}/list"
-            val next = choices(json("$route?page=${page++}&sort_by=updated_at"), title = true)
-            if (next.isEmpty() || next.all { it.id in rows }) break
-            next.forEach { rows[it.id] = it }
-        }
-        return rows.values.toList()
+    suspend fun folderChats(id: String, shared: Boolean = false, page: Int = 1): List<OwuChoice> {
+        require(page > 0)
+        val route = if (shared) "api/v1/folders/${resourceId(id)}/shared/chats" else "api/v1/chats/folder/${resourceId(id)}/list"
+        return choices(json("$route?page=$page&sort_by=updated_at"), title = true)
+    }
+
+    private fun machineFilesRoute(id: String, chatId: String?, path: String): String =
+        "api/v1/machines/${resourceId(id)}/" +
+            (chatId?.let { "chats/${resourceId(it)}/" } ?: "") + "files/$path"
+
+    suspend fun machineDirectory(id: String, chatId: String? = null): OwuMachineDirectory =
+        OwuMachineDirectory.parse(json(machineFilesRoute(id, chatId, "cwd")).jsonObject)
+
+    suspend fun machineDirectories(id: String, directory: String, chatId: String? = null): OwuDirectoryListing {
+        val url = endpoint.url(machineFilesRoute(id, chatId, "list")).toHttpUrl().newBuilder()
+            .addQueryParameter("directory", directory).build()
+        return OwuDirectoryListing.parse(directory, json(url.toString().removePrefix(endpoint.root + "/")).jsonObject)
     }
     suspend fun folders(): List<OwuFolder> {
         val value = json("api/v1/folders/")
@@ -227,7 +235,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         fun choices(value: JsonElement, title: Boolean = false): List<OwuChoice> {
             val array = when (value) {
                 is JsonArray -> value
-                is JsonObject -> (value["data"] ?: value["items"] ?: value["tools"] ?: value["folders"]) as? JsonArray ?: JsonArray(emptyList())
+                is JsonObject -> (value["data"] ?: value["items"] ?: value["tools"] ?: value["folders"] ?: value["chats"]) as? JsonArray ?: JsonArray(emptyList())
                 else -> JsonArray(emptyList())
             }
             return array.mapNotNull { it as? JsonObject }.mapNotNull { item ->

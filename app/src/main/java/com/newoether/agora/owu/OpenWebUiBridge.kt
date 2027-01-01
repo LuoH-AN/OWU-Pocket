@@ -13,6 +13,8 @@ import com.newoether.agora.model.*
 import com.newoether.agora.viewmodel.AskUserController
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import java.util.UUID
@@ -47,6 +49,12 @@ class OpenWebUiBridge(
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
     private val folderStore = OpenWebUiFolders(indexPrefs)
     val folders: StateFlow<OwuFolderState> = folderStore.state
+    private val mutableFolderPages = MutableStateFlow<Map<String, OwuFolderPage>>(emptyMap())
+    val folderPages = mutableFolderPages.asStateFlow()
+    private val folderLoads = ConcurrentHashMap<String, Mutex>()
+    private val folderWatches = ConcurrentHashMap.newKeySet<String>()
+    private val chatRefresh = Mutex()
+    @Volatile private var observedChat: String? = null
     private val mutableMemories = MutableStateFlow<List<OwuMemory>>(emptyList())
     val memories = mutableMemories.asStateFlow()
     private val mutableMemoryError = MutableStateFlow<String?>(null)
@@ -90,6 +98,7 @@ class OpenWebUiBridge(
                 fingerprint = current
                 syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableActive.value = emptySet()
                 folderStore.reset()
+                mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null
                 mutableMemories.value = emptyList()
                 if (config == null) return@collect
                 syncJob = scope.launch {
@@ -147,6 +156,7 @@ class OpenWebUiBridge(
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
             identity = nextIdentity
+            mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null; remoteChats.clear()
             folderStore.selectIdentity(identity)
             chatIds.clear(); messageIds.clear(); libraryNames.clear()
             runCatching { wireJson.decodeFromString<Map<String,String>>(indexPrefs.getString(identity + ":chats", "{}")!!) }.getOrNull()?.let(chatIds::putAll)
@@ -237,32 +247,65 @@ class OpenWebUiBridge(
         settings.saveModelAliases(settings.modelAliases.value + unique.associate { "$OPEN_WEB_UI_ID:${it.id}" to it.name })
         if (settings.selectedModel.value == com.newoether.agora.util.Constants.EXAMPLE_MODEL_ID && ids.isNotEmpty()) settings.setSelectedModel(ids.first())
     }
-    suspend fun refreshChats() {
-        val client = api ?: return
-        val rows = client.allChats()
+    private suspend fun publishTitles(client: OwuApi, rows: List<OwuChoice>, folderId: String? = null,
+        pinnedIds: Set<String>? = null) {
         if (client !== api) return
-        val memberships = rows.distinctBy { it.id }.mapNotNull { row ->
+        val memberships = linkedMapOf<String, String?>()
+        val entries = rows.distinctBy { it.id }.map { row ->
             val local = localChat(row.id)
             val metadata = row.raw.takeIf { "folder_id" in it } ?: remoteChats[local]?.raw?.takeIf { "folder_id" in it }
-            metadata?.let { local to it.string("folder_id").takeIf(String::isNotBlank) }
-        }.toMap()
-        folderStore.refresh(client, memberships) { client === api }
-        val remoteActive = linkedSetOf<String>()
-        for (row in rows.distinctBy { it.id }) {
-            val local = localChat(row.id)
-            if (row.raw.flag("active")) remoteActive += local
-            if (local in owned || conversations.getLiveRun(local) != null) continue
-            val cached = remoteChats[local]
-            if (cached != null && cached.raw["updated_at"] == row.raw["updated_at"] && !row.raw.flag("active") && !row.raw.flag("pending_approval")) continue
-            val chat = client.chat(row.id)
-            if (client !== api) return
-            remoteChats[local] = chat
-            folderStore.recordChat(local, chat.raw.string("folder_id").takeIf(String::isNotBlank))
-            if (chat.active) remoteActive += local
-            project(local, chat)
-            pendingCalls(chat.messages[chat.currentId] ?: JsonObject(emptyMap())).forEach { call ->
-                handlePending(local, chat, call)
+            if (folderId != null) memberships[local] = folderId
+            else metadata?.let { memberships[local] = it.string("folder_id").takeIf(String::isNotBlank) }
+            val stamp = (row.raw["updated_at"] as? JsonPrimitive)?.longOrNull?.times(1000) ?: 0L
+            val pinned = when {
+                pinnedIds != null -> row.id in pinnedIds
+                "pinned" in row.raw -> row.raw.flag("pinned")
+                else -> false
             }
+            ChatEntity(local, row.name, lastUpdated = stamp, isPinned = pinned)
+        }
+        // The page reaches Room in one transaction; opening the drawer never fetches message bodies.
+        folderStore.recordChats(memberships)
+        conversations.upsertExternalConversationTitles(entries, updatePinned = pinnedIds != null || rows.any { "pinned" in it.raw })
+    }
+    suspend fun refreshChats() = chatRefresh.withLock {
+        val client = api ?: return@withLock
+        val rows = client.allChats(includeFolders = false)
+        val pinnedRows = runCatching { client.pinnedChats() }.getOrNull()
+        if (client !== api) return@withLock
+        val pinnedIds = pinnedRows?.map { it.id }?.toSet()
+        publishTitles(client, rows + pinnedRows.orEmpty(), pinnedIds = pinnedIds)
+        folderStore.refresh(client, emptyMap()) { client === api }
+        for ((folder, _) in folderStore.state.value.tree()) {
+            if (folderStore.state.value.isExpanded(folder.id) && mutableFolderPages.value[folder.id]?.page == null)
+                runCatching { loadFolderChats(folder.id) }
+        }
+        val remoteActive = rows.filter { it.raw.flag("active") }.map { localChat(it.id) }.toMutableSet()
+        val watched = rows.filter { it.raw.flag("active") || it.raw.flag("pending_approval") }.map { localChat(it.id) } +
+            mutableActive.value + folderWatches + listOfNotNull(observedChat)
+        for (local in watched.distinct()) {
+            if (client !== api) return@withLock
+            if (local in owned || conversations.getLiveRun(local) != null) continue
+            val id = remoteChat(local) ?: continue
+            val row = rows.firstOrNull { it.id == id }
+            val cached = remoteChats[local]
+            if (cached != null) {
+                val unchanged = row == null || cached.raw["updated_at"] == row.raw["updated_at"]
+                val active = row?.raw?.flag("active") == true || cached.active
+                val pending = row?.raw?.flag("pending_approval") == true ||
+                    pendingCalls(cached.messages[cached.currentId] ?: JsonObject(emptyMap())).isNotEmpty()
+                if (unchanged && !active && !pending) continue
+            }
+            val chat = client.chat(id)
+            if (client !== api) return@withLock
+            remoteChats[local] = chat
+            if ("folder_id" in chat.raw) folderStore.recordChat(local, chat.raw.string("folder_id").takeIf(String::isNotBlank))
+            val calls = pendingCalls(chat.messages[chat.currentId] ?: JsonObject(emptyMap()))
+            val running = chat.active || calls.isNotEmpty()
+            if (running) remoteActive += local else remoteActive -= local
+            if (local in folderWatches && !running) folderWatches.remove(local)
+            project(local, chat)
+            calls.forEach { call -> handlePending(local, chat, call) }
         }
         mutableActive.value = remoteActive + owned
     }
@@ -321,10 +364,21 @@ class OpenWebUiBridge(
         conversations.importExternalConversationGraph(listOf(conversation), runs, nativeMessages, replace = false)
     }
     internal suspend fun load(local: String): OwuChat? {
+        val client = api ?: return null
         val id = remoteChat(local) ?: return null
-        return api?.chat(id)?.also { if (conversations.getLiveRun(local) == null) { project(local, it); remoteChats[local] = it } }
+        val chat = client.chat(id)
+        if (api !== client) return null
+        if (local !in owned && conversations.getLiveRun(local) == null) {
+            project(local, chat)
+            remoteChats[local] = chat
+            if ("folder_id" in chat.raw) folderStore.recordChat(local, chat.raw.string("folder_id").takeIf(String::isNotBlank))
+        }
+        return chat
     }
-    fun open(local: String) { scope.launch { runCatching { load(local); remoteChat(local)?.let(socket::join) } } }
+    fun open(local: String) {
+        observedChat = local
+        scope.launch { runCatching { load(local); remoteChat(local)?.let(socket::join) } }
+    }
     suspend fun createFolder(name: String, parentId: String?) {
         val client = checkNotNull(api) { "请先连接 OWU" }
         folderStore.create(client, name, parentId) { api === client }
@@ -399,22 +453,52 @@ class OpenWebUiBridge(
         try { folderStore.expand(client, id, expanded) { api === client } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { OwuDiagnostics.error("FOLDER EXPANSION ERROR", error) }
-        if (expanded && api === client) {
-            val shared = folderStore.state.value.folders.firstOrNull { it.id == id }?.ownerId?.let { it != mutableAccount.value?.id } == true
-            for (row in client.folderChats(id, shared)) {
-                if (api !== client) return
-                val local = localChat(row.id)
-                val chat = client.chat(row.id)
-                if (api !== client) return
-                remoteChats[local] = chat
-                folderStore.recordChat(local, if ("folder_id" in chat.raw) chat.raw.string("folder_id").takeIf(String::isNotBlank) else id)
-                project(local, chat)
-            }
-        }
+        if (expanded && api === client) loadFolderChats(id, refresh = true)
     }
+    suspend fun loadFolderChats(id: String, refresh: Boolean = false) {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val lock = folderLoads.getOrPut(id) { Mutex() }
+        if (!lock.tryLock()) return
+        try {
+            val previous = mutableFolderPages.value[id] ?: OwuFolderPage()
+            if (!refresh && !previous.hasMore) return
+            val page = if (refresh) 1 else previous.page + 1
+            mutableFolderPages.update { it + (id to previous.copy(loading = true, error = null, refresh = refresh)) }
+            val shared = folderStore.state.value.folders.firstOrNull { it.id == id }?.ownerId
+                ?.let { it != mutableAccount.value?.id } == true
+            val rows = client.folderChats(id, shared, page)
+            if (client !== api || folderStore.state.value.folders.none { it.id == id }) return
+            publishTitles(client, rows, id)
+            if (client !== api) return
+            val ids = rows.map { localChat(it.id) }.distinct()
+            val combined = if (refresh) ids else (previous.ids + ids).distinct()
+            mutableFolderPages.update { it + (id to OwuFolderPage(page, combined,
+                hasMore = rows.size >= 10 && (refresh || ids.any { it !in previous.ids }), refresh = false)) }
+            val running = rows.filter { it.raw.flag("active") || it.raw.flag("pending_approval") }.map { localChat(it.id) }
+            folderWatches += running
+            mutableActive.update { active -> active + running }
+        } catch (cancelled: CancellationException) {
+            if (client === api) mutableFolderPages.update { pages -> pages[id]?.let { pages + (id to it.copy(loading = false)) } ?: pages }
+            throw cancelled
+        } catch (error: Exception) {
+            if (client === api) mutableFolderPages.update { pages -> pages + (id to (pages[id] ?: OwuFolderPage()).copy(loading = false, error = error.message)) }
+            OwuDiagnostics.error("FOLDER PAGE ERROR $id", error)
+            throw error
+        } finally { lock.unlock() }
+    }
+    suspend fun refreshMachines() {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val available = client.machines()
+        if (client === api) mutableMachines.value = available
+    }
+    suspend fun machineDirectory(machine: String, local: String?): OwuMachineDirectory =
+        checkNotNull(api) { "请先连接 OWU" }.machineDirectory(machine, local?.let(::remoteChat))
+    suspend fun machineDirectories(machine: String, path: String, local: String?): OwuDirectoryListing =
+        checkNotNull(api) { "请先连接 OWU" }.machineDirectories(machine, path, local?.let(::remoteChat))
     suspend fun deleteFolder(id: String) {
         val client = checkNotNull(api) { "请先连接 OWU" }
         folderStore.delete(client, id) { api === client }
+        mutableFolderPages.update { pages -> pages.filterKeys { key -> folderStore.state.value.folders.any { it.id == key } } }
     }
     fun canMoveChat(local: String): Boolean = remoteChat(local) != null
     suspend fun moveChat(local: String, folderId: String?) {
@@ -439,7 +523,7 @@ class OpenWebUiBridge(
         if (success) deleteMessage(local, message)
         callback?.invoke(success)
     }
-    fun stop(local: String?) { if (local != null) scope.launch { remoteChat(local)?.let { api?.cancel(it) }; owned.remove(local); mutableActive.update { it - local }; load(local) } }
+    fun stop(local: String?) { if (local != null) scope.launch { remoteChat(local)?.let { api?.cancel(it) }; owned.remove(local); folderWatches.remove(local); mutableActive.update { it - local }; load(local) } }
     private val pending = ConcurrentHashMap.newKeySet<String>()
     internal fun handlePending(local: String, chat: OwuChat, call: JsonObject) {
         val messageId = chat.currentId ?: return

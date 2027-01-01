@@ -34,4 +34,13 @@
     <string name="owu_account_memories">账户记忆</string>
     <string name="owu_full_report">分享文件，包含完整脱敏请求、响应和错误。</string>
     <string name="owu_memory_type">记忆类型</string>
+    <string name="owu_load_more">加载更多</string>
+    <string name="owu_retry">重试</string>
+    <string name="owu_folder_empty">此分组暂无聊天</string>
+    <string name="owu_browse">浏览</string>
+    <string name="owu_parent_directory">上级</string>
+    <string name="owu_home_directory">主目录</string>
+    <string name="owu_select_directory">选择此目录</string>
+    <string name="owu_no_subdirectories">没有子目录</string>
+    <string name="owu_directory_read_only">此目录不可写，请选择可写目录</string>
 </resources>

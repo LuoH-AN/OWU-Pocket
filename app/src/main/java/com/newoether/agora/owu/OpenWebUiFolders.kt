@@ -53,8 +53,13 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
     }
 
     fun recordChat(local: String, folderId: String?) {
+        recordChats(mapOf(local to folderId))
+    }
+
+    fun recordChats(memberships: Map<String, String?>) {
+        if (memberships.isEmpty()) return
         revision.incrementAndGet()
-        mutableState.update { it.copy(chatFolders = it.chatFolders + (local to folderId)) }
+        mutableState.update { it.copy(chatFolders = it.chatFolders + memberships) }
         save()
     }
 

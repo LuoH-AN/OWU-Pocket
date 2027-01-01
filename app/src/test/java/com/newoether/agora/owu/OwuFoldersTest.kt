@@ -45,4 +45,11 @@ class OwuFoldersTest {
         assertTrue(folder.expanded)
         assertNull(folder.parentId)
     }
+
+    @Test fun expandedFolderShowsOnlyChatsFromLoadedPages() {
+        val state = OwuFolderState(folders = listOf(OwuFolder("f", "Folder", expanded = true)),
+            chatFolders = mapOf("first" to "f", "second" to "f"))
+        assertEquals(listOf("folder:f", "conversation:first", "folder-page:f"),
+            state.drawerKeys(listOf("first", "second"), emptySet(), setOf("f"), mapOf("f" to setOf("first"))))
+    }
 }

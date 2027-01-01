@@ -166,6 +166,16 @@ class ConversationRepository(
         chatDao.upsertConversation(entity.copy(dataChangedAt = System.currentTimeMillis()))
     }
 
+    /** Publish a remote title page together while preserving locally loaded history and drafts. */
+    suspend fun upsertExternalConversationTitles(entries: List<ChatEntity>, updatePinned: Boolean = false) = withSemanticTransaction {
+        entries.forEach { entry ->
+            val previous = chatDao.getConversation(entry.id)
+            val merged = previous?.copy(title = entry.title, lastUpdated = entry.lastUpdated,
+                isPinned = if (updatePinned) entry.isPinned else previous.isPinned) ?: entry
+            if (merged != previous) chatDao.upsertConversation(merged.copy(dataChangedAt = System.currentTimeMillis()))
+        }
+    }
+
     suspend fun updateConversationTitle(id: String, title: String): Boolean =
         chatDao.updateConversationTitle(id, title, System.currentTimeMillis()) == 1
 

@@ -30,6 +30,38 @@ import kotlinx.coroutines.launch
 
 internal data class OwuFolderEditor(val folder: OwuFolder? = null, val parentId: String? = null)
 
+@Composable
+internal fun OwuFolderPageControls(id: String, page: com.newoether.agora.owu.OwuFolderPage?, enabled: Boolean, viewModel: ChatViewModel) {
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+        page?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (page?.loading == true) {
+            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+        } else {
+            Row {
+                if (page == null || page.hasMore || page.error != null) TextButton(enabled = enabled, onClick = {
+                    scope.launch {
+                        try { viewModel.openWebUi.loadFolderChats(id, refresh = page?.let { it.error != null && it.refresh } == true) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { /* The page retains its error and retry action. */ }
+                    }
+                }) { Text(stringResource(if (page?.error != null) R.string.owu_retry else R.string.owu_load_more)) }
+                if (page != null && page.page > 0) TextButton(enabled = enabled, onClick = {
+                    scope.launch {
+                        try { viewModel.openWebUi.loadFolderChats(id, refresh = true) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { }
+                    }
+                }) { Text(stringResource(R.string.owu_refresh)) }
+            }
+            if (page?.page != null && page.page > 0 && page.ids.isEmpty() && page.error == null)
+                Text(stringResource(R.string.owu_folder_empty), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun OwuDrawerFolder(

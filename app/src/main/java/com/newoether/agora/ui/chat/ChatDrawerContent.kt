@@ -179,6 +179,7 @@ internal fun ChatDrawerContent(
     }
     val conversations = conversationList.orEmpty()
     val folderState by viewModel.openWebUi.folders.collectAsState()
+    val folderPages by viewModel.openWebUi.folderPages.collectAsState()
     var folderEditor by remember { mutableStateOf<OwuFolderEditor?>(null) }
     var movingChat by remember { mutableStateOf<String?>(null) }
     var deletingFolder by remember { mutableStateOf<com.newoether.agora.owu.OwuFolder?>(null) }
@@ -187,8 +188,9 @@ internal fun ChatDrawerContent(
     deletingFolder?.let { OwuDeleteFolderDialog(it, viewModel) { deletingFolder = null } }
     val folderTree = remember(folderState.folders) { folderState.tree() }
     val foldersById = remember(folderTree) { folderTree.associate { it.first.id to it } }
-    val conversationKeys = remember(conversations, folderState) {
-        folderState.drawerKeys(conversations.map { it.id }, conversations.filter { it.isPinned }.map { it.id }.toSet())
+    val conversationKeys = remember(conversations, folderState, folderPages) {
+        folderState.drawerKeys(conversations.map { it.id }, conversations.filter { it.isPinned }.map { it.id }.toSet(),
+            folderState.folders.map { it.id }.toSet(), folderPages.mapValues { it.value.ids.toSet() })
     }
     val conversationsByKey = remember(conversations) {
         conversations.associateBy { "conversation:${it.id}" }
@@ -363,6 +365,11 @@ internal fun ChatDrawerContent(
                                     conversationKeys,
                                     key = { it },
                                 ) { key ->
+                                    if (key.startsWith("folder-page:")) {
+                                        val id = key.removePrefix("folder-page:")
+                                        OwuFolderPageControls(id, folderPages[id], !isSwitching, viewModel)
+                                        return@items
+                                    }
                                     if (key.startsWith("folder:")) {
                                         val (folder, depth) = foldersById.getValue(key.removePrefix("folder:"))
                                         OwuDrawerFolder(folder, depth, folderState.isExpanded(folder.id), !isSwitching, viewModel,

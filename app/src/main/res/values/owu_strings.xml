@@ -34,4 +34,13 @@
     <string name="owu_account_memories">Account memories</string>
     <string name="owu_full_report">Share a file containing the complete sanitized requests, responses and errors.</string>
     <string name="owu_memory_type">Memory type</string>
+    <string name="owu_load_more">Load more</string>
+    <string name="owu_retry">Retry</string>
+    <string name="owu_folder_empty">No chats in this folder</string>
+    <string name="owu_browse">Browse</string>
+    <string name="owu_parent_directory">Up</string>
+    <string name="owu_home_directory">Home</string>
+    <string name="owu_select_directory">Use this directory</string>
+    <string name="owu_no_subdirectories">No subdirectories</string>
+    <string name="owu_directory_read_only">This directory is read-only</string>
 </resources>

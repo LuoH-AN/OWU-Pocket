@@ -42,13 +42,23 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     val url = name?.let { urls[it] }.orEmpty().ifBlank { OwuEndpoint.LOCAL }
     var options by remember(owner) { mutableStateOf(viewModel.openWebUi.executionSettings(owner)) }
     var machineMenu by remember { mutableStateOf(false) }
+    var directoryPicker by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(owner) {
-        if (owner != null) runCatching { viewModel.openWebUi.load(owner) }
-        options = viewModel.openWebUi.executionSettings(owner)
+        busy = true
+        try {
+            if (owner != null) viewModel.openWebUi.load(owner)
+            options = viewModel.openWebUi.executionSettings(owner)
+            viewModel.openWebUi.refreshMachines()
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message }
+        finally { busy = false }
     }
+    if (directoryPicker) OwuDirectoryPicker(options.machineId, owner, options.directory, viewModel,
+        onSelect = { options = options.copy(directory = it); directoryPicker = false },
+        onDismiss = { directoryPicker = false })
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.tools)) },
@@ -59,17 +69,28 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                         SettingsItem(headlineContent = { Text(machines.firstOrNull { it.id == options.machineId }?.name ?: options.machineId.ifBlank { stringResource(R.string.owu_server_default) }) },
                             modifier = Modifier.clickable(enabled = !busy) { machineMenu = true })
                         AgoraDropdownMenu(expanded = machineMenu, onDismissRequest = { machineMenu = false }) {
-                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_server_default)) }, onClick = { options = options.copy(machineId = ""); machineMenu = false })
+                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_server_default)) }, onClick = {
+                                if (options.machineId.isNotEmpty()) options = options.copy(machineId = "", directory = "")
+                                machineMenu = false
+                            })
                             machines.forEach { machine ->
-                                AgoraDropdownMenuItem(text = { Text(machine.name) }, onClick = { options = options.copy(machineId = machine.id); machineMenu = false })
+                                AgoraDropdownMenuItem(text = { Text(machine.name) }, onClick = {
+                                    if (options.machineId != machine.id) options = options.copy(machineId = machine.id, directory = "")
+                                    machineMenu = false
+                                })
                             }
                         }
                     }
                 })
                 SettingsGroup(title = stringResource(R.string.owu_working_directory), items = listOf {
                     SettingsIconContent(Icons.Rounded.Folder) {
-                        OutlinedTextField(options.directory, { options = options.copy(directory = it) }, enabled = !busy,
-                            singleLine = true, label = { Text(stringResource(R.string.owu_working_directory)) })
+                        Column {
+                            OutlinedTextField(options.directory, { options = options.copy(directory = it) }, enabled = !busy,
+                                singleLine = true, label = { Text(stringResource(R.string.owu_working_directory)) })
+                            TextButton(enabled = !busy && options.machineId.isNotBlank(), onClick = { directoryPicker = true }) {
+                                Text(stringResource(R.string.owu_browse))
+                            }
+                        }
                     }
                 })
                 SettingsGroup(title = stringResource(R.string.tools), items = tools.map { tool -> {

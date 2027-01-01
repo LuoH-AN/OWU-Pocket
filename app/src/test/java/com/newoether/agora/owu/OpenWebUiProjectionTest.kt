@@ -79,22 +79,34 @@ class OpenWebUiProjectionTest {
     @Test fun folderMembershipSurvivesTitleListsWithoutFolderIds() = runBlocking {
         okhttp3.mockwebserver.MockWebServer().use { server ->
             val title = """[{"id":"remote-chat","title":"Chat","updated_at":1}]"""
+            val pinned = """[{"id":"remote-chat","title":"Chat","updated_at":1}]"""
             val folder = """[{"id":"f","name":"Folder","is_expanded":true}]"""
+            val folderPage = """[{"id":"remote-chat","title":"Chat","updated_at":1}]"""
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(title))
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("[]"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(pinned))
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(folder))
-            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"id":"remote-chat","title":"Chat","folder_id":"f","updated_at":1,"chat":{}}"""))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(folderPage))
             server.start()
             bridge.api = OwuApi(OwuEndpoint.parse(server.url("/").toString()), "t")
             bridge.refreshChats()
             val owner = bridge.folders.value.chatFolders.keys.single()
             assertEquals("f", bridge.folders.value.chatFolders[owner])
+            assertEquals(listOf(owner), bridge.folderPages.value.getValue("f").ids)
+            assertTrue(bridge.conversations.getConversation(owner)!!.isPinned)
+            assertTrue(bridge.folders.value.drawerKeys(listOf(owner), emptySet(), setOf("f"), mapOf("f" to setOf(owner)))
+                .contains("conversation:$owner"))
+            val requests = server.requestCount
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(title))
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("[]"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(pinned))
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(folder))
             bridge.refreshChats()
             assertEquals("f", bridge.folders.value.chatFolders[owner])
-            assertTrue(bridge.folders.value.drawerKeys(listOf(owner), emptySet()).contains("conversation:$owner"))
+            assertTrue(bridge.conversations.getConversation(owner)!!.isPinned)
+            assertEquals(requests + 4, server.requestCount)
+            assertTrue(bridge.folders.value.drawerKeys(listOf(owner), emptySet(), setOf("f"), mapOf("f" to setOf(owner)))
+                .contains("conversation:$owner"))
         }
     }
     @Test fun uiFoldingPreferenceSurvivesReopeningTheBridge() {

@@ -3,6 +3,15 @@ package com.newoether.agora.owu
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
+data class OwuFolderPage(
+    val page: Int = 0,
+    val ids: List<String> = emptyList(),
+    val hasMore: Boolean = true,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val refresh: Boolean = false,
+)
+
 @Serializable
 data class OwuFolder(
     val id: String,
@@ -65,7 +74,8 @@ data class OwuFolderState(
         return result
     }
 
-    fun drawerKeys(conversationIds: List<String>, pinnedIds: Set<String>): List<String> = buildList {
+    fun drawerKeys(conversationIds: List<String>, pinnedIds: Set<String>, pagedFolders: Set<String> = emptySet(),
+        folderChatIds: Map<String, Set<String>> = emptyMap()): List<String> = buildList {
         val pinned = conversationIds.filter { it in pinnedIds }
         if (pinned.isNotEmpty()) add("section:pinned")
         pinned.forEach { add("conversation:$it") }
@@ -75,7 +85,9 @@ data class OwuFolderState(
             if (hiddenDepths.isNotEmpty()) continue
             add("folder:${folder.id}")
             if (isExpanded(folder.id)) {
-                conversationIds.filter { it !in pinnedIds && chatFolders[it] == folder.id }.forEach { add("conversation:$it") }
+                conversationIds.filter { it !in pinnedIds && chatFolders[it] == folder.id &&
+                    (folder.id !in folderChatIds || it in folderChatIds.getValue(folder.id)) }.forEach { add("conversation:$it") }
+                if (folder.id in pagedFolders) add("folder-page:${folder.id}")
             } else hiddenDepths += depth
         }
         val knownFolders = folders.map { it.id }.toSet()

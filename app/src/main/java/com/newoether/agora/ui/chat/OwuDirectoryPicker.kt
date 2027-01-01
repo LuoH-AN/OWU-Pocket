@@ -1,0 +1,79 @@
+package com.newoether.agora.ui.chat
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.newoether.agora.R
+import com.newoether.agora.owu.OwuDirectoryListing
+import com.newoether.agora.owu.OwuMachineDirectory
+import com.newoether.agora.ui.settings.SettingsItem
+import com.newoether.agora.viewmodel.ChatViewModel
+import kotlinx.coroutines.CancellationException
+
+@Composable
+internal fun OwuDirectoryPicker(machine: String, local: String?, initial: String, viewModel: ChatViewModel,
+    onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    var location by remember(machine, local) { mutableStateOf<OwuMachineDirectory?>(null) }
+    var path by remember(machine, local) { mutableStateOf(initial) }
+    var requestedPath by remember(machine, local) { mutableStateOf<String?>(null) }
+    var listing by remember(machine, local) { mutableStateOf<OwuDirectoryListing?>(null) }
+    var busy by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(machine, local, requestedPath, reload) {
+        busy = true; error = null; listing = null
+        try {
+            val current = location ?: viewModel.openWebUi.machineDirectory(machine, local).also { location = it }
+            val target = requestedPath ?: current.initialPath(initial)
+            check(current.contains(target)) { "请选择终端允许访问的工作目录" }
+            val result = viewModel.openWebUi.machineDirectories(machine, target, local)
+            path = target; listing = result
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message }
+        finally { busy = false }
+    }
+    fun browse(target: String) { path = target; requestedPath = target; reload++ }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.owu_working_directory)) },
+        text = {
+            Column(Modifier.heightIn(max = 400.dp)) {
+                OutlinedTextField(path, { path = it }, enabled = !busy, singleLine = true,
+                    label = { Text(stringResource(R.string.owu_working_directory)) })
+                Row {
+                    TextButton(enabled = !busy && path.isNotBlank(), onClick = { browse(path) }) { Text(stringResource(R.string.owu_browse)) }
+                    TextButton(enabled = !busy && location?.parent(listing?.path ?: path) != null,
+                        onClick = { location?.parent(listing?.path ?: path)?.let(::browse) }) { Text(stringResource(R.string.owu_parent_directory)) }
+                    TextButton(enabled = !busy && location?.home?.takeIf(String::isNotBlank)?.let { location?.contains(it) } == true,
+                        onClick = { location?.home?.let(::browse) }) { Text(stringResource(R.string.owu_home_directory)) }
+                }
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp))
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { reload++ }) { Text(stringResource(R.string.owu_retry)) }
+                }
+                listing?.let { current ->
+                    if (current.writable == false) Text(stringResource(R.string.owu_directory_read_only), color = MaterialTheme.colorScheme.error)
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        if (current.directories.isEmpty()) Text(stringResource(R.string.owu_no_subdirectories))
+                        current.directories.forEach { name ->
+                            SettingsItem(headlineContent = { Text(name) }, leadingContent = { Icon(Icons.Rounded.Folder, null) },
+                                modifier = Modifier.clickable(enabled = !busy) { browse(current.child(name)) })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !busy && error == null && listing?.path == path && listing?.writable != false && listing != null,
+            onClick = { onSelect(path) }) { Text(stringResource(R.string.owu_select_directory)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
