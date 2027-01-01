@@ -43,8 +43,14 @@ class OwuWorkspaceTest {
         assertEquals("Model · Codex", OwuChoice("agent:host:codex:model", "Model", jsonObject("agent" to jsonObject("provider" to "codex".j()))).displayName())
         assertEquals("Codex Model", OwuChoice("agent", "Codex Model", jsonObject("agent" to jsonObject("provider" to "codex".j()))).displayName())
     }
+    @Test fun serverCheckpointsRetainTheActualBranchAfterCompaction() {
+        val raw = wireJson.parseToJsonElement("""{"id":"chat","chat":{"history":{"currentId":"b","messages":{
+            "u":{"role":"user","content":"Old"},"a":{"role":"assistant","parentId":"u","content":"Summary","contextSummary":"Checkpoint"},
+            "b":{"role":"user","parentId":"a","content":"New"}}}}}""").jsonObject
+        assertEquals(setOf("a", "b"), OwuChat.parse(raw).contextMessageIds())
+    }
     @Test fun functionManagementIsAdminOnlyAndToolsHonorWriteAccess() {
-        val user = OwuAccount("u", "User", "", "", "", "user", jsonObject("workspace" to jsonObject("tools" to JsonPrimitive(true))))
+        val user = OwuAccount("u", "User", "", "", "", "user", permissions = jsonObject("workspace" to jsonObject("tools" to JsonPrimitive(true))))
         assertTrue(user.canCreate(OwuResourceKind.TOOLS)); assertFalse(user.canCreate(OwuResourceKind.FUNCTIONS))
         val shared = OwuResource(OwuResourceKind.TOOLS, jsonObject("id" to "tool".j(), "user_id" to "someone".j(), "write_access" to JsonPrimitive(false)))
         assertFalse(shared.writable(user)); assertFalse(shared.writable(user.copy(role = "admin")))

@@ -43,3 +43,22 @@ internal suspend fun OwuApi.updateChatConfig(patch: JsonObject): JsonObject {
     val current = chatConfig()
     return json("api/v1/chats/config", JsonObject(current + patch)).jsonObject
 }
+
+/** OWU checkpoint boundaries identify the branch messages that still contribute context. */
+internal fun OwuChat.contextMessageIds(): Set<String> {
+    val branch = branch()
+    for (index in branch.indices.reversed()) {
+        val message = branch[index]
+        if (message.string("contextSummary").isNotBlank() || message.string("context_summary").isNotBlank())
+            return branch.drop(index).mapTo(linkedSetOf()) { it.string("id") }
+        val marker = message.array("output").mapNotNull { it as? JsonObject }.lastOrNull {
+            it.string("type") == "open_webui:context_compaction" && it.string("summary").isNotBlank()
+        } ?: continue
+        val callId = marker.string("call_id")
+        val retained = (index downTo 0).firstOrNull { earlier -> branch[earlier].array("output").any {
+            (it as? JsonObject)?.let { output -> output.string("type") == "function_call" && output.string("call_id") == callId } == true
+        } } ?: index
+        return branch.drop((retained - 1).coerceAtLeast(0)).mapTo(linkedSetOf()) { it.string("id") }
+    }
+    return branch.mapTo(linkedSetOf()) { it.string("id") }
+}

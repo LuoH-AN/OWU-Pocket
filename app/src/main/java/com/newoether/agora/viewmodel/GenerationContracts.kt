@@ -43,8 +43,6 @@ data class GenerationConfig(
      */
     val rejectToolCalls: Boolean = false,
     val maxContextWindow: Int = ContextBudget.DEFAULT_TOKENS,
-    val remoteContextBudget: Int? = null,
-    val remoteCompactPercent: Int = 90,
     val codeExecutionEnabled: Boolean,
     val googleSearchEnabled: Boolean,
     val thinkingEnabled: Boolean,
@@ -77,6 +75,8 @@ data class GenerationConfig(
     val phoneMaxScreenshots: Int = com.newoether.agora.phone.PHONE_MAX_SCREENSHOTS_DEFAULT,
     /** Send `reasoning_content` on every assistant turn, empty when none was stored (#198). */
     val replayReasoningInHistory: Boolean = false,
+    val remoteContextBudget: Int? = null,
+    val remoteCompactPercent: Int = 90,
 )
 
 /** Frozen automatic-Compact policy and provider access captured with one generation. */

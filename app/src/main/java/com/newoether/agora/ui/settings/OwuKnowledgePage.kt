@@ -16,13 +16,14 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
+    val account by viewModel.openWebUi.account.collectAsState()
     val rows by viewModel.openWebUi.knowledge.collectAsState()
     val current by viewModel.currentConversationId.collectAsState()
     val newChat by viewModel.isNewChatMode.collectAsState()
     val revision by viewModel.openWebUi.executionRevision.collectAsState()
     val owner = current.takeUnless { newChat }
     val scope = rememberCoroutineScope()
-    var options by remember(owner, revision) { mutableStateOf(viewModel.openWebUi.executionSettings(owner)) }
+    var options by remember(account?.server, account?.id, owner, revision) { mutableStateOf(viewModel.openWebUi.executionSettings(owner)) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     fun run(action: suspend () -> Unit) {
@@ -35,7 +36,7 @@ internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
             finally { busy = false }
         }
     }
-    LaunchedEffect(owner) {
+    LaunchedEffect(account?.server, account?.id, owner) {
         try {
             if (owner != null) viewModel.openWebUi.load(owner)
             options = viewModel.openWebUi.executionSettings(owner)

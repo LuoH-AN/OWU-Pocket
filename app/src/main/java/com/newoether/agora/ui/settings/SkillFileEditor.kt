@@ -44,10 +44,12 @@ internal fun SkillFileEditor(
             OutlinedTextField(description, { description = it }, label = { Text(stringResource(R.string.skills_description)) },
                 singleLine = true, enabled = !busy && !readOnly, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
+            if (content.isNotBlank() || !readOnly) {
             OutlinedTextField(content, { content = it }, label = { Text(stringResource(R.string.skills_content)) },
                 readOnly = readOnly, enabled = !busy, shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 400.dp),
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } },
         confirmButton = { if (!readOnly) TextButton(enabled = !busy && name.isNotBlank() && content.isNotBlank() && validId,

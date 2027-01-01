@@ -28,7 +28,7 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val newChat by viewModel.isNewChatMode.collectAsState()
     val revision by viewModel.openWebUi.executionRevision.collectAsState()
     val account by viewModel.openWebUi.account.collectAsState()
-    var models by remember(account?.id) { mutableStateOf<List<OwuChoice>>(emptyList()) }
+    var models by remember(account?.server, account?.id) { mutableStateOf<List<OwuChoice>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -42,7 +42,7 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         catch (failure: Exception) { error = failure.message }
         finally { busy = false }
     }
-    LaunchedEffect(account?.id, owner, revision) { refresh() }
+    LaunchedEffect(account?.server, account?.id, owner, revision) { refresh() }
     val filtered = models.filter { model ->
         model.id.contains(query, true) || modelAliasDisplayName("$OPEN_WEB_UI_ID:${model.id}", aliases, providers).contains(query, true)
     }

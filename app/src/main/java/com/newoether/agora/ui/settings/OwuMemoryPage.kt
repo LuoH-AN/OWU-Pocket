@@ -29,12 +29,12 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val folders by viewModel.openWebUi.folders.collectAsState()
     var folderId by remember { mutableStateOf<String?>(null) }
     var scopeMenu by remember { mutableStateOf(false) }
-    var editor by remember { mutableStateOf<OwuMemory?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<OwuMemory?>(null) }
-    val expanded = remember(account?.id, folderId) { mutableStateMapOf<String, Boolean>() }
+    var editor by remember(account?.server, account?.id) { mutableStateOf<OwuMemory?>(null) }
+    var creating by remember(account?.server, account?.id) { mutableStateOf(false) }
+    var deleting by remember(account?.server, account?.id) { mutableStateOf<OwuMemory?>(null) }
+    val expanded = remember(account?.server, account?.id, folderId) { mutableStateMapOf<String, Boolean>() }
     val coroutine = rememberCoroutineScope()
-    LaunchedEffect(folderId) { runCatching { viewModel.openWebUi.refreshMemories(folderId) } }
+    LaunchedEffect(account?.server, account?.id, folderId) { runCatching { viewModel.openWebUi.refreshMemories(folderId) } }
     if (creating || editor != null) OwuMemoryEditor(editor, folderId, viewModel) { creating = false; editor = null }
     deleting?.let { memory ->
         var busy by remember { mutableStateOf(false) }

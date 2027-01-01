@@ -102,8 +102,6 @@ data class ProviderConfig(
     val systemPrompt: String? = null,
     /** Estimated provider-visible conversation token budget. */
     val maxContextWindow: Int = ContextBudget.DEFAULT_TOKENS,
-    val remoteContextBudget: Int? = null,
-    val remoteCompactPercent: Int = 90,
     val codeExecutionEnabled: Boolean = false,
     val googleSearchEnabled: Boolean = false,
     val thinkingEnabled: Boolean = true,
@@ -139,6 +137,8 @@ data class ProviderConfig(
     val conversationId: String? = null,
     val responseMessageId: String? = null,
     val remoteFeatures: JsonObject? = null,
+    val remoteContextBudget: Int? = null,
+    val remoteCompactPercent: Int = 90,
 )
 
 @Serializable

@@ -83,6 +83,8 @@ class OpenWebUiBridge(
     internal val mutableLibraryError = MutableStateFlow<String?>(null)
     val libraryError = mutableLibraryError.asStateFlow()
     internal val promptRecords = ConcurrentHashMap<String, JsonObject>()
+    private val mutableContextMessages = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val contextMessages = mutableContextMessages.asStateFlow()
     private val mutableContextUsage = MutableStateFlow<Map<String, OwuContextUsage>>(emptyMap())
     val contextUsage = mutableContextUsage.asStateFlow()
     private val mutableTools = MutableStateFlow<List<OwuChoice>>(emptyList())
@@ -114,7 +116,7 @@ class OpenWebUiBridge(
                 val current = "${config?.id}|$url|$key"
                 if (fingerprint == current) return@collect
                 fingerprint = current
-                syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
+                syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
                 mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList()
                 mutableExecutionRevision.update { it + 1 }
                 folderStore.reset()
@@ -176,7 +178,7 @@ class OpenWebUiBridge(
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
             identity = nextIdentity
-            promptRecords.clear(); mutableContextUsage.value = emptyMap(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList()
+            promptRecords.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList()
             mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null; remoteChats.clear()
             folderStore.selectIdentity(identity)
             chatIds.clear(); messageIds.clear(); libraryNames.clear()
@@ -415,6 +417,7 @@ class OpenWebUiBridge(
         mutableExecutionRevision.update { it + 1 }
     }
     internal fun rememberChat(local: String, chat: OwuChat) {
+        mutableContextMessages.update { it + (local to chat.contextMessageIds().mapTo(linkedSetOf()) { id -> localMessage(local, id) }) }
         val usage = OwuContextUsage.parse(chat.raw.obj("context_usage"))
         mutableContextUsage.update { if (usage == null) it - local else it + (local to usage) }
         val previous = remoteChats.put(local, chat)

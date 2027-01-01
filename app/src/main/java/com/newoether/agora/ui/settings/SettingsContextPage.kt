@@ -29,7 +29,7 @@ fun SettingsContextPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val visualize by viewModel.settings.visualizeContextRollout.collectAsState()
     val account by viewModel.openWebUi.account.collectAsState()
     val scope = rememberCoroutineScope()
-    var config by remember(account?.id) { mutableStateOf<JsonObject?>(null) }
+    var config by remember(account?.server, account?.id) { mutableStateOf<JsonObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
@@ -44,7 +44,7 @@ fun SettingsContextPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             finally { busy = false }
         }
     }
-    LaunchedEffect(account?.id) {
+    LaunchedEffect(account?.server, account?.id) {
         try { config = viewModel.openWebUi.api?.chatConfig() }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }

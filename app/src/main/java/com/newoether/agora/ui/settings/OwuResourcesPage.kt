@@ -23,12 +23,12 @@ import kotlinx.coroutines.launch
 internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, onBack: () -> Unit) {
     val account by viewModel.openWebUi.account.collectAsState()
     val scope = rememberCoroutineScope()
-    var rows by remember(account?.id, kind) { mutableStateOf<List<OwuResource>>(emptyList()) }
+    var rows by remember(account?.server, account?.id, kind) { mutableStateOf<List<OwuResource>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var editor by remember { mutableStateOf<OwuResource?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var deletion by remember { mutableStateOf<OwuResource?>(null) }
+    var editor by remember(account?.server, account?.id, kind) { mutableStateOf<OwuResource?>(null) }
+    var creating by remember(account?.server, account?.id, kind) { mutableStateOf(false) }
+    var deletion by remember(account?.server, account?.id, kind) { mutableStateOf<OwuResource?>(null) }
     val title = stringResource(when (kind) { OwuResourceKind.TOOLS -> R.string.tools; OwuResourceKind.FUNCTIONS -> R.string.owu_functions; else -> R.string.settings_skills })
     suspend fun refresh() {
         val client = checkNotNull(viewModel.openWebUi.api) { "请先连接 OWU" }
@@ -47,7 +47,7 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
             finally { busy = false }
         }
     }
-    LaunchedEffect(account?.id, kind) {
+    LaunchedEffect(account?.server, account?.id, kind) {
         busy = true
         try { refresh() }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -76,7 +76,7 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
                                 var menu by remember { mutableStateOf(false) }
                                 IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Rounded.MoreVert, null) }
                                 AgoraDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, onClick = { menu = false; run {
+                                    AgoraDropdownMenuItem(text = { Text(stringResource(if (record.writable(account)) R.string.provider_edit else R.string.template_preview)) }, onClick = { menu = false; run {
                                         editor = if (kind == OwuResourceKind.FUNCTIONS && account?.role != "admin") record else checkNotNull(viewModel.openWebUi.api).resource(record)
                                     } })
                                     if (record.writable(account)) {
@@ -85,7 +85,9 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
                                 }
                             }
                             Switch(checked = record.active, enabled = !busy && record.writable(account), onCheckedChange = { run {
-                                val saved = checkNotNull(viewModel.openWebUi.api).toggleResource(record)
+                                val client = checkNotNull(viewModel.openWebUi.api)
+                                val saved = client.toggleResource(record)
+                                check(client === viewModel.openWebUi.api) { "OWU 连接已切换" }
                                 rows = rows.map { if (it.id == saved.id) saved else it }
                                 if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
                             } })
@@ -115,7 +117,9 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
         AlertDialog(containerColor = MaterialTheme.colorScheme.surfaceContainer, onDismissRequest = { if (!busy) deletion = null },
             title = { Text(stringResource(R.string.delete)) }, text = { Text(error ?: item.name) },
             confirmButton = { TextButton(enabled = !busy, onClick = { run {
-                checkNotNull(viewModel.openWebUi.api).deleteResource(item)
+                val client = checkNotNull(viewModel.openWebUi.api)
+                client.deleteResource(item)
+                check(client === viewModel.openWebUi.api) { "OWU 连接已切换" }
                 rows = rows.filterNot { it.id == item.id }; deletion = null
                 if (kind == OwuResourceKind.TOOLS) viewModel.openWebUi.refreshTools()
             } }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.delete)) } },

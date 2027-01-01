@@ -190,6 +190,7 @@ fun ChatApp(
         viewModel.requestConversationContext(currentConversationId, currentConversation?.selectedBranchesJson, selectedModel, conversationControls.contextWindow)
     }
     val contextProjectionReady = contextProjection.completed && !contextProjection.loading && !contextProjection.failed && contextProjection.conversationId == currentConversationId && contextProjection.selectedBranchesJson == currentConversation?.selectedBranchesJson
+    val serverContextMessages by viewModel.openWebUi.contextMessages.collectAsState()
     val serverContextUsages by viewModel.openWebUi.contextUsage.collectAsState()
     val localContextUsage = contextProjection.usage ?: com.newoether.agora.api.util.ContextWindowUsage(0, conversationControls.contextWindow, 0, false)
     val contextUsage = serverContextUsages[currentConversationId]?.projection(localContextUsage) ?: localContextUsage
@@ -534,13 +535,13 @@ fun ChatApp(
                                 regenerationTransition = regenerationTransition,
                                 onRegenerationFadeOutFinished =
                                     viewModel.regenerationTransitions::acknowledgeFade,
-                                visualizeContextRollout = visualizeContextRollout && contextProjectionReady,
+                                visualizeContextRollout = visualizeContextRollout && (serverContextMessages[currentConversationId] != null || contextProjectionReady),
                                 toolCallDisplayMode = toolCallDisplayMode,
                                 thinkingSegmentDisplayMode = thinkingSegmentDisplayMode,
                                 autoExpandActiveGroup = autoExpandActiveGroup,
                                 parseInlineDollarMath = parseInlineDollarMath,
                                 autoWrapCodeBlocks = autoWrapCodeBlocks,
-                                contextRetainedMessageIds = contextProjection.retainedMessageIds.orEmpty(),
+                                contextRetainedMessageIds = serverContextMessages[currentConversationId] ?: contextProjection.retainedMessageIds.orEmpty(),
                                 modelAliases = StableModelAliases(modelAliases, modelProviderNames),
                                 customProviders = customProviders,
                                 bottomBarHeight = bottomBarHeight + shareSelectionBarSpace + messageToolsInset,
@@ -771,8 +772,8 @@ fun ChatApp(
                         contextEstimated = serverContextUsages[currentConversationId]?.estimated ?: true,
                         contextShowBreakdown = serverContextUsages[currentConversationId] == null,
                         contextTokenBudget = contextUsage.tokenBudget,
-                        contextCompactThresholdPercent = compactThresholdPercent,
-                        contextCompactEnabled = compactEnabled,
+                        contextCompactThresholdPercent = if (serverContextUsages[currentConversationId] != null) 100 else compactThresholdPercent,
+                        contextCompactEnabled = if (serverContextUsages[currentConversationId] != null) true else compactEnabled,
                         contextSystemPromptTokens = contextUsage.systemPromptTokens,
                         contextToolTokens = contextUsage.toolTokens,
                         canCompact = currentConversationId != null && !isLoading && !isSwitching && !isStopping,

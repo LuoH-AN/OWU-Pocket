@@ -9,8 +9,8 @@ data class OwuAccount(
     val avatar: String,
     val server: String,
     val role: String = "",
-    val permissions: JsonObject = JsonObject(emptyMap()),
     val bio: String = "",
     val statusEmoji: String = "",
     val statusMessage: String = "",
+    val permissions: JsonObject = JsonObject(emptyMap()),
 )
