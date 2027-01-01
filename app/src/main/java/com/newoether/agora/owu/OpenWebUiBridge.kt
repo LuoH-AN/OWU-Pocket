@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** OWU owns remote data; Room provides the native conversation projection. */
 class OpenWebUiBridge(
     private val context: Context,
-    private val settings: SettingsRepository,
+    internal val settings: SettingsRepository,
     internal val conversations: ConversationRepository,
     internal val askUser: AskUserController,
     private val memory: MemoryManager,
@@ -44,6 +44,7 @@ class OpenWebUiBridge(
             avatar = user.string("profile_image_url"),
             server = client.endpoint.root,
             role = user.string("role"),
+            permissions = user.obj("permissions"),
             bio = user.string("bio"),
             statusEmoji = user.string("status_emoji"),
             statusMessage = user.string("status_message"),
@@ -72,13 +73,18 @@ class OpenWebUiBridge(
     private val chatIds = ConcurrentHashMap<String, String>()
     private val messageIds = ConcurrentHashMap<String, String>()
     private val libraryNames = ConcurrentHashMap<String, String>()
-    private val mirroringLibraries = ThreadLocal.withInitial { false }
     internal val owned = ConcurrentHashMap.newKeySet<String>()
     private val mutableActive = MutableStateFlow<Set<String>>(emptySet())
     val active: StateFlow<Set<String>> = mutableActive.asStateFlow()
     private var fingerprint = ""
     private var identity = ""
     internal var userSettings = JsonObject(emptyMap())
+    internal val promptWrites = Mutex()
+    internal val mutableLibraryError = MutableStateFlow<String?>(null)
+    val libraryError = mutableLibraryError.asStateFlow()
+    internal val promptRecords = ConcurrentHashMap<String, JsonObject>()
+    private val mutableContextUsage = MutableStateFlow<Map<String, OwuContextUsage>>(emptyMap())
+    val contextUsage = mutableContextUsage.asStateFlow()
     private val mutableTools = MutableStateFlow<List<OwuChoice>>(emptyList())
     val tools = mutableTools.asStateFlow()
     internal var toolCatalog: List<OwuChoice>
@@ -89,16 +95,16 @@ class OpenWebUiBridge(
     private val mutableExecutionRevision = MutableStateFlow(0L)
     val executionRevision = mutableExecutionRevision.asStateFlow()
     private val modelWrites = Mutex()
-    internal var knowledgeCatalog: List<OwuChoice> = emptyList()
+    private val mutableKnowledge = MutableStateFlow<List<OwuChoice>>(emptyList())
+    val knowledge = mutableKnowledge.asStateFlow()
+    internal var knowledgeCatalog: List<OwuChoice>
+        get() = mutableKnowledge.value
+        set(value) { mutableKnowledge.value = value }
     private var syncJob: Job? = null
     private var started = false
     fun start() {
         if (started) return
         started = true
-        memory.openWebUiCreated = { name, content, description -> createLibrary("memory", name, content, description) }
-        skills.openWebUiCreated = { name, content, description -> createLibrary("skill", name, content, description) }
-        memory.openWebUiMoved = { old, new -> moveLibrary("memory", old, new) }
-        skills.openWebUiMoved = { old, new -> moveLibrary("skill", old, new) }
         scope.launch {
             settings.awaitInitialLoad()
             combine(settings.customProviders, settings.providerBaseUrls, settings.apiKeys, settings.activeApiKeyIds) { customs, urls, _, _ ->
@@ -108,8 +114,8 @@ class OpenWebUiBridge(
                 val current = "${config?.id}|$url|$key"
                 if (fingerprint == current) return@collect
                 fingerprint = current
-                syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableActive.value = emptySet()
-                mutableMachines.value = emptyList()
+                syncJob?.cancel(); socket.close(); api = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
+                mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList()
                 mutableExecutionRevision.update { it + 1 }
                 folderStore.reset()
                 mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null
@@ -140,9 +146,7 @@ class OpenWebUiBridge(
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { delay(5000) }
                             runCatching { refreshMemories() }
-                            withContext(mirroringLibraries.asContextElement(true)) {
-                                runCatching { syncLibraries(connected, settings, memory, skills, context, libraryNames) }
-                            }
+                            runCatching { refreshPrompts() }.onFailure { error -> if (error is CancellationException) throw error; mutableLibraryError.value = error.message; OwuDiagnostics.error("PROMPT SYNC", error) }
                             delay(if (mutableActive.value.isNotEmpty() || owned.isNotEmpty()) 2000 else 10000)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
@@ -172,6 +176,7 @@ class OpenWebUiBridge(
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
             identity = nextIdentity
+            promptRecords.clear(); mutableContextUsage.value = emptyMap(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList()
             mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null; remoteChats.clear()
             folderStore.selectIdentity(identity)
             chatIds.clear(); messageIds.clear(); libraryNames.clear()
@@ -194,9 +199,7 @@ class OpenWebUiBridge(
                 if (!keepSession(baseUrl, key, connected)) break
                 runCatching { refreshChats() }
                 runCatching { refreshMemories() }
-                withContext(mirroringLibraries.asContextElement(true)) {
-                    runCatching { syncLibraries(connected, settings, memory, skills, context, libraryNames) }
-                }
+                runCatching { refreshPrompts() }.onFailure { error -> if (error is CancellationException) throw error; mutableLibraryError.value = error.message; OwuDiagnostics.error("PROMPT SYNC", error) }
                 delay(if (mutableActive.value.isNotEmpty() || owned.isNotEmpty()) 2000 else 10000)
             }
         }
@@ -210,10 +213,6 @@ class OpenWebUiBridge(
     }
     internal fun bindChat(local: String, remote: String) { chatIds[local] = remote; saveIndex() }
     internal fun remoteChat(local: String): String? = chatIds[local]
-    internal suspend fun selectedKnowledge(local: String): String? {
-        val prompt = conversations.getConversation(local)?.systemPromptId ?: settings.activeSystemPromptId.value
-        return prompt?.takeIf { it.startsWith("owu-knowledge-") }?.removePrefix("owu-knowledge-")
-    }
     internal fun bindMessage(chat: String, local: String, remote: String) { messageIds["$chat|$local"] = remote; saveIndex() }
     internal fun remoteMessage(chat: String, local: String): String = messageIds["$chat|$local"] ?: local
     private fun localChat(remote: String): String = chatIds.entries.firstOrNull { it.value == remote }?.key
@@ -224,34 +223,6 @@ class OpenWebUiBridge(
     private fun saveIndex() { indexPrefs.edit().putString(identity + ":chats", wireJson.encodeToString(chatIds.toMap()))
         .putString(identity + ":messages", wireJson.encodeToString(messageIds.toMap()))
         .putString(identity + ":libraries", wireJson.encodeToString(libraryNames.toMap())).apply() }
-    private fun createLibrary(kind: String, name: String, content: String, description: String) {
-        if (mirroringLibraries.get() == true) return
-        val client = api ?: return
-        scope.launch {
-            runCatching {
-                val created = if (kind == "memory") client.json("api/v1/memories/add", jsonObject("content" to content.j(), "path" to name.removeSuffix(".md").j()))
-                else client.json("api/v1/skills/create", jsonObject("id" to UUID.randomUUID().toString().j(), "name" to name.removeSuffix(".md").j(), "content" to content.j(), "description" to description.j(), "meta" to JsonObject(emptyMap())))
-                val id = created.jsonObject.string("id")
-                if (id.isNotBlank() && api === client) { libraryNames["$kind:$id"] = name; saveIndex() }
-            }
-        }
-    }
-    private fun moveLibrary(kind: String, old: String, new: String?) {
-        if (mirroringLibraries.get() == true) return
-        val id = libraryNames.entries.firstOrNull { it.key.startsWith("$kind:") && it.value.removeSuffix(".md") == old.removeSuffix(".md") }?.key?.substringAfter(':')
-            ?: old.removeSuffix(".md").takeIf { it.startsWith("owu-") }?.removePrefix("owu-") ?: return
-        libraryNames["$kind:$id"] = new ?: "__deleted__"; saveIndex()
-        if (new == null) scope.launch { runCatching {
-            api?.json(if (kind == "memory") "api/v1/memories/$id" else "api/v1/skills/id/$id/delete", method = "DELETE")
-        } }
-        if (new != null) scope.launch { runCatching {
-            if (kind == "memory") api?.json("api/v1/memories/$id/update", jsonObject("path" to new.removeSuffix(".md").j()))
-            else {
-                val remote = api?.json("api/v1/skills/id/$id")?.jsonObject ?: return@runCatching
-                api?.json("api/v1/skills/id/$id/update", JsonObject(remote + ("name" to new.removeSuffix(".md").j())))
-            }
-        } }
-    }
     private suspend fun refreshModels(client: OwuApi, provider: String) {
         val models = client.models().filter { it.availableForMachine("") }
         val availableMachines = runCatching { client.machines() }.getOrDefault(emptyList())
@@ -267,7 +238,7 @@ class OpenWebUiBridge(
         val known = settings.availableModels.value[provider].orEmpty()
         settings.saveAvailableModels(provider, (known + ids).distinct())
         settings.setEnabledModels(settings.enabledModels.value + (ids - known.toSet()))
-        settings.saveModelAliases(settings.modelAliases.value + unique.associate { "$OPEN_WEB_UI_ID:${it.id}" to it.name })
+        settings.synchronizeOwuModelNames(unique.associate { "$OPEN_WEB_UI_ID:${it.id}" to it.displayName() }, unique.associate { "$OPEN_WEB_UI_ID:${it.id}" to it.name })
         if (settings.selectedModel.value == com.newoether.agora.util.Constants.EXAMPLE_MODEL_ID && ids.isNotEmpty()) settings.setSelectedModel(ids.first())
     }
     private suspend fun publishTitles(client: OwuApi, rows: List<OwuChoice>, folderId: String? = null,
@@ -433,7 +404,8 @@ class OpenWebUiBridge(
                     check(location.cwd.isNotBlank()) { "OWU 未确认工作目录" }
                     saved = saved.copy(directory = location.cwd)
                 }
-                val chat = client.updateChat(remote, saved.patch())
+                val files = if (saved.knowledgeIds == null) JsonArray(emptyList()) else client.chat(remote).raw.obj("chat").array("files")
+                val chat = client.updateChat(remote, saved.patch(files))
                 check(client === api) { "OWU 连接已切换" }
                 rememberChat(owner, chat)
             }
@@ -443,6 +415,8 @@ class OpenWebUiBridge(
         mutableExecutionRevision.update { it + 1 }
     }
     internal fun rememberChat(local: String, chat: OwuChat) {
+        val usage = OwuContextUsage.parse(chat.raw.obj("context_usage"))
+        mutableContextUsage.update { if (usage == null) it - local else it + (local to usage) }
         val previous = remoteChats.put(local, chat)
         val defaults = userSettings.obj("ui")
         if (previous == null || OwuExecutionSettings.fromChat(previous.raw.obj("chat"), defaults) !=
@@ -458,6 +432,24 @@ class OpenWebUiBridge(
         check(client === api && execution == executionSettings(local)) { "OWU 会话配置已切换" }
         registerModels(models, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)
         return models
+    }
+    suspend fun refreshKnowledge() {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val rows = linkedMapOf<String, OwuChoice>()
+        var page = 1
+        while (true) {
+            val next = client.knowledge(page++).filter { it.id !in rows }
+            if (next.isEmpty()) break
+            next.forEach { rows[it.id] = it }
+        }
+        check(client === api) { "OWU 连接已切换" }
+        knowledgeCatalog = rows.values.toList()
+    }
+    suspend fun refreshTools() {
+        val client = checkNotNull(api) { "请先连接 OWU" }
+        val rows = client.tools()
+        check(client === api) { "OWU 连接已切换" }
+        toolCatalog = rows
     }
     suspend fun refreshMemories(folderId: String? = memoryFolderId) {
         memoryFolderId = folderId

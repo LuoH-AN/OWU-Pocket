@@ -81,18 +81,17 @@ class OpenWebUiProvider(
             }
         }
         if (chat!!.modelId != requestModel) {
-            chat = client.updateChat(chat!!.id, JsonObject(execution.patch() +
+            chat = client.updateChat(chat!!.id, JsonObject(execution.patch(chat!!.raw.obj("chat").array("files")) +
                 ("models" to JsonArray(listOf(requestModel.j())))))
         }
+        val contextPatch = owuContextPatch(chat!!.raw.obj("chat"), config.remoteContextBudget, config.remoteCompactPercent)
+        if (contextPatch.isNotEmpty()) chat = client.updateChat(chat!!.id, contextPatch)
         val remoteChat = checkNotNull(chat)
         bridge.rememberChat(local, remoteChat)
         val serverUserId = bridge.remoteMessage(local, user.id)
         bridge.bindMessage(local, user.id, serverUserId)
         bridge.bindMessage(local, responseId, responseId)
         val files = remoteChat.raw.obj("chat").array("files").toMutableList()
-        bridge.selectedKnowledge(local)?.let { id ->
-            if (files.none { (it as? JsonObject)?.string("id") == id }) files += jsonObject("type" to "collection".j(), "id" to id.j())
-        }
         for (path in user.images) bridge.uploadImage(client, path)?.let(files::add)
         user.attachmentMeta?.items.orEmpty().filter { it.type != "image" }.forEach { item ->
             item.originalUri?.let { bridge.uploadFile(client, it, item.mimeType, item.fileName)?.let(files::add) }
@@ -114,7 +113,7 @@ class OpenWebUiProvider(
             if (machine.isNotBlank() && execution.directory.isNotBlank()) put("machine_cwd", execution.directory.j())
             put("files", JsonArray(files)); put("tool_ids", JsonArray(toolIds))
             put("features", JsonObject(stored.obj("features") + config.remoteFeatures.orEmpty()))
-            put("params", JsonObject(stored.obj("params") + buildMap {
+            put("params", JsonObject(owuContextParams(stored.obj("params"), config.remoteContextBudget, config.remoteCompactPercent) + buildMap {
                 config.temperature?.let { put("temperature", JsonPrimitive(it)) }
                 config.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
                 config.topP?.let { put("top_p", JsonPrimitive(it)) }

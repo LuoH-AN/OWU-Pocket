@@ -27,6 +27,8 @@ import com.newoether.agora.R
 import com.newoether.agora.data.OPEN_WEB_UI_ID
 import com.newoether.agora.owu.OwuEndpoint
 import com.newoether.agora.owu.OwuExecutionSettings
+import com.newoether.agora.owu.obj
+import com.newoether.agora.owu.string
 import com.newoether.agora.viewmodel.ChatViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -39,6 +41,7 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     val owner = current.takeUnless { newChat }
     val machines by viewModel.openWebUi.machines.collectAsState()
     val tools by viewModel.openWebUi.tools.collectAsState()
+    val knowledge by viewModel.openWebUi.knowledge.collectAsState()
     val providers by viewModel.settings.customProviders.collectAsState()
     val urls by viewModel.settings.providerBaseUrls.collectAsState()
     val name = providers.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name
@@ -55,6 +58,8 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
             if (owner != null) viewModel.openWebUi.load(owner)
             options = viewModel.openWebUi.executionSettings(owner)
             viewModel.openWebUi.refreshMachines()
+            viewModel.openWebUi.refreshTools()
+            viewModel.openWebUi.refreshKnowledge()
             if (options.machineId.isNotBlank() && owner != null) {
                 val location = viewModel.openWebUi.machineDirectory(options.machineId, owner)
                 if (location.cwd.isNotBlank()) options = options.copy(directory = location.cwd)
@@ -100,13 +105,23 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                         modifier = Modifier.clickable(enabled = !busy && options.machineId.isNotBlank()) { directoryPicker = true })
                 })
                 SettingsGroup(title = stringResource(R.string.tools), items = tools.map { tool -> {
-                    SettingsItem(headlineContent = { Text(tool.name) }, leadingContent = { Icon(Icons.Rounded.Extension, null, tint = MaterialTheme.colorScheme.primary) }, trailingContent = {
+                    SettingsItem(headlineContent = { Text(tool.name) }, supportingContent = { Text(tool.raw.obj("meta").string("description")) }, leadingContent = { Icon(Icons.Rounded.Extension, null, tint = MaterialTheme.colorScheme.primary) }, trailingContent = {
                         Switch(options.toolIds?.contains(tool.id) == true, enabled = !busy, onCheckedChange = { enabled ->
                             val selected = options.toolIds.orEmpty().toMutableSet()
                             if (enabled) selected += tool.id else selected -= tool.id
                             options = options.copy(toolIds = selected.toList())
                         })
                     })
+                } })
+                SettingsGroup(title = stringResource(R.string.owu_knowledge), items = knowledge.map { item -> {
+                    SettingsItem(headlineContent = { Text(item.name) }, supportingContent = { Text(item.raw.string("description")) },
+                        leadingContent = { Icon(Icons.Rounded.Folder, null) }, trailingContent = {
+                            Switch(options.knowledgeIds?.contains(item.id) == true, { selected ->
+                                val ids = options.knowledgeIds.orEmpty().toMutableSet()
+                                if (selected) ids += item.id else ids -= item.id
+                                options = options.copy(knowledgeIds = ids.toList())
+                            }, enabled = !busy)
+                        })
                 } })
                 SettingsGroup(title = "", items = listOf {
                     SettingsItem(headlineContent = { Text(stringResource(R.string.owu_open_server)) }, modifier = Modifier.clickable {

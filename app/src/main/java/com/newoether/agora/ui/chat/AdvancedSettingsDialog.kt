@@ -4,6 +4,7 @@ import com.newoether.agora.presentation.advancedMaxTokensPresets
 import com.newoether.agora.presentation.validGenerationParameters
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -27,6 +28,8 @@ fun AdvancedSettingsDialog(
     onDismiss: () -> Unit
 ) {
     var contextWindow by remember { mutableStateOf(overrides.contextWindow?.let(ContextBudget::normalize)) }
+    var contextFollowServer by remember { mutableStateOf(overrides.contextFollowServer) }
+    var contextInput by remember { mutableStateOf(overrides.contextWindow?.toString().orEmpty()) }
     var temperature by remember { mutableStateOf(overrides.temperature) }
     var maxTokens by remember { mutableStateOf(overrides.maxTokens) }
     var topP by remember { mutableStateOf(overrides.topP) }
@@ -35,6 +38,7 @@ fun AdvancedSettingsDialog(
 
     fun currentSettings() = overrides.copy(
         contextWindow = contextWindow,
+        contextFollowServer = contextFollowServer,
         temperature = temperature,
         maxTokens = maxTokens,
         topP = topP,
@@ -53,15 +57,30 @@ fun AdvancedSettingsDialog(
                 val fmt2: (Float) -> String = { v -> String.format(Locale.US, "%.2f", v) }
                 val gDefaults = globalDefaults
 
-                // Context Window
+                com.newoether.agora.ui.settings.SettingsChoiceItem(
+                    titleRes = R.string.owu_context_mode, descRes = R.string.owu_context_mode_desc,
+                    icon = androidx.compose.material.icons.Icons.Rounded.Memory,
+                    selected = contextFollowServer?.let { if (it) "server" else "custom" } ?: "global",
+                    choices = listOf("global" to R.string.owu_follow_global, "server" to R.string.owu_follow_server, "custom" to R.string.owu_custom),
+                    onSelect = { contextFollowServer = when (it) { "server" -> true; "custom" -> false; else -> null } },
+                )
+                OutlinedTextField(
+                    value = contextInput, onValueChange = { contextInput = it; contextWindow = ContextBudget.parse(it); if (contextWindow != null) contextFollowServer = false },
+                    label = { Text(stringResource(R.string.owu_context_custom)) },
+                    placeholder = { Text(gDefaults.contextWindow?.toString().orEmpty()) },
+                    supportingText = { Text(stringResource(R.string.owu_context_input_hint)) },
+                    isError = contextInput.isNotBlank() && ContextBudget.parse(contextInput) == null,
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                )
+                // The existing slider supplies shortcuts; the text input preserves exact values.
                 AdvancedParamRow(
                     label = stringResource(R.string.context_window),
                     value = contextWindow?.let(ContextBudget::normalize),
                     defaultVal = gDefaults.contextWindow?.let(ContextBudget::normalize),
                     presets = ContextBudget.PRESETS,
                     format = ContextBudget::compactLabel,
-                    onChange = { contextWindow = it },
-                    onReset = { contextWindow = null }
+                    onChange = { contextWindow = it; contextInput = it.toString(); contextFollowServer = false },
+                    onReset = { contextWindow = null; contextInput = ""; contextFollowServer = null }
                 )
                 // Temperature
                 AdvancedParamRow(
@@ -118,14 +137,14 @@ fun AdvancedSettingsDialog(
         confirmButton = {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = {
-                    contextWindow = null; temperature = null; maxTokens = null
+                    contextWindow = null; contextInput = ""; contextFollowServer = null; temperature = null; maxTokens = null
                     topP = null; frequencyPenalty = null; presencePenalty = null
                 }) { Text(stringResource(R.string.gen_reset)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.provider_cancel))
                     }
-                    TextButton(enabled = validGenerationParameters(currentSettings()), onClick = { onSave(currentSettings()) }) {
+                    TextButton(enabled = (contextInput.isBlank() || ContextBudget.parse(contextInput) != null) && validGenerationParameters(currentSettings()), onClick = { onSave(currentSettings()) }) {
                         Text(stringResource(R.string.provider_save))
                     }
                 }

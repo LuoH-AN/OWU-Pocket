@@ -21,6 +21,15 @@ internal suspend fun SettingsManager.initializeOpenWebUi() {
         prefs.remove(ACTIVE_EMBEDDING_MODEL_ID)
         prefs[ENABLED_MODELS] = prefs[ENABLED_MODELS].orEmpty().filter { it.startsWith("$OPEN_WEB_UI_ID:") }.toSet()
         if (prefs[SELECTED_MODEL]?.startsWith("$OPEN_WEB_UI_ID:") == false) prefs.remove(SELECTED_MODEL)
+        val cleaned = booleanPreferencesKey("owu_prompt_defaults_v2")
+        if (prefs[cleaned] != true) {
+            val prompts = Json.decodeFromString<List<SystemPromptEntry>>(prefs[SYSTEM_PROMPTS_JSON] ?: "[]")
+            val kept = prompts.filterNot { DefaultSystemPrompt.isUnmodifiedBuiltIn(it) || it.id.startsWith("owu-knowledge-") }
+            val follow = SystemPromptEntry(id = "owu-follow-server", title = context.getString(com.newoether.agora.R.string.owu_follow_server))
+            prefs[SYSTEM_PROMPTS_JSON] = Json.encodeToString(listOf(follow) + kept)
+            if (prefs[ACTIVE_SYSTEM_PROMPT_ID] == null || kept.none { it.id == prefs[ACTIVE_SYSTEM_PROMPT_ID] }) prefs[ACTIVE_SYSTEM_PROMPT_ID] = follow.id
+            prefs[cleaned] = true
+        }
         val initialized = booleanPreferencesKey("open_web_ui_initialized_v1")
         if (prefs[initialized] == true) return@edit
         val customs = Json.decodeFromString<List<CustomProviderConfig>>(prefs[CUSTOM_PROVIDERS_JSON] ?: "[]")

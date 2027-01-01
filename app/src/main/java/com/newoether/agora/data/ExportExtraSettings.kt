@@ -50,6 +50,7 @@ object ExportExtraSettings {
             val legacyBudgetTokens = ThinkingLevels.legacyBudgetTokens(s["thinkingLevel"]?.jsonPrimitive?.contentOrNull)
             val cs = ConversationSettings(
                 contextWindow = s["contextWindow"]?.jsonPrimitive?.int,
+                contextFollowServer = s["contextFollowServer"]?.jsonPrimitive?.boolean,
                 temperature = s["temperature"]?.jsonPrimitive?.float,
                 maxTokens = s["maxTokens"]?.jsonPrimitive?.int,
                 topP = s["topP"]?.jsonPrimitive?.float,

@@ -244,6 +244,9 @@ object DefaultSystemPrompt {
                 entry.sameTemplateAs(versionBeforeHtmlFileEmbedGuidanceForMigration()) ||
                 entry.sameTemplateAs(versionBeforeHtmlModesGuidanceForMigration()))
 
+    internal fun isUnmodifiedBuiltIn(entry: SystemPromptEntry): Boolean =
+        entry.title in BUILT_IN_TITLES && (entry.sameTemplateAs(create()) || isUnmodifiedPreviousVersion(entry))
+
     private fun SystemPromptEntry.sameTemplateAs(other: SystemPromptEntry): Boolean =
         resolvedSystemItems.sameTemplateItems(other.resolvedSystemItems) &&
             resolvedUserItems.sameTemplateItems(other.resolvedUserItems) &&

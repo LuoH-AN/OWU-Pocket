@@ -49,6 +49,7 @@ internal object PortableSettingsArchive {
         putEncoded("enabledModels", sm.enabledModels.first())
         putEncoded("modelAliases", sm.modelAliases.first())
         putEncoded("modelProviderNames", sm.modelProviderNames.first())
+        put("contextFollowServer", JsonPrimitive(sm.contextFollowServer.first()))
         put("contextTokenBudget", JsonPrimitive(sm.maxContextWindow.first()))
         put("visualizeContextRollout", JsonPrimitive(sm.visualizeContextRollout.first()))
         put("contextCompactEnabled", JsonPrimitive(sm.contextCompactEnabled.first()))
@@ -294,6 +295,7 @@ internal object PortableSettingsArchive {
             )
         }
 
+        (obj["contextFollowServer"] as? JsonPrimitive)?.booleanOrNull?.let { sm.saveContextFollowServer(it) }
         (obj.int("contextTokenBudget") ?: obj.int("maxContextWindow"))
             ?.let { sm.saveMaxContextWindow(it) }
         obj.boolean("visualizeContextRollout")?.let { sm.saveVisualizeContextRollout(it) }

@@ -105,6 +105,8 @@ class SettingsRepository(
     val activeApiKeyIds: StateFlow<Map<String, String>> = publication.hot(settingsManager.activeApiKeyIds, emptyMap())
     val systemPrompts: StateFlow<List<SystemPromptEntry>> = publication.hot(settingsManager.systemPrompts, emptyList())
     val activeSystemPromptId: StateFlow<String?> = publication.hot(settingsManager.activeSystemPromptId, null)
+    val contextFollowServer = publication.hot(settingsManager.contextFollowServer, true)
+    fun setContextFollowServer(value: Boolean) = scope.launch { settingsManager.saveContextFollowServer(value) }
     val maxContextWindow: StateFlow<Int> =
         publication.hot(settingsManager.maxContextWindow, ContextBudget.DEFAULT_TOKENS)
     val visualizeContextRollout: StateFlow<Boolean> = publication.hot(settingsManager.visualizeContextRollout, false)
@@ -336,6 +338,10 @@ class SettingsRepository(
     }
 
     // System prompts
+    internal suspend fun replaceSystemPromptsAndAwait(entries: List<SystemPromptEntry>) {
+        settingsManager.systemPromptStore.update { entries }
+        systemPrompts.first { it == entries }
+    }
     fun addSystemPrompt(
         title: String,
         systemItems: List<PromptTemplateItem>,
@@ -763,6 +769,7 @@ class SettingsRepository(
 
     suspend fun saveAvailableModels(provider: String, models: List<String>) = settingsManager.saveAvailableModels(provider, models)
     suspend fun saveCustomModels(models: Set<String>) = settingsManager.saveCustomModels(models)
+    suspend fun synchronizeOwuModelNames(names: Map<String, String>, legacyNames: Map<String, String>) = settingsManager.synchronizeOwuModelNames(names, legacyNames)
     suspend fun saveModelAliases(aliases: Map<String, String>) = settingsManager.saveModelAliases(aliases)
     suspend fun updateStoredModelAlias(modelId: String, alias: String) =
         settingsManager.updateModelAlias(modelId, alias)

@@ -61,7 +61,10 @@ fun PromptEditDialog(
     title: String,
     initialPrompt: String,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit
+    onSave: (String) -> Unit,
+    validate: (String) -> Boolean = { true },
+    hint: String? = null,
+    singleLine: Boolean = false,
 ) {
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     AlertDialog(
@@ -75,15 +78,18 @@ fun PromptEditDialog(
                 onValueChange = { draft = it },
                 label = { Text(stringResource(R.string.prompt_content)) },
                 shape = RoundedCornerShape(16.dp),
-                minLines = 6,
-                maxLines = 12,
+                minLines = if (singleLine) 1 else 6,
+                maxLines = if (singleLine) 1 else 12,
+                singleLine = singleLine,
+                isError = !validate(draft),
+                supportingText = hint?.let { { Text(it) } },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp)
             )
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = validate(draft), onClick = {
                 onSave(draft)
                 onDismiss()
             }) {

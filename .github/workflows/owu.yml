@@ -7,6 +7,11 @@ on:
       - '.github/workflows/owu-ui.yml'
       - '.github/workflows/owu-signing.yml'
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Run tests and build without publishing a Nightly
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -30,6 +35,7 @@ jobs:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
       - uses: gradle/actions/setup-gradle@v4
       - name: Restore permanent APK signing key
+        if: ${{ !inputs.verify_only }}
         env:
           OWU_SIGNING_KEYSTORE_BASE64: ${{ secrets.OWU_SIGNING_KEYSTORE_BASE64 }}
         run: |
@@ -47,8 +53,21 @@ jobs:
       - name: Run focused OWU regression tests
         run: |
           bash gradlew -PopenWebUiPrebuiltRuntime :data:database:testDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.data.local.ChatMessageReadTest' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
-          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.owu.OwuProtocolTest.encryptedContentErrorKeepsTheUpstreamMessageAndCode' --tests 'com.newoether.agora.owu.OwuProtocolTest.jsonEncodedSocketErrorIsDecodedWithoutChangingItsPayload' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.owu.*' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          bash gradlew -PopenWebUiPrebuiltRuntime :core:model:testDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.model.ContextBudgetTest' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Verify ARM64 build
+        if: ${{ inputs.verify_only }}
+        run: bash gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OWU-regression-results
+          path: |
+            app/build/test-results/
+            core/model/build/test-results/
+          if-no-files-found: ignore
       - name: Build ARM64 APK
+        if: ${{ !inputs.verify_only }}
         env:
           OWU_SIGNING_STORE_FILE: ${{ runner.temp }}/owu-release.jks
           OWU_SIGNING_PASSWORD: ${{ secrets.OWU_SIGNING_PASSWORD }}
@@ -57,6 +76,7 @@ jobs:
           nightly_version="$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiNightlyVersion="$nightly_version" -PopenWebUiVersionCode="$((1000 + GITHUB_RUN_NUMBER))" :app:assembleFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Publish a separate Nightly with a direct APK download
+        if: ${{ !inputs.verify_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

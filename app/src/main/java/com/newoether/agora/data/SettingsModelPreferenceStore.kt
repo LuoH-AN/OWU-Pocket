@@ -163,7 +163,20 @@ internal class SettingsModelPreferenceStore(
 
     val modelAliases: Flow<Map<String, String>> = dataStore.data.map { pref ->
         val jsonStr = pref[MODEL_ALIASES_JSON] ?: "{}"
-        try { json.decodeFromString<Map<String, String>>(jsonStr) } catch (e: Exception) { emptyMap() }
+        val server = runCatching { json.decodeFromString<Map<String, String>>(pref[androidx.datastore.preferences.core.stringPreferencesKey("owu_model_names")] ?: "{}") }.getOrDefault(emptyMap())
+        server + runCatching { json.decodeFromString<Map<String, String>>(jsonStr) }.getOrDefault(emptyMap())
+    }
+
+    suspend fun synchronizeOwuModelNames(names: Map<String, String>, legacyNames: Map<String, String>) {
+        dataStore.edit { prefs ->
+            val key = androidx.datastore.preferences.core.stringPreferencesKey("owu_model_names")
+            val previous = json.decodeFromString<Map<String, String>>(prefs[key] ?: "{}")
+            val aliases = json.decodeFromString<Map<String, String>>(prefs[MODEL_ALIASES_JSON] ?: "{}").toMutableMap()
+            // Migrate only old automatically inserted names. Subsequent refreshes never write aliases.
+            names.keys.filter { it !in previous && aliases[it] == legacyNames[it] }.forEach { aliases.remove(it) }
+            prefs[MODEL_ALIASES_JSON] = json.encodeToString(aliases)
+            prefs[key] = json.encodeToString(previous + names)
+        }
     }
 
     val apiKeys: Flow<List<ApiKeyEntry>> = dataStore.data.map { pref ->

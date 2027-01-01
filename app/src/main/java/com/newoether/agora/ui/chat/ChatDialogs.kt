@@ -307,6 +307,7 @@ internal fun ChatAdvancedSettingsDialog(
     val conversationSettings by viewModel.settings.conversationSettings.collectAsState()
     val pendingConversationSettings by viewModel.pendingConversationSettings.collectAsState()
     val maxContextWindow by viewModel.settings.maxContextWindow.collectAsState()
+    val contextFollowServer by viewModel.settings.contextFollowServer.collectAsState()
     val defaultTemperature by viewModel.settings.defaultTemperature.collectAsState()
     val defaultMaxTokens by viewModel.settings.defaultMaxTokens.collectAsState()
     val defaultTopP by viewModel.settings.defaultTopP.collectAsState()
@@ -320,7 +321,7 @@ internal fun ChatAdvancedSettingsDialog(
         currentId?.let(conversationSettings::get) ?: ConversationSettings()
     }
     val defaults = ConversationSettings(
-        contextWindow = maxContextWindow,
+        contextWindow = maxContextWindow, contextFollowServer = contextFollowServer,
         temperature = defaultTemperature,
         maxTokens = defaultMaxTokens,
         topP = defaultTopP,

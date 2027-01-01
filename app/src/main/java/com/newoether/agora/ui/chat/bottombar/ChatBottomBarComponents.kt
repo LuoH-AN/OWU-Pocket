@@ -275,6 +275,7 @@ internal fun ComposerModelMenuItem(displayText: String, selected: Boolean, enabl
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ComposerContextIndicator(
+    estimated: Boolean = true,
     estimatedTokens: Int?,
     tokenBudget: Int?,
     compactThresholdPercent: Int = 90,
@@ -347,6 +348,8 @@ internal fun ComposerContextIndicator(
                         Text(text = usagePercent, style = MaterialTheme.typography.titleSmall)
                     }
                 }
+                Text(stringResource(if (estimated) R.string.owu_context_estimated else R.string.owu_context_reported),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ContextCompositionBar(
                     systemPromptTokens = systemPromptTokens,
                     toolTokens = toolTokens,

@@ -5,17 +5,22 @@ import kotlinx.serialization.json.*
 import java.net.URLDecoder
 
 @Serializable
-data class OwuExecutionSettings(val machineId: String = "", val directory: String = "", val toolIds: List<String>? = null) {
-    fun patch(): JsonObject = JsonObject(buildMap {
+data class OwuExecutionSettings(val machineId: String = "", val directory: String = "", val toolIds: List<String>? = null, val knowledgeIds: List<String>? = null) {
+    fun patch(existingFiles: JsonArray = JsonArray(emptyList())): JsonObject = JsonObject(buildMap {
         put("machine_id", machineId.j())
         put("working_directory", (directory.takeIf { machineId.isNotBlank() } ?: "").j())
         toolIds?.let { put("tool_ids", JsonArray(it.map(String::j))) }
+        knowledgeIds?.let { selected ->
+            val files = existingFiles.filterNot { (it as? JsonObject)?.string("type") == "collection" }
+            put("files", JsonArray(files + selected.distinct().map { id -> jsonObject("type" to "collection".j(), "id" to id.j()) }))
+        }
     })
 
     companion object {
         fun fromChat(stored: JsonObject, defaults: JsonObject) = OwuExecutionSettings(
             stored.string("machine_id"), stored.string("working_directory"),
             ((stored["tool_ids"] as? JsonArray) ?: defaults.array("tool_ids")).map { it.jsonPrimitive.content },
+            stored.array("files").mapNotNull { (it as? JsonObject)?.takeIf { file -> file.string("type") == "collection" }?.string("id") }.takeIf { stored["files"] is JsonArray },
         )
     }
 }
@@ -28,4 +33,17 @@ internal fun OwuChoice.availableForMachine(machine: String): Boolean {
         runCatching { URLDecoder.decode(id.split(':').getOrNull(1).orEmpty(), "UTF-8") }.getOrDefault("")
     }
     return machine.isNotBlank() && owner == machine
+}
+
+/** Agent source comes from explicit OWU metadata, never guessed from an ordinary model ID. */
+internal fun OwuChoice.displayName(): String {
+    val provider = raw.obj("agent").string("provider")
+    if (provider.isBlank()) return name
+    val source = when (provider.lowercase()) {
+        "codex" -> "Codex"
+        "telegram" -> "Telegram"
+        "claude-code" -> "Claude Code"
+        else -> provider
+    }
+    return if (name.contains(source, ignoreCase = true)) name else "$name · $source"
 }

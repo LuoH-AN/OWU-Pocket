@@ -120,6 +120,7 @@ internal fun decodeEncryptedShellDevices(preferences: Preferences, json: Json): 
 data class ConversationSettings(
     /** Provider-visible conversation token budget. Values <=100 are legacy message windows. */
     val contextWindow: Int? = null,
+    val contextFollowServer: Boolean? = null,
     val temperature: Float? = null,
     val maxTokens: Int? = null,
     val topP: Float? = null,
@@ -140,7 +141,7 @@ data class ConversationSettings(
     /** Tool groups this conversation hides from the model. Null means every group stays on. */
     val disabledToolGroups: Set<String>? = null,
 ) {
-    fun isAllNull() = contextWindow == null && temperature == null && maxTokens == null && topP == null
+    fun isAllNull() = contextFollowServer == null && contextWindow == null && temperature == null && maxTokens == null && topP == null
         && frequencyPenalty == null && presencePenalty == null
         && codeExecutionEnabled == null && googleSearchEnabled == null
         && openAiWebSearchEnabled == null && thinkingEnabled == null

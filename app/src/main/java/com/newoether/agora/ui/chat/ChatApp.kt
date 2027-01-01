@@ -190,7 +190,9 @@ fun ChatApp(
         viewModel.requestConversationContext(currentConversationId, currentConversation?.selectedBranchesJson, selectedModel, conversationControls.contextWindow)
     }
     val contextProjectionReady = contextProjection.completed && !contextProjection.loading && !contextProjection.failed && contextProjection.conversationId == currentConversationId && contextProjection.selectedBranchesJson == currentConversation?.selectedBranchesJson
-    val contextUsage = contextProjection.usage ?: com.newoether.agora.api.util.ContextWindowUsage(0, conversationControls.contextWindow, 0, false)
+    val serverContextUsages by viewModel.openWebUi.contextUsage.collectAsState()
+    val localContextUsage = contextProjection.usage ?: com.newoether.agora.api.util.ContextWindowUsage(0, conversationControls.contextWindow, 0, false)
+    val contextUsage = serverContextUsages[currentConversationId]?.projection(localContextUsage) ?: localContextUsage
     val blurEffectsEnabled by viewModel.settings.blurEffectsEnabled.collectAsState()
     val stickToBottom by viewModel.settings.stickToBottom.collectAsState()
     val reduceMotion = motionPolicy.reduceMotion
@@ -766,6 +768,8 @@ fun ChatApp(
                         compactDefaultPrompt = compactPrompt,
                         compactDefaultRetainCount = compactRetainCount,
                         contextEstimatedTokens = contextUsage.estimatedTokenCount,
+                        contextEstimated = serverContextUsages[currentConversationId]?.estimated ?: true,
+                        contextShowBreakdown = serverContextUsages[currentConversationId] == null,
                         contextTokenBudget = contextUsage.tokenBudget,
                         contextCompactThresholdPercent = compactThresholdPercent,
                         contextCompactEnabled = compactEnabled,

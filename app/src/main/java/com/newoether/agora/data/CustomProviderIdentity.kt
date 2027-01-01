@@ -483,7 +483,7 @@ fun modelDisplayName(
     showProviderName: Boolean,
 ): String {
     val alias = modelAliasDisplayName(modelId, aliases, customProviders)
-    if (!showProviderName) return alias
+    if (!showProviderName || ModelId.parse(modelId).providerName == OPEN_WEB_UI_ID) return alias
     val parsed = ModelId.parse(modelId)
     return "$alias (${providerDisplayName(parsed.providerName, customProviders)})"
 }
@@ -494,6 +494,7 @@ fun modelDisplayName(
  */
 fun providerNameShownByDefault(modelId: String): Boolean {
     val provider = ModelId.parse(modelId).providerName
+    if (provider == OPEN_WEB_UI_ID) return false
     return provider !in BUILT_IN_REMOTE_PROVIDERS && provider != Constants.PROVIDER_LOCAL
 }
 

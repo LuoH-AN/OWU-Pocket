@@ -60,6 +60,12 @@ class SettingsManager(internal val context: Context) {
     val maxContextWindow: Flow<Int> = context.dataStore.data.map { preferences ->
         ContextBudget.normalize(preferences[CONTEXT_TOKEN_BUDGET]?.toIntOrNull() ?: preferences[MAX_CONTEXT_WINDOW]?.toIntOrNull())
     }
+    val contextFollowServer: Flow<Boolean> = context.dataStore.data.map {
+        it[androidx.datastore.preferences.core.booleanPreferencesKey("owu_context_follow_server")] ?: true
+    }
+    suspend fun saveContextFollowServer(value: Boolean) {
+        context.dataStore.edit { it[androidx.datastore.preferences.core.booleanPreferencesKey("owu_context_follow_server")] = value }
+    }
     val visualizeContextRollout: Flow<Boolean> = context.dataStore.data.map { it[VISUALIZE_CONTEXT_ROLLOUT] ?: false }
     val contextCompactEnabled: Flow<Boolean> = context.dataStore.data.map {
         it[CONTEXT_COMPACT_ENABLED] ?: DEFAULT_CONTEXT_COMPACT_ENABLED
@@ -313,6 +319,7 @@ class SettingsManager(internal val context: Context) {
     suspend fun saveEnabledModels(models: Set<String>) =
         modelPreferenceStore.saveEnabledModels(models)
 
+    suspend fun synchronizeOwuModelNames(names: Map<String, String>, legacyNames: Map<String, String>) = modelPreferenceStore.synchronizeOwuModelNames(names, legacyNames)
     suspend fun saveModelAliases(aliases: Map<String, String>) =
         modelPreferenceStore.saveModelAliases(aliases)
 

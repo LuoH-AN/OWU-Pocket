@@ -210,6 +210,7 @@ class GenerationRequestBuilder(
         overrides: ConversationSettings,
     ): ConversationSettings {
         return ConversationSettings(
+            contextFollowServer = overrides.contextFollowServer ?: settings.contextFollowServer.value,
             contextWindow = ContextBudget.normalize(
                 overrides.contextWindow ?: settings.maxContextWindow.value
             ),
@@ -363,7 +364,7 @@ class GenerationRequestBuilder(
             )
         }
         val automaticCompact = AutomaticCompactConfig(
-            enabled = settings.contextCompactEnabled.value,
+            enabled = settings.contextCompactEnabled.value && providerName != com.newoether.agora.data.OPEN_WEB_UI_NAME,
             thresholdPercent = settings.contextCompactThresholdPercent.value,
             request = CompactRequest(
                 model = compactModel,
@@ -530,6 +531,8 @@ class GenerationRequestBuilder(
             modelId = apiModelId,
             apiKey = activeKey,
             effectiveSystemPrompt = resolvedSystemPrompt,
+            remoteContextBudget = if (effectiveSettings.contextFollowServer == true) null else ContextBudget.normalize(effectiveSettings.contextWindow ?: settings.maxContextWindow.value),
+            remoteCompactPercent = settings.contextCompactThresholdPercent.value,
             maxContextWindow = ContextBudget.normalize(
                 effectiveSettings.contextWindow ?: settings.maxContextWindow.value
             ),
@@ -747,7 +750,7 @@ class GenerationRequestBuilder(
             phoneMaxScreenshots = phoneMaxScreenshots,
         )
         ProviderRequestInput(
-            messages = prepareMessages(
+            messages = if (providerRegistry.providerForModel(activeModel) == com.newoether.agora.data.OPEN_WEB_UI_NAME && providerConfig.remoteContextBudget == null) projectedMessages else prepareMessages(
                 projectedMessages,
                 providerTokenBudget,
                 includeAssistantReasoning = providerConfig.includeAssistantReasoning,

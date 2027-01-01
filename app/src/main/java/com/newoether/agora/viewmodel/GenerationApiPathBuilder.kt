@@ -121,6 +121,8 @@ internal class GenerationApiPathBuilder(
                     replayReasoningInHistory = config.replayReasoningInHistory,
                     systemPrompt = config.effectiveSystemPrompt,
                     maxContextWindow = providerTokenBudget,
+                    remoteContextBudget = config.remoteContextBudget,
+                    remoteCompactPercent = config.remoteCompactPercent,
                     codeExecutionEnabled = config.codeExecutionEnabled,
                     googleSearchEnabled = config.googleSearchEnabled,
                     thinkingEnabled = config.thinkingEnabled,

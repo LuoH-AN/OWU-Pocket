@@ -43,6 +43,8 @@ data class GenerationConfig(
      */
     val rejectToolCalls: Boolean = false,
     val maxContextWindow: Int = ContextBudget.DEFAULT_TOKENS,
+    val remoteContextBudget: Int? = null,
+    val remoteCompactPercent: Int = 90,
     val codeExecutionEnabled: Boolean,
     val googleSearchEnabled: Boolean,
     val thinkingEnabled: Boolean,

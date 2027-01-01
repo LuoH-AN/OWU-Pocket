@@ -272,6 +272,8 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory("voice", R.string.settings_voice, R.string.settings_voice_desc, VoiceWaveformIcon),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_tools, items = listOf(
+        SettingsCategory("owutools", R.string.tools, R.string.owu_tools_desc, Icons.Rounded.Extension),
+        SettingsCategory("functions", R.string.owu_functions, R.string.owu_functions_desc, Icons.Rounded.Code),
         SettingsCategory("websearch", R.string.settings_web_search, R.string.settings_web_search_desc, Icons.Rounded.Language),
         SettingsCategory("search", R.string.search_title, R.string.search_desc, Icons.Rounded.Search),
         SettingsCategory("shell", R.string.shell_title, R.string.shell_desc, Icons.Rounded.Terminal),
@@ -295,6 +297,7 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory("sync", R.string.peer_title, R.string.peer_desc, SyncDesktopIcon),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_memory_data, items = listOf(
+        SettingsCategory("knowledge", R.string.owu_knowledge, R.string.owu_knowledge_scope_desc, Icons.Rounded.Folder),
         SettingsCategory("memory", R.string.settings_memory, R.string.settings_memory_desc, Icons.Rounded.Description),
         SettingsCategory("diagnostics", R.string.owu_diagnostics, R.string.owu_diagnostics_description, Icons.Rounded.BugReport),
         SettingsCategory("skills", R.string.settings_skills, R.string.settings_skills_desc, Icons.Rounded.Extension),

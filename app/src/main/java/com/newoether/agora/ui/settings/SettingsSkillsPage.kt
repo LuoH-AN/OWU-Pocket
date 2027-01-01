@@ -532,122 +532,21 @@ fun SettingsSkillsPage(
     }
 
     showFileEditor?.let { fileName ->
-        var editFileName by remember {
-            mutableStateOf(fileName.removeSuffix(".md"))
-        }
-        var editDescription by remember {
-            mutableStateOf(fileEditorDescription)
-        }
-        var editContent by remember {
-            mutableStateOf(fileEditorContent)
-        }
-
-        AlertDialog(
-            modifier = Modifier.clearFocusOnTap(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = {
-                if (!skillOperationInFlight) {
-                    showFileEditor = null
-                    fileEditorContent = ""
-                    fileEditorDescription = ""
-                }
-            },
-            title = {
-                Text(
-                    stringResource(R.string.skills_edit),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = editFileName,
-                        onValueChange = { editFileName = it },
-                        label = { Text(stringResource(R.string.skills_name)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = editDescription,
-                        onValueChange = { editDescription = it },
-                        label = {
-                            Text(stringResource(R.string.skills_description))
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = editContent,
-                        onValueChange = { editContent = it },
-                        label = { Text(stringResource(R.string.skills_content)) },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 200.dp, max = 400.dp),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (!skillOperationInFlight) {
-                            val contentSnapshot = editContent
-                            val descriptionSnapshot = editDescription
-                            val editedName = editFileName.trim()
-                            val newName = editedName.takeIf {
-                                it != fileName.removeSuffix(".md")
-                            }
-                            skillOperationInFlight = true
-                            scope.launch {
-                                val saved = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        viewModel.skillManager.editFile(
-                                            name = fileName,
-                                            content = contentSnapshot,
-                                            newName = newName,
-                                            description = descriptionSnapshot,
-                                        )
-                                        viewModel.skillManager.listFiles()
-                                    }
-                                }
-                                saved.onSuccess { files ->
-                                    skillFiles = files
-                                    showFileEditor = null
-                                    fileEditorContent = ""
-                                    fileEditorDescription = ""
-                                }.onFailure { error ->
-                                    reportSkillFailure(
-                                        "Unable to save skill file",
-                                        error,
-                                    )
-                                }
-                                skillOperationInFlight = false
-                            }
-                        }
-                    },
-                    enabled =
-                        !skillOperationInFlight && editFileName.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.provider_save))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showFileEditor = null
-                        fileEditorContent = ""
-                        fileEditorDescription = ""
-                    },
-                    enabled = !skillOperationInFlight,
-                ) {
-                    Text(stringResource(R.string.provider_cancel))
+        SkillFileEditor(
+            title = stringResource(R.string.skills_edit), initialName = fileName.removeSuffix(".md"),
+            initialDescription = fileEditorDescription, initialContent = fileEditorContent,
+            busy = skillOperationInFlight,
+            onDismiss = { showFileEditor = null; fileEditorContent = ""; fileEditorDescription = "" },
+            onSave = { name, description, content, _ ->
+                skillOperationInFlight = true
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { runCatching {
+                        viewModel.skillManager.editFile(fileName, content, name.takeIf { it != fileName.removeSuffix(".md") }, description)
+                        viewModel.skillManager.listFiles()
+                    } }
+                    saved.onSuccess { skillFiles = it; showFileEditor = null; fileEditorContent = ""; fileEditorDescription = "" }
+                        .onFailure { reportSkillFailure("Unable to save skill file", it) }
+                    skillOperationInFlight = false
                 }
             },
         )

@@ -152,6 +152,8 @@ internal fun ChatBottomBar(
     compactDefaultPrompt: String = "",
     compactDefaultRetainCount: Int = 6,
     contextEstimatedTokens: Int = 0,
+    contextEstimated: Boolean = true,
+    contextShowBreakdown: Boolean = true,
     contextTokenBudget: Int = ContextBudget.DEFAULT_TOKENS,
     contextCompactThresholdPercent: Int = 90,
     contextCompactEnabled: Boolean = true,
@@ -426,6 +428,8 @@ internal fun ChatBottomBar(
 
                 ComposerContextIndicator(
                     estimatedTokens = contextEstimatedTokens,
+                    estimated = contextEstimated,
+                    showBreakdown = contextShowBreakdown,
                     tokenBudget = contextTokenBudget,
                     compactThresholdPercent = contextCompactThresholdPercent,
                     compactEnabled = contextCompactEnabled,
