@@ -65,11 +65,11 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             item(key = id) {
                 SettingsGroupRow(index, filtered.size) {
                     SettingsItem(headlineContent = { Text(modelAliasDisplayName(id, aliases, providers)) },
-                        leadingContent = { RadioButton(selected == id, { viewModel.setActiveModel(id) }, enabled = !busy) },
+                        leadingContent = { RadioButton(selected == id, { viewModel.setActiveModel(id) }, enabled = !busy && id in enabled) },
                         trailingContent = {
                             IconButton(onClick = { editing = id }, enabled = !busy) { Icon(Icons.Rounded.Edit, stringResource(R.string.provider_edit)) }
                             Switch(id in enabled, { checked -> viewModel.settings.setEnabledModels(if (checked) enabled + id else enabled - id) }, enabled = !busy)
-                        }, modifier = Modifier.clickable(enabled = !busy) { viewModel.setActiveModel(id) })
+                        }, modifier = Modifier.clickable(enabled = !busy && id in enabled) { viewModel.setActiveModel(id) })
                 }
             }
         }
