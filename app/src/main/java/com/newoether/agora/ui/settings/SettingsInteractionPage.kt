@@ -29,6 +29,7 @@ fun SettingsInteractionPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         onEnabledChange = viewModel.settings::setAskUserEnabled,
         onTimeoutChange = viewModel.settings::setAskUserTimeoutMinutes,
         onBack = onBack,
+        interactionPreferences = { OwuInteractionPreferences(viewModel) },
     )
 }
 
@@ -39,6 +40,7 @@ internal fun SettingsInteractionContent(
     onEnabledChange: (Boolean) -> Unit,
     onTimeoutChange: (Int) -> Unit,
     onBack: () -> Unit,
+    interactionPreferences: @Composable () -> Unit = {},
 ) {
     val scrollState = rememberSettingsScrollState()
     CollapsingSettingsScaffold(
@@ -47,6 +49,7 @@ internal fun SettingsInteractionContent(
         scrollState = scrollState,
     ) {
         SettingsGroupColumn {
+            interactionPreferences()
             SettingsGroup(
                 title = stringResource(R.string.settings_interaction),
                 items = buildList {

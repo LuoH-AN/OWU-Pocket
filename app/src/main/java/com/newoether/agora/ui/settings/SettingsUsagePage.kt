@@ -95,7 +95,7 @@ import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-private enum class UsageMetric { TOKENS, REQUESTS }
+internal enum class UsageMetric { TOKENS, REQUESTS }
 
 /**
  * Settings > Usage: request-time ledger figures. A daily heatmap, all-time overview cards, then a
@@ -297,13 +297,14 @@ fun SettingsUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
 
 /** Segmented bar plus legend of one breakdown. Shares beyond [MAX_SHARES] fold into "Other". */
 @Composable
-private fun ShareGroup(
+internal fun ShareGroup(
     title: String,
     shares: List<UsageShare>?,
     label: (String) -> String,
     format: (Long) -> String,
     percent: (Double) -> String,
     alpha: Float,
+    countLabel: String? = null,
 ) {
     val colors = statsSegmentColors()
     val otherColor = MaterialTheme.colorScheme.outlineVariant
@@ -328,7 +329,7 @@ private fun ShareGroup(
                 // is the card's headline, so it is set larger than the legend values.
                 Column {
                     Text(
-                        stringResource(R.string.usage_total_tokens),
+                        countLabel ?: stringResource(R.string.usage_total_tokens),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -337,7 +338,7 @@ private fun ShareGroup(
                         StatsPlaceholder(112.dp, 30.dp, Modifier.padding(vertical = 2.dp))
                     } else {
                         Text(
-                            format(totalTokens),
+                            format(if (countLabel == null) totalTokens else all.sumOf(weightOf)),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -359,7 +360,7 @@ private fun ShareGroup(
                     Box(
                         Modifier.fillMaxWidth().height(12.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(statsShimmerBrush()),
+                            .background(if (shares == null) statsShimmerBrush() else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.surfaceVariant)),
                     )
                 } else {
                     SegmentedBar(
@@ -382,7 +383,7 @@ private fun ShareGroup(
 }
 
 @Composable
-private fun UsageBarChart(
+internal fun UsageBarChart(
     bars: List<UsageBar>,
     today: LocalDate,
     locale: Locale,
@@ -581,13 +582,14 @@ private fun UsageBarChart(
 }
 
 @Composable
-private fun UsageHeatmap(
+internal fun UsageHeatmap(
     days: Map<LocalDate, UsageDay>,
     today: LocalDate,
     metric: UsageMetric,
     locale: Locale,
     format: (Long) -> String,
     refreshing: Boolean,
+    messageCounts: Boolean = false,
 ) {
     val firstDay: DayOfWeek = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
     val endWeekStart = today.with(TemporalAdjusters.previousOrSame(firstDay))
@@ -755,7 +757,7 @@ private fun UsageHeatmap(
         val value = valueOf(days[shown], metric)
         Text(
             pluralStringResource(
-                if (metric == UsageMetric.TOKENS) R.plurals.usage_day_tokens else R.plurals.usage_day_requests,
+                if (metric == UsageMetric.TOKENS) R.plurals.usage_day_tokens else if (messageCounts) R.plurals.owu_usage_day_messages else R.plurals.usage_day_requests,
                 value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 dateText,
                 format(value),

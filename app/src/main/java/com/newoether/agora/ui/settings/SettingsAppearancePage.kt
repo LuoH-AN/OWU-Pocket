@@ -390,29 +390,7 @@ fun SettingsAppearancePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                                 }
                             )
                         }
-                        add {
-                            SettingsItem(
-                                headlineContent = { Text(stringResource(R.string.haptic_feedback)) },
-                                supportingContent = { Text(stringResource(R.string.haptic_feedback_desc)) },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Rounded.Vibration,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                                trailingContent = {
-                                    Switch(
-                                        checked = hapticsEnabled,
-                                        onCheckedChange = { viewModel.settings.setHapticsEnabled(it) }
-                                    )
-                                },
-                                modifier = Modifier.clickable {
-                                    viewModel.settings.setHapticsEnabled(!hapticsEnabled)
-                                }
-                            )
-                        }
+
                     }
                 )
 

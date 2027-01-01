@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -190,10 +192,17 @@ internal fun StatsCardGrid(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        val rows = cards.chunked(2)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale
+        val columns = when {
+            maxWidth < 300.dp || fontScale > 1.25f && maxWidth < 420.dp -> 1
+            maxWidth >= 680.dp && cards.size % 3 == 0 -> 3
+            else -> 2
+        }
+        val rows = cards.chunked(columns)
         val alpha = statsStaleAlpha(stale)
         rows.forEachIndexed { rowIndex, row ->
             if (rowIndex > 0) Spacer(Modifier.height(2.dp))
@@ -219,7 +228,9 @@ internal fun StatsCardGrid(
                         StatsCardContent(card, Modifier.alpha(alpha))
                     }
                 }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
         }
     }
 }

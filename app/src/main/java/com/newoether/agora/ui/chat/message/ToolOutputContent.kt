@@ -36,15 +36,15 @@ internal fun ToolOutputFrame(
     val clipboard = LocalClipboardManager.current
     val foldable = true
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = foldable) { toggle() },
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = foldable) { toggle() },
             verticalAlignment = Alignment.CenterVertically) {
             Text(label ?: stringResource(R.string.result_label), style = ChatType.meta,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(onClick = { clipboard.setText(AnnotatedString(source)) }, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { clipboard.setText(AnnotatedString(source)) }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy), modifier = Modifier.size(16.dp))
             }
-            if (foldable) IconButton(onClick = { toggle() }, modifier = Modifier.size(36.dp)) {
+            if (foldable) IconButton(onClick = { toggle() }, modifier = Modifier.size(40.dp)) {
                 Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     stringResource(if (expanded) R.string.collapse else R.string.expand), modifier = Modifier.size(18.dp))
             }

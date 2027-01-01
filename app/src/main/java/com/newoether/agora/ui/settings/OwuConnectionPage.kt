@@ -6,6 +6,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.foundation.clickable
@@ -87,8 +89,8 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
             account?.let { profile ->
                 val status = statusText(profile)
                 val items = buildList<@Composable () -> Unit> {
-                    if (status.isNotBlank()) add { OwuInfoItem(stringResource(R.string.owu_status), status, Icons.Rounded.AccountCircle) }
-                    if (profile.bio.isNotBlank()) add { OwuInfoItem(stringResource(R.string.owu_bio), profile.bio, Icons.Rounded.AccountCircle) }
+                    if (status.isNotBlank()) add { OwuInfoItem(stringResource(R.string.owu_status), status, Icons.Rounded.Mood) }
+                    if (profile.bio.isNotBlank()) add { OwuInfoItem(stringResource(R.string.owu_bio), profile.bio, Icons.Rounded.Notes) }
                 }
                 if (items.isNotEmpty()) SettingsGroup(title = "", items = items)
             }

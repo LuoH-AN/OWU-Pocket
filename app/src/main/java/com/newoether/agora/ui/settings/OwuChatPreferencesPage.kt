@@ -3,8 +3,7 @@ package com.newoether.agora.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Chat
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,7 +24,6 @@ internal fun OwuChatPreferencesPage(viewModel: ChatViewModel, onBack: () -> Unit
                 Triple("autoFollowUps", R.string.owu_auto_followups, true),
                 Triple("collapseIntermediateSteps", R.string.owu_collapse_steps, true),
                 Triple("scrollOnResponseGeneration", R.string.owu_scroll_response, true),
-                Triple("hapticFeedback", R.string.owu_haptic_feedback, true),
             ))
         }
     }
@@ -68,7 +66,15 @@ private fun OwuPreferenceGroup(viewModel: ChatViewModel, fields: List<Triple<Str
         }
         if (key == "title" && loaded) LaunchedEffect(checked) { viewModel.settings.setTitleGenerationEnabled(checked) }
         SettingsItem(headlineContent = { Text(stringResource(label)) },
-            leadingContent = { Icon(if (key == "title") Icons.Rounded.Edit else Icons.Rounded.Chat, null) },
+            leadingContent = { Icon(when (key) {
+                "autoTags" -> Icons.Rounded.Label
+                "autoFollowUps" -> Icons.Rounded.TipsAndUpdates
+                "collapseIntermediateSteps" -> Icons.Rounded.UnfoldLess
+                "scrollOnResponseGeneration" -> Icons.Rounded.VerticalAlignBottom
+                "title" -> Icons.Rounded.Title
+                "hapticFeedback" -> Icons.Rounded.Vibration
+                else -> Icons.Rounded.Settings
+            }, null) },
             trailingContent = { Switch(checked, { save(it) }, enabled = loaded && !busy) },
             modifier = Modifier.clickable(enabled = loaded && !busy) { save(!checked) })
     } })
@@ -79,4 +85,9 @@ private fun OwuPreferenceGroup(viewModel: ChatViewModel, fields: List<Triple<Str
 @Composable
 internal fun OwuTitlePreference(viewModel: ChatViewModel) {
     OwuPreferenceGroup(viewModel, listOf(Triple("title", R.string.title_gen_auto, true)))
+}
+
+@Composable
+internal fun OwuInteractionPreferences(viewModel: ChatViewModel) {
+    OwuPreferenceGroup(viewModel, listOf(Triple("hapticFeedback", R.string.owu_haptic_feedback, true)))
 }

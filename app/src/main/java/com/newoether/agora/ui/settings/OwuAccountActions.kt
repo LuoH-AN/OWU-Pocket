@@ -38,7 +38,12 @@ internal fun OwuAccountActions(viewModel: ChatViewModel) {
         "profile_image_url" to R.string.owu_account_avatar, "password" to R.string.owu_account_password)
     SettingsGroup(title = "", items = fields.map { (key, label) -> {
         SettingsItem(headlineContent = { Text(stringResource(label)) },
-            leadingContent = { Icon(if (key == "password") Icons.Rounded.Lock else Icons.Rounded.Edit, null) },
+            leadingContent = { Icon(when (key) {
+                "name" -> Icons.Rounded.Badge
+                "bio" -> Icons.Rounded.Notes
+                "profile_image_url" -> Icons.Rounded.AccountCircle
+                else -> Icons.Rounded.Password
+            }, null) },
             modifier = Modifier.clickable(enabled = !busy) { error = null; editing = key })
     } })
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -50,7 +55,7 @@ internal fun OwuAccountActions(viewModel: ChatViewModel) {
             var next by remember { mutableStateOf("") }
             var confirmation by remember { mutableStateOf("") }
             AlertDialog(onDismissRequest = { if (!busy) editing = null }, title = { Text(stringResource(label)) },
-                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     listOf(Triple(current, R.string.owu_current_password, { value: String -> current = value }),
                         Triple(next, R.string.owu_new_password, { value: String -> next = value }),
                         Triple(confirmation, R.string.owu_confirm_password, { value: String -> confirmation = value })).forEach { (value, title, update) ->

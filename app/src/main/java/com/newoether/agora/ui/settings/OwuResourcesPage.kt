@@ -65,7 +65,7 @@ internal fun OwuResourcesPage(viewModel: ChatViewModel, kind: OwuResourceKind, o
                 SettingsGroupRow(index, rows.size) {
                     SettingsItem(headlineContent = { Text(record.name) },
                         supportingContent = { Text(record.description.ifBlank { record.id }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { Icon(Icons.Rounded.Extension, null) },
+                        leadingContent = { Icon(when (kind) { OwuResourceKind.TOOLS -> Icons.Rounded.Extension; OwuResourceKind.FUNCTIONS -> Icons.Rounded.Code; else -> Icons.Rounded.AutoAwesome }, null) },
                         trailingContent = {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Box {

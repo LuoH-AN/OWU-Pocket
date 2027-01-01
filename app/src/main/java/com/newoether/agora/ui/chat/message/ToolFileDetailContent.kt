@@ -132,7 +132,7 @@ internal fun FileEditResult(body: ToolDetailBody.Edit) {
     } else {
         Text(androidx.compose.ui.res.stringResource(com.newoether.agora.R.string.owu_tool_file_count, files.size),
             style = ChatType.meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             files.forEach { file ->
                 Column {
                     ToolPathHeader(file.path)
