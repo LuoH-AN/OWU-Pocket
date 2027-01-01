@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.take
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -111,7 +112,7 @@ class ChatMessageReadTest {
         // Establish the subscription before changing only payload columns; IDs remain unchanged.
         val values = async(Dispatchers.IO) {
             val result = mutableListOf<MessageEntity?>()
-            dao.observeMessage(first.id).take(2).collect { result += it; initial.complete(Unit) }
+            dao.observeMessage(first.id).distinctUntilChanged().take(2).collect { result += it; initial.complete(Unit) }
             result
         }
         withTimeout(10_000) { initial.await() }
