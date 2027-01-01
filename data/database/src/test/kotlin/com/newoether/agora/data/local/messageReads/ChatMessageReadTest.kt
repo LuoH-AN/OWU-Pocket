@@ -67,7 +67,7 @@ class ChatMessageReadTest {
 
     private fun window(cursor: Cursor, query: SupportSQLiteQuery): Cursor {
         (cursor as? AbstractWindowedCursor)?.window = CursorWindow("message-read-regression", 256L * 1024)
-        if (query.sql.startsWith("SELECT substr(CAST(")) cancelOnChunk.getAndSet(null)?.cancel()
+        if (query.sql.trimStart().startsWith("SELECT substr(CAST(")) cancelOnChunk.getAndSet(null)?.cancel()
         return cursor
     }
 

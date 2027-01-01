@@ -2,10 +2,7 @@ package com.newoether.agora.data.local
 
 import androidx.room.Embedded
 import androidx.room.Query
-import androidx.room.RawQuery
 import androidx.room.Transaction
-import androidx.sqlite.db.SimpleSQLiteQuery
-import androidx.sqlite.db.SupportSQLiteQuery
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -54,8 +51,16 @@ interface ChatMessageReadDao {
     @Query("SELECT $MESSAGE_READ_COLUMNS FROM messages WHERE id = :messageId")
     suspend fun getMessageReadRow(messageId: String): MessageReadRow?
 
-    @RawQuery
-    suspend fun getMessagePayloadChunk(query: SupportSQLiteQuery): ByteArray?
+    @Query("""
+        SELECT substr(CAST(CASE :column
+            WHEN 'text' THEN text WHEN 'images' THEN images WHEN 'thoughts' THEN thoughts
+            WHEN 'thoughtTitle' THEN thoughtTitle WHEN 'modelName' THEN modelName
+            WHEN 'responseDetailsJson' THEN responseDetailsJson WHEN 'toolCallJson' THEN toolCallJson
+            WHEN 'attachmentMeta' THEN attachmentMeta WHEN 'sourceJson' THEN sourceJson
+            WHEN 'planSnapshotJson' THEN planSnapshotJson ELSE NULL END AS BLOB), :position, $MESSAGE_CHUNK_BYTES)
+        FROM messages WHERE id = :messageId
+    """)
+    suspend fun getMessagePayloadChunk(messageId: String, column: String, position: Long): ByteArray?
 
     @Transaction
     suspend fun getMessage(messageId: String): MessageEntity? =
@@ -127,10 +132,9 @@ private suspend fun ChatMessageReadDao.hydrateMessage(row: MessageReadRow): Mess
             var position = 1L
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val chunk = checkNotNull(getMessagePayloadChunk(SimpleSQLiteQuery(
-                    "SELECT substr(CAST($column AS BLOB), ?, ?) FROM messages WHERE id = ?",
-                    arrayOf(position, MESSAGE_CHUNK_BYTES, row.message.id),
-                ))) { "Message ${row.message.id} changed during its read snapshot" }
+                val chunk = checkNotNull(getMessagePayloadChunk(row.message.id, column, position)) {
+                    "Message ${row.message.id} changed during its read snapshot"
+                }
                 bytes.write(chunk)
                 position += chunk.size
                 if (chunk.size < MESSAGE_CHUNK_BYTES) break
