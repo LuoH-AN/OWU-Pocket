@@ -52,6 +52,7 @@ fun SettingsGenerationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val defaultTopP by viewModel.settings.defaultTopP.collectAsState()
     val defaultFrequencyPenalty by viewModel.settings.defaultFrequencyPenalty.collectAsState()
     val defaultPresencePenalty by viewModel.settings.defaultPresencePenalty.collectAsState()
+    val imageQuality by viewModel.settings.imageQuality.collectAsState()
     val selectedModel by viewModel.currentActiveModel.collectAsState()
     val current by viewModel.currentConversationId.collectAsState()
     val newChat by viewModel.isNewChatMode.collectAsState()
@@ -174,10 +175,6 @@ fun SettingsGenerationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         }
                     )
                 )
-
-                AttachmentDefaultsGroup(
-                    modes, sandboxEnabled, sandboxEnabled && available,
-                ) { type, link -> viewModel.settings.setAttachmentMode(type, link) }
 
                 SettingsImageQualityGroup(
                     quality = imageQuality,
