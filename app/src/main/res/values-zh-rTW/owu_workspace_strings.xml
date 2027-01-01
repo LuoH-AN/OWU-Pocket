@@ -27,4 +27,10 @@
     <string name="owu_knowledge_scope_desc">为当前会话或新会话选择知识库，已有附件继续保留。</string>
     <string name="owu_context_reported">服务端报告的上下文</string>
     <string name="owu_context_estimated">估算上下文</string>
+    <string name="owu_tool_command">執行命令</string>
+    <string name="owu_tool_files">修改檔案</string>
+    <string name="owu_tool_output">輸出</string>
+    <string name="owu_tool_workdir">工作目錄</string>
+    <string name="owu_tool_show_raw">查看原始資料</string>
+    <string name="owu_tool_hide_raw">收起原始資料</string>
 </resources>

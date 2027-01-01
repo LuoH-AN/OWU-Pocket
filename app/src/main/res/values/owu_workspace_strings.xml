@@ -27,4 +27,10 @@
     <string name="owu_knowledge_scope_desc">Choose knowledge for the current chat or new chats. Attachments remain associated with the chat.</string>
     <string name="owu_context_reported">Server reported context</string>
     <string name="owu_context_estimated">Estimated context</string>
+    <string name="owu_tool_command">Run command</string>
+    <string name="owu_tool_files">Change files</string>
+    <string name="owu_tool_output">Output</string>
+    <string name="owu_tool_workdir">Working directory</string>
+    <string name="owu_tool_show_raw">Show raw data</string>
+    <string name="owu_tool_hide_raw">Hide raw data</string>
 </resources>

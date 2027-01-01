@@ -24,9 +24,12 @@ internal fun Resources.remoteToolDetailPresentation(segment: MessageSegment): To
             })) },
         )
         is ToolDetailBody.Shell -> body.copy(
-            status = body.status.toIntOrNull()?.let { getString(R.string.tool_shell_detail_returned_code, it) }
-                ?: shellExecutionSummary(native),
-            device = segment.toolTarget?.takeIf(String::isNotBlank) ?: getString(R.string.local_title),
+            status = if (remoteToolEventKind(segment.toolName) != null) remoteEventStatus(native)
+                else body.status.toIntOrNull()?.let { getString(R.string.tool_shell_detail_returned_code, it) }
+                    ?: shellExecutionSummary(native),
+            device = segment.toolTarget?.takeIf(String::isNotBlank)
+                ?: if (remoteToolEventKind(segment.toolName) != null) "Codex"
+                else if (segment.remoteToolSource == "open_web_ui") "OWU" else getString(R.string.local_title),
             output = body.output ?: getString(R.string.tool_no_output).takeUnless { native.isActive },
         )
         is ToolDetailBody.Paths -> body.takeIf { it.values.isNotEmpty() }
@@ -38,7 +41,10 @@ internal fun Resources.remoteToolDetailPresentation(segment: MessageSegment): To
         else -> body
     }
     return if (mapped != null && localized != null) mapped.copy(body = localized,
-        argumentsLabel = getString(R.string.arguments_label), resultLabel = getString(R.string.result_label))
+        argumentsLabel = getString(if (remoteToolEventKind(segment.toolName) == ToolKind.SHELL_EXECUTE)
+            R.string.owu_tool_command else R.string.arguments_label),
+        resultLabel = getString(if (remoteToolEventKind(segment.toolName) == ToolKind.SHELL_EXECUTE)
+            R.string.owu_tool_output else R.string.result_label))
     else ToolDetailPresentation(ToolKind.UNKNOWN, segment.toolArgs,
         getString(R.string.arguments_label), getString(R.string.result_label), null,
         (segment.toolResult ?: segment.toolProgress)?.let { ToolDetailBody.JsonContent(listOf(it)) }

@@ -7,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +53,13 @@ internal fun shellExecutionSummary(presentation: ToolPresentation): String =
     currentResources().shellExecutionSummary(presentation)
 
 internal fun Resources.toolDisplayName(segment: MessageSegment): String {
+    if (segment.remoteToolSource != null) {
+        when (remoteToolEventKind(segment.toolName)) {
+            ToolKind.SHELL_EXECUTE -> return getString(R.string.owu_tool_command)
+            ToolKind.FILE_EDIT -> return getString(R.string.owu_tool_files)
+            else -> Unit
+        }
+    }
     val toolName = if (segment.remoteToolSource == null) {
         com.newoether.agora.tool.BuiltInToolNames.canonical(segment.toolName.orEmpty())
     } else if (segment.isImageGenerationSegment()) "image_generate" else segment.toolName.orEmpty()
@@ -107,6 +116,9 @@ internal fun mcpToolDisplayName(
 }
 
 internal fun toolHeaderIcon(kind: ToolKind): ImageVector = when (kind) {
+    ToolKind.SHELL_EXECUTE, ToolKind.SHELL_JOB_GET, ToolKind.SHELL_JOB_WAIT,
+    ToolKind.SHELL_JOB_STOP -> Icons.Rounded.Terminal
+    ToolKind.FILE_EDIT, ToolKind.FILE_WRITE -> Icons.Rounded.EditNote
     ToolKind.PHONE -> PhoneUseIcon
     ToolKind.TODO_READ, ToolKind.TODO_UPDATE -> Icons.Rounded.Checklist
     ToolKind.SUBAGENT_SPAWN, ToolKind.SUBAGENT_SEND, ToolKind.SUBAGENT_WAIT,
@@ -189,7 +201,8 @@ private fun Resources.toolBaseDisplayName(
 
 internal fun Resources.toolSummary(segment: MessageSegment): String {
     val resolved = ToolPresentationResolver.resolve(segment)
-    if (segment.remoteToolSource != null && resolved.kind == ToolKind.SHELL_EXECUTE &&
+    if (segment.remoteToolSource != null && remoteToolEventKind(segment.toolName) == null &&
+        resolved.kind == ToolKind.SHELL_EXECUTE &&
         resolved.exitCode != null && resolved.state == ToolPresentationState.FAILED) {
         return getString(R.string.tool_shell_returned_code, resolved.exitCode)
     }
@@ -197,6 +210,10 @@ internal fun Resources.toolSummary(segment: MessageSegment): String {
 }
 
 internal fun Resources.toolSummary(presentation: ToolPresentation): String {
+    if (remoteToolEventKind(presentation.toolName) != null) {
+        val status = remoteEventStatus(presentation)
+        return presentation.subject?.takeIf(String::isNotBlank)?.let { "$status · $it" } ?: status
+    }
     if (presentation.state == ToolPresentationState.FAILED) {
         phoneClaimFailureSummary(presentation)?.let { return it }
         toolFailureReasonSummary(presentation.errorMessage)?.let { return it }
@@ -216,6 +233,14 @@ internal fun Resources.toolSummary(presentation: ToolPresentation): String {
         ToolPresentationState.EMPTY -> emptySummary(presentation, subject)
         ToolPresentationState.COMPLETED -> completedSummary(presentation, subject)
     }
+}
+
+internal fun Resources.remoteEventStatus(presentation: ToolPresentation): String = when {
+    presentation.state == ToolPresentationState.STOPPED -> getString(R.string.tool_state_stopped)
+    presentation.state == ToolPresentationState.FAILED -> getString(R.string.tool_state_failed) +
+        (presentation.exitCode?.let { " ($it)" } ?: "")
+    presentation.isActive -> getString(R.string.tool_state_executing)
+    else -> getString(R.string.tool_state_succeeded)
 }
 
 private fun Resources.runningSummary(

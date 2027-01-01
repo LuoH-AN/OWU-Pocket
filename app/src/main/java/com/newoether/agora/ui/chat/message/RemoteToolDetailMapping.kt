@@ -12,13 +12,14 @@ internal fun mapRemoteToolDetail(
 private fun parseRemoteToolDetail(
     source: String?, name: String?, rawArguments: String?, rawResult: String?, state: String?,
 ): ToolDetailPresentation? {
-    if (source !in setOf("filo", "codex-desktop", "codex-cli", "claude-desktop", "claude-cli")) return null
+    if (source !in setOf("open_web_ui", "filo", "codex-desktop", "codex-cli", "claude-desktop", "claude-cli")) return null
     val tool = name?.removePrefix("functions/")?.removePrefix("functions.") ?: return null
     val arguments = rawArguments?.remoteObject()
         ?: if (tool == "apply_patch") {
             val patch = (rawArguments?.remoteElement() as? JsonPrimitive)?.takeIf { it.isString }?.content ?: rawArguments
             patch?.takeIf { it.startsWith("*** Begin Patch") }?.let { buildJsonObject { put("patch", it) } } ?: return null
         } else return null
+    if (remoteToolEventKind(tool) != null) return mapRemoteToolEventDetail(tool, arguments, rawResult)
     val active = state in setOf("calling", "running") || rawResult == null && state == null
     if (state == "stopped" || state == "failed" && tool !in remoteShellTools) return null
     val consumed = mutableSetOf<String>()

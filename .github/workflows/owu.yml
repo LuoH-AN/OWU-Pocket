@@ -12,6 +12,10 @@ on:
         description: Run tests and build without publishing a Nightly
         type: boolean
         default: false
+      skip_tests:
+        description: Publish a Nightly immediately without running tests
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -51,6 +55,7 @@ jobs:
       - name: Prepare ARM64 native runtime
         run: bash .github/prepare-owu-runtime.sh --release-only
       - name: Run focused OWU regression tests
+        if: ${{ !inputs.skip_tests }}
         run: |
           bash gradlew -PopenWebUiPrebuiltRuntime :data:database:testDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.data.local.ChatMessageReadTest' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
           bash gradlew -PopenWebUiPrebuiltRuntime -PopenWebUiTestOnly :app:testFdroidDebugUnitTest -x verifyKotlinFileSize -x verifyWebUiFileSize --tests 'com.newoether.agora.owu.*' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
@@ -59,7 +64,7 @@ jobs:
         if: ${{ inputs.verify_only }}
         run: bash gradlew -PopenWebUiPrebuiltRuntime :app:assembleFdroidRelease -x verifyKotlinFileSize -x verifyWebUiFileSize --no-daemon --max-workers=2 -Dorg.gradle.jvmargs='-Xmx6g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && !inputs.skip_tests }}
         with:
           name: OWU-regression-results
           path: |
@@ -87,6 +92,6 @@ jobs:
           test "$#" -eq 1 && test -f "$1"
           cp "$1" "$RUNNER_TEMP/$apk"
           download="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk"
-          printf 'Nightly APK from commit `%s`.\n\n[Download APK directly](%s)\n\n[Actions build](%s/%s/actions/runs/%s)\n\nRemoves supplier model labels and adds OWU workspace tool, function, skill and knowledge management using the existing settings components and file editor. Custom context budgets support values above 1M, persist through conversation overrides and backups, and reach server compaction settings. Regression tests cover permissions, pagination, preserved attachments, model aliases, prompt synchronization and context checkpoints.\n' "$GITHUB_SHA" "$download" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nightly-notes.md"
+          printf 'Nightly APK from commit `%s`.\n\n[Download APK directly](%s)\n\n[Actions build](%s/%s/actions/runs/%s)\n\nDisplays OWU terminal commands and file changes with readable action labels, execution status, command output and native file diffs. Raw event data is available on demand. Includes OWU workspace management and custom context budgets above 1M. This Nightly was built without running regression tests when skip_tests was selected.\n' "$GITHUB_SHA" "$download" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nightly-notes.md"
           gh release create "$tag" "$RUNNER_TEMP/$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Nightly $tag" --notes-file "$RUNNER_TEMP/nightly-notes.md" --prerelease --latest=false
           printf '### Nightly APK\n\n[Download APK directly](%s)\n\n[Release](https://github.com/%s/releases/tag/%s)\n' "$download" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"

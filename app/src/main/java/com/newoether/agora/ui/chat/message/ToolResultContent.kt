@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ internal fun ResolvedToolDetailContent(
     onMediaClick: (List<String>, Int) -> Unit,
 ) {
     val presentation = currentResources().toolDetailPresentation(segment)
+    val remoteEvent = segment.remoteToolSource != null && remoteToolEventKind(segment.toolName) != null &&
+        presentation.kind != ToolKind.UNKNOWN
     val contentAlignmentModifier = if (presentation.kind == ToolKind.WEB_SEARCH) {
         Modifier.padding(horizontal = 8.dp)
     } else {
@@ -71,6 +74,15 @@ internal fun ResolvedToolDetailContent(
     }
     if (presentation.arguments != null || presentation.codeArgument != null) {
         Column(modifier = contentAlignmentModifier.fillMaxWidth()) {
+            if (remoteEvent) {
+                val fields = remember(segment.toolArgs) { segment.toolArgs?.remoteObject() }
+                fields?.remoteString("cwd")?.takeIf(String::isNotBlank)?.let { directory ->
+                    ToolSectionLabel(stringResource(R.string.owu_tool_workdir))
+                    Spacer(Modifier.height(5.dp))
+                    ToolPathHeader(toolDetailPath(directory))
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
             ToolSectionLabel(presentation.argumentsLabel)
             Spacer(Modifier.height(5.dp))
             presentation.arguments?.let { JsonOrPlainView(it) }
@@ -171,6 +183,20 @@ internal fun ResolvedToolDetailContent(
         presentation.supplemental.forEach { value ->
             Spacer(Modifier.height(12.dp))
             JsonOrPlainView(value)
+        }
+        if (remoteEvent) {
+            var showRaw by remember(segment.toolCallId) { mutableStateOf(false) }
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = { showRaw = !showRaw }) {
+                Text(stringResource(if (showRaw) R.string.owu_tool_hide_raw else R.string.owu_tool_show_raw))
+            }
+            if (showRaw) {
+                listOfNotNull(segment.toolArgs, segment.toolResult ?: segment.toolProgress)
+                    .distinct().forEach { value ->
+                        Spacer(Modifier.height(8.dp))
+                        JsonOrPlainView(value)
+                    }
+            }
         }
     }
 }
