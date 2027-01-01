@@ -61,7 +61,7 @@ class SettingsManager(internal val context: Context) {
         ContextBudget.normalize(preferences[CONTEXT_TOKEN_BUDGET]?.toIntOrNull() ?: preferences[MAX_CONTEXT_WINDOW]?.toIntOrNull())
     }
     val contextFollowServer: Flow<Boolean> = context.dataStore.data.map {
-        it[androidx.datastore.preferences.core.booleanPreferencesKey("owu_context_follow_server")] ?: true
+        it[androidx.datastore.preferences.core.booleanPreferencesKey("owu_context_follow_server")] ?: (it[CONTEXT_TOKEN_BUDGET] == null && it[MAX_CONTEXT_WINDOW] == null)
     }
     suspend fun saveContextFollowServer(value: Boolean) {
         context.dataStore.edit { it[androidx.datastore.preferences.core.booleanPreferencesKey("owu_context_follow_server")] = value }

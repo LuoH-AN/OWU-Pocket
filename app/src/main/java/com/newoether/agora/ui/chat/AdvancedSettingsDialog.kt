@@ -28,7 +28,7 @@ fun AdvancedSettingsDialog(
     onDismiss: () -> Unit
 ) {
     var contextWindow by remember { mutableStateOf(overrides.contextWindow?.let(ContextBudget::normalize)) }
-    var contextFollowServer by remember { mutableStateOf(overrides.contextFollowServer) }
+    var contextFollowServer by remember { mutableStateOf(overrides.contextFollowServer ?: overrides.contextWindow?.let { false }) }
     var contextInput by remember { mutableStateOf(overrides.contextWindow?.toString().orEmpty()) }
     var temperature by remember { mutableStateOf(overrides.temperature) }
     var maxTokens by remember { mutableStateOf(overrides.maxTokens) }

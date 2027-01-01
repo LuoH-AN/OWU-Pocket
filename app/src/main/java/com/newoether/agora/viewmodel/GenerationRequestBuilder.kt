@@ -210,7 +210,7 @@ class GenerationRequestBuilder(
         overrides: ConversationSettings,
     ): ConversationSettings {
         return ConversationSettings(
-            contextFollowServer = overrides.contextFollowServer ?: settings.contextFollowServer.value,
+            contextFollowServer = overrides.contextFollowServer ?: if (overrides.contextWindow != null) false else settings.contextFollowServer.value,
             contextWindow = ContextBudget.normalize(
                 overrides.contextWindow ?: settings.maxContextWindow.value
             ),

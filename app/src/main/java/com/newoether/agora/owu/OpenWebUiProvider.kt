@@ -56,6 +56,7 @@ class OpenWebUiProvider(
         check(client.models(machine, chat?.id, execution.directory.takeIf { chat == null }.orEmpty()).any {
             it.id == requestModel && it.availableForMachine(machine)
         }) { "此模型在当前终端和工作目录中不可用，请重新选择模型" }
+        val initialParams = bridge.generationParams(local)
         if (chat == null) {
             chat = client.createChat(requestModel, machine)
             bridge.bindChat(local, chat.id)
@@ -63,7 +64,7 @@ class OpenWebUiProvider(
                 val location = client.setMachineDirectory(machine, execution.directory, chat!!.id)
                 check(location.cwd.isNotBlank()) { "OWU 未确认工作目录" }
             }
-            chat = client.updateChat(chat!!.id, execution.patch())
+            chat = client.updateChat(chat!!.id, JsonObject(execution.patch() + ("params" to initialParams)))
             // Forks and restored native transcripts keep their context when they first reach OWU.
             val previous = input.filter { it.id != user.id && it.participant in setOf(Participant.USER, Participant.MODEL) }
             if (previous.isNotEmpty()) {

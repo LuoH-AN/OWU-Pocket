@@ -25,6 +25,14 @@ import org.robolectric.annotation.Config
 class OwuSettingsPersistenceTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
     @Before fun clear() { runBlocking { context.dataStore.edit { it.clear() } } }
+    @Test fun anExistingExplicitBudgetRemainsCustomAfterUpgrade() = runBlocking {
+        val manager = SettingsManager(context)
+        assertTrue(manager.contextFollowServer.first())
+        manager.saveMaxContextWindow(2_500_000)
+        assertFalse(SettingsManager(context).contextFollowServer.first())
+        manager.saveContextFollowServer(true)
+        assertTrue(manager.contextFollowServer.first())
+    }
     @Test fun largerBudgetModeAndConversationOverrideSurviveReopening() = runBlocking {
         val manager = SettingsManager(context)
         manager.saveMaxContextWindow(4_194_304); manager.saveContextFollowServer(false)

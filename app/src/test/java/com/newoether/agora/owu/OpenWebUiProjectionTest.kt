@@ -160,9 +160,12 @@ class OpenWebUiProjectionTest {
     @Test fun newChatExecutionSettingsSurviveReopeningAndDoNotLeakIntoRemoteChats() = runBlocking {
         val selected = OwuExecutionSettings("telegram", "/work", emptyList())
         bridge.saveExecutionSettings(null, selected)
+        bridge.saveGenerationParam(null, "reasoning_effort", "high".j())
         val context = ApplicationProvider.getApplicationContext<Application>()
         val reopened = OpenWebUiBridge(context, SettingsRepository(SettingsManager(context), scope), repository,
             AskUserController(), MemoryManager(context), SkillManager(context), scope)
+        assertEquals("high", reopened.generationParams(null).string("reasoning_effort"))
+        assertEquals("high", reopened.generationParams("newly-created-local").string("reasoning_effort"))
         assertEquals(selected, reopened.executionSettings(null))
         assertEquals(selected, reopened.executionSettings("newly-created-local"))
         reopened.rememberChat("existing", OwuChat.parse(jsonObject("id" to "remote".j(),
