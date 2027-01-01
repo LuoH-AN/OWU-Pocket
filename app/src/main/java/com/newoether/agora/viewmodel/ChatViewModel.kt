@@ -704,11 +704,14 @@ class ChatViewModel(
     }
 
     private var creatingFolderChat = false
-    fun createNewChatInFolder(folderId: String) {
+    fun createNewChatInFolder(folderId: String, onCreated: () -> Unit = {}) {
         if (creatingFolderChat) return
         creatingFolderChat = true
         viewModelScope.launch {
-            try { selectConversation(openWebUi.createChatInFolder(folderId, currentActiveModel.value)) }
+            try {
+                selectConversation(openWebUi.createChatInFolder(folderId, currentActiveModel.value))
+                onCreated()
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()) }
             finally { creatingFolderChat = false }
