@@ -130,7 +130,7 @@ internal fun OwuCanvasPage(owner: OwuCollaboration, initial: JsonObject, viewMod
             catch (failure: Exception) { document.error.value = failure.message } }
     }
     LaunchedEffect(owner, id) { owner.socket.collaborationEvents.collectLatest { event ->
-        if (event.obj("data").string("type").startsWith("canvas:") && event.obj("data").obj("data").string("id") == id) { delay(250); state.run { load() } }
+        if (event.obj("data").string("type").startsWith("canvas:") && event.obj("data").obj("data").string("id") == id) { delay(250); state.refresh { load() } }
     } }
     DisposableEffect(document) { onDispose { document.close() } }
     CollapsingSettingsLazyScaffold(title = canvas.workspaceTitle(), onBack = close, actions = {

@@ -163,7 +163,8 @@ internal fun OwuChannelAppActions(owner: OwuCollaboration, channel: String, mess
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
                     } else {
                         val response = owner.request("api/v1/apps/${owuSegment(row.string("app_id"))}/interactions", jsonObject("message_id" to row.string("id").j(), "action_id" to action.string("action_id").j()))
-                        result = (response as? JsonObject)?.string("message")?.takeIf(String::isNotBlank) ?: "应用已响应"
+                        val reply = response as? JsonObject ?: error("应用未返回有效响应")
+                        result = if (reply.string("type") == "ack") "应用已收到请求" else reply.string("content").ifBlank { reply.obj("message").string("content") }.ifBlank { "应用返回了 ${reply.string("type")} 响应" }
                     }
                 } }, modifier = Modifier.fillMaxWidth()) { Text(action.string("label")) }
             }

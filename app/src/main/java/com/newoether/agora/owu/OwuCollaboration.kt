@@ -25,7 +25,10 @@ internal class OwuCollaboration(val bridge: OpenWebUiBridge, val api: OwuApi) {
     fun route(kind: OwuWorkspaceKind, id: String? = null, suffix: String = ""): String =
         "api/v1/${kind.route}" + (id?.let { "/" + (if (kind == OwuWorkspaceKind.TEAMS) "id/" else "") + owuSegment(it) } ?: "") + suffix
     suspend fun request(path: String, body: JsonElement? = null, method: String = if (body == null) "GET" else "POST"): JsonElement {
-        current(); val value = api.json(path, body, method); current()
+        current(); val value = try { api.json(path, body, method) } catch (failure: java.io.IOException) {
+            if (method != "GET" && failure !is OwuHttpException) throw java.io.IOException("操作结果尚未确认，请刷新查看后再重试", failure)
+            throw failure
+        }; current()
         if (method != "GET") check(value != JsonNull && value != JsonPrimitive(false)) { "服务端未确认操作，请重新读取结果" }
         return value
     }
@@ -52,7 +55,7 @@ internal class OwuCollaboration(val bridge: OpenWebUiBridge, val api: OwuApi) {
         else request(route(kind, id, "/access/update"), jsonObject("access_grants" to grants))
     }
     suspend fun messages(channel: String, thread: String?, skip: Int, pinned: Boolean = false): List<JsonObject> {
-        val suffix = if (pinned) "/messages/pinned?page=${skip / 50 + 1}" else
+        val suffix = if (pinned) "/messages/pinned?page=${skip / 20 + 1}" else
             "/messages" + (thread?.let { "/${owuSegment(it)}/thread" } ?: "") + "?skip=$skip&limit=50"
         return request(route(OwuWorkspaceKind.CHANNELS, channel, suffix)).workspaceRows()
     }
@@ -66,9 +69,9 @@ internal class OwuCollaboration(val bridge: OpenWebUiBridge, val api: OwuApi) {
         request(route(OwuWorkspaceKind.CHANNELS, channel, "/messages/${owuSegment(message)}/reactions/${if (remove) "remove" else "add"}"), jsonObject("name" to name.j()))
     }
     suspend fun page(note: JsonObject, action: String, pageId: String?, title: String? = null, parent: String? = null,
-        order: List<String>? = null): JsonObject = request(route(OwuWorkspaceKind.NOTES, note.string("id"), "/pages/update"),
+        order: List<String>? = null, newId: String? = null): JsonObject = request(route(OwuWorkspaceKind.NOTES, note.string("id"), "/pages/update"),
         jsonObject("action" to action.j(), "page_id" to pageId?.j(), "title" to title?.j(), "parent_id" to parent?.j(),
-            "new_id" to (if (action in setOf("create", "duplicate")) java.util.UUID.randomUUID().toString().j() else JsonNull),
+            "new_id" to (if (action in setOf("create", "duplicate")) (newId ?: java.util.UUID.randomUUID().toString()).j() else JsonNull),
             "order" to order?.let { JsonArray(it.map(String::j)) }, "revision" to (note.obj("data")["pages_revision"] ?: JsonPrimitive(0)))).jsonObject
     suspend fun savePage(note: JsonObject, page: JsonObject, content: String): JsonObject = update(OwuWorkspaceKind.NOTES, note.string("id"),
         jsonObject("page_id" to page.string("id").j(), "page_revision" to (page["revision"] ?: JsonPrimitive(0)),

@@ -36,11 +36,11 @@ internal fun OwuNotePage(owner: OwuCollaboration, initial: JsonObject, viewModel
     val connected by owner.socket.connected.collectAsState()
     suspend fun load() { note = owner.detail(OwuWorkspaceKind.NOTES, id) }
     LaunchedEffect(Unit) { state.run { load() } }
-    LaunchedEffect(connected) { if (connected) { owner.watch(OwuWorkspaceKind.NOTES, id, true); state.run { load() } } }
+    LaunchedEffect(connected) { if (connected) { owner.watch(OwuWorkspaceKind.NOTES, id, true); state.refresh { load() } } }
     DisposableEffect(owner, id) { onDispose { owner.watch(OwuWorkspaceKind.NOTES, id, false) } }
     LaunchedEffect(owner, id) { owner.socket.collaborationEvents.collectLatest { event ->
         val value = event.obj("data")
-        if (value.string("type").startsWith("note:") && value.obj("data").string("id") == id) { delay(300); state.run { load() } }
+        if (value.string("type").startsWith("note:") && value.obj("data").string("id") == id) { delay(300); state.refresh { load() } }
     } }
     CollapsingSettingsLazyScaffold(title = note.workspaceTitle(), onBack = close, actions = {
         IconButton(enabled = !state.busy, onClick = { state.run { load() } }) { Icon(Icons.Rounded.Refresh, "刷新") }
@@ -70,9 +70,9 @@ internal fun OwuNotePage(owner: OwuCollaboration, initial: JsonObject, viewModel
             if (note.flag("write_access")) { add("create-page" to "新建子页面"); add("rename" to "重命名页面"); add("duplicate" to "复制页面"); add("move" to "移动页面"); add("reorder" to "调整顺序"); if (page.string("id") != "main") add("delete-page" to "删除页面") }
         }, emptySet(), onSelect = { action = it }, dismiss = { if (action == "page") action = null })
         "rename-note" -> OwuMachineAction("保存名称", mapOf("title" to note.workspaceTitle()), mapOf("title" to "笔记名称"), submit = { note = owner.update(OwuWorkspaceKind.NOTES, id, jsonObject("title" to it.getValue("title").j())); load(); null }, dismiss = { action = null })
-        "create-page", "rename", "duplicate" -> { val operation = action!!; val snapshot = remember(operation) { note }; val original = remember(operation) { page }
+        "create-page", "rename", "duplicate" -> { val operation = action!!; val snapshot = remember(operation) { note }; val original = remember(operation) { page }; val newId = remember(operation) { java.util.UUID.randomUUID().toString() }
             OwuMachineAction(if (operation == "rename") "重命名页面" else if (operation == "duplicate") "复制页面" else "创建页面", mapOf("title" to if (operation == "create-page") "" else original.workspaceTitle()), mapOf("title" to "页面名称"), submit = {
-                note = owner.page(snapshot, if (operation == "create-page") "create" else operation, original.string("id"), it.getValue("title"), if (operation == "create-page") original.string("id") else original.string("parent_id").takeIf(String::isNotBlank)); load(); null
+                note = owner.page(snapshot, if (operation == "create-page") "create" else operation, original.string("id"), it.getValue("title"), if (operation == "create-page") original.string("id") else original.string("parent_id").takeIf(String::isNotBlank), newId = newId); load(); null
             }, dismiss = { action = null })
         }
         "move" -> OwuChoiceSheet("移到页面下", listOf("" to "根目录") + pages.filter { it.string("id") != page.string("id") }.map { it.string("id") to it.workspaceTitle() }, setOf(page.string("parent_id")), onSelect = { parent -> state.run { note = owner.page(note, "move", page.string("id"), parent = parent.takeIf(String::isNotBlank)); load(); action = null } }, dismiss = { action = null })

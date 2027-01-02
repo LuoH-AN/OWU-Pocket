@@ -37,6 +37,7 @@ internal class OwuWorkspaceState(private val scope: CoroutineScope, val owner: O
             catch (failure: Exception) { error = failure.message ?: "操作失败" }
             finally { busy = false } }
     }
+    fun refresh(action: suspend () -> Unit) { if (!busy && error == null) run(action) }
     fun again() { retry?.let(::run) }
 }
 @Composable
@@ -120,7 +121,7 @@ private fun OwuWorkspaceList(owner: OwuCollaboration, kind: OwuWorkspaceKind, ad
     LaunchedEffect(owner, kind) { owner.socket.collaborationEvents.collectLatest { event ->
         val type = event.obj("data").string("type")
         if (event.string("channel_id").isNotBlank() && kind == OwuWorkspaceKind.CHANNELS || type.startsWith(kind.route.removeSuffix("s") + ":") || type == "client:reconnected") {
-            delay(350); state.run { load() }
+            delay(350); state.refresh { load() }
         }
     } }
     CollapsingSettingsLazyScaffold(title = kind.label, onBack = back, actions = {

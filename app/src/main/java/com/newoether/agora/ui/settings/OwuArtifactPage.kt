@@ -37,10 +37,10 @@ internal fun OwuArtifactPage(owner: OwuCollaboration, initial: JsonObject, viewM
     val connected by owner.socket.connected.collectAsState()
     suspend fun load() { artifact = owner.detail(OwuWorkspaceKind.ARTIFACTS, id); savedState = owner.request(owner.route(OwuWorkspaceKind.ARTIFACTS, id, "/state")).jsonObject }
     LaunchedEffect(Unit) { state.run { load() } }
-    LaunchedEffect(connected) { if (connected) { owner.watch(OwuWorkspaceKind.ARTIFACTS, id, true); state.run { load() } } }
+    LaunchedEffect(connected) { if (connected) { owner.watch(OwuWorkspaceKind.ARTIFACTS, id, true); state.refresh { load() } } }
     DisposableEffect(owner, id) { onDispose { owner.watch(OwuWorkspaceKind.ARTIFACTS, id, false) } }
     LaunchedEffect(owner, id) { owner.socket.collaborationEvents.collectLatest { event ->
-        val data = event.obj("data"); if (data.string("type").startsWith("artifact:") && data.obj("data").string("id") == id) { delay(250); state.run { load() } }
+        val data = event.obj("data"); if (data.string("type").startsWith("artifact:") && data.obj("data").string("id") == id) { delay(250); state.refresh { load() } }
     } }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val original = uploadTarget
@@ -174,5 +174,5 @@ private fun OwuArtifactDownload(owner: OwuCollaboration, artifact: JsonObject, p
         if (uri == null) dismiss() else state.run { val bytes = owner.artifactBytes(artifact, path, 32 * 1024 * 1024); withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(bytes) } }; owner.current(); viewModel.emitSnackbar("文件已保存"); dismiss() }
     }
     LaunchedEffect(Unit) { launcher.launch(path.substringAfterLast('/')) }
-    SmoothBottomSheet(onDismissRequest = dismiss, header = { OwuSheetHeader("保存文件", dismiss) }, content = { Column(Modifier.padding(16.dp)) { OwuWorkspaceStatus(state) } })
+    SmoothBottomSheet(onDismissRequest = dismiss, contentAtTop = { true }, header = { OwuSheetHeader("保存文件", dismiss) }, content = { Column(Modifier.padding(16.dp)) { OwuWorkspaceStatus(state) } })
 }

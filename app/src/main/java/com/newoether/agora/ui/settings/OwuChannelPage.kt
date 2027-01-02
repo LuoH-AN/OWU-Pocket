@@ -36,6 +36,7 @@ internal fun OwuChannelPage(owner: OwuCollaboration, initial: JsonObject, viewMo
     var action by remember { mutableStateOf<String?>(null) }
     var more by remember { mutableStateOf(false) }
     var skip by remember { mutableIntStateOf(0) }
+    var loadedView by remember { mutableStateOf<Pair<String?, Boolean>?>(null) }
     var preview by remember { mutableStateOf<List<JsonObject>?>(null) }
     var uploadTarget by remember { mutableStateOf<Pair<String?, Boolean>?>(null) }
     val state = rememberWorkspaceState(owner)
@@ -44,19 +45,27 @@ internal fun OwuChannelPage(owner: OwuCollaboration, initial: JsonObject, viewMo
     val connected by owner.socket.connected.collectAsState()
     suspend fun load(append: Boolean = false) {
         channel = owner.detail(OwuWorkspaceKind.CHANNELS, id)
-        val nextSkip = if (append) skip else 0
-        val next = owner.messages(id, thread?.string("id"), nextSkip, pinned)
-        messages = if (append) (messages + next).distinctBy { it.string("id") } else next
-        skip = nextSkip + next.size; more = next.size == 50
+        val viewKey = thread?.string("id") to pinned
+        val batch = if (pinned) 20 else 50
+        val nextSkip = if (append && loadedView == viewKey) skip else 0
+        val desired = if (!append && loadedView == viewKey) skip.coerceAtLeast(batch) else batch
+        var next = owner.messages(id, viewKey.first, nextSkip, pinned)
+        var lastCount = next.size
+        while (!append && next.size < desired && lastCount == batch) {
+            val older = owner.messages(id, viewKey.first, next.size, pinned); lastCount = older.size; next = next + older
+        }
+        messages = if (append && loadedView == viewKey) (messages + next).distinctBy { it.string("id") } else next
+        skip = nextSkip + next.size; more = lastCount == batch; loadedView = viewKey
         if (!pinned && connected) owner.readChannel(id)
     }
     LaunchedEffect(thread?.string("id"), pinned) { state.run { load() } }
-    LaunchedEffect(owner, id, connected) { if (connected) state.run { load() } }
+    LaunchedEffect(owner, id, connected) { if (connected) state.refresh { load() } }
     LaunchedEffect(owner, id) { owner.socket.collaborationEvents.collectLatest { event ->
         if (event.string("channel_id") == id && event.obj("data").string("type") != "typing" || event.obj("data").string("type") == "client:reconnected") {
-            delay(250); state.run { load() }
+            delay(250); state.refresh { load() }
         }
     } }
+    LaunchedEffect(owner, id) { while (true) { delay(10000); state.refresh { load() } } }
     BackHandler(thread != null || pinned) { thread = null; pinned = false; reply = null }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val captured = uploadTarget
@@ -128,6 +137,7 @@ internal fun OwuChannelPage(owner: OwuCollaboration, initial: JsonObject, viewMo
         }, dismiss = { action = null })
         "edit" -> OwuMachineAction("保存消息", mapOf("content" to target!!.string("content")), mapOf("content" to "消息"), submit = { fields ->
             val original = owner.message(id, target.string("id"))
+            check(original.string("updated_at") == target.string("updated_at")) { "消息已被修改，请重新打开后编辑" }
             owner.request(owner.route(OwuWorkspaceKind.CHANNELS, id, "/messages/${owuSegment(target.string("id"))}/update"), jsonObject("content" to fields.getValue("content").j(), "data" to original["data"], "meta" to original["meta"], "parent_id" to original["parent_id"], "reply_to_id" to original["reply_to_id"])); load(); null
         }, dismiss = { action = null })
         "delete-message" -> OwuWorkspaceDelete("消息", state, { owner.request(owner.route(OwuWorkspaceKind.CHANNELS, id, "/messages/${owuSegment(target!!.string("id"))}/delete"), method = "DELETE"); load() }) { action = null }

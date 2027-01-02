@@ -69,7 +69,7 @@ internal fun OwuCanvasDrawing(document: OwuCanvasDocument, changed: suspend () -
     val color = MaterialTheme.colorScheme.primary
     val scope = rememberCoroutineScope()
     val id = remember { java.util.UUID.randomUUID().toString() }
-    SmoothBottomSheet(onDismissRequest = { if (!busy) dismiss() }, header = { OwuSheetHeader("绘画", dismiss, !busy) }, content = {
+    SmoothBottomSheet(onDismissRequest = { if (!busy) dismiss() }, contentAtTop = { true }, header = { OwuSheetHeader("绘画", dismiss, !busy) }, content = {
         Column(Modifier.padding(16.dp).padding(bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Canvas(Modifier.fillMaxWidth().height(300.dp).pointerInput(busy) { if (!busy) detectDragGestures(
@@ -103,7 +103,7 @@ internal fun OwuCanvasEdgeEditor(document: OwuCanvasDocument, data: JsonObject, 
     val scope = rememberCoroutineScope()
     val nodes = canvasNodes(data)
     val id = remember { java.util.UUID.randomUUID().toString() }
-    SmoothBottomSheet(onDismissRequest = { if (!busy) dismiss() }, header = { OwuSheetHeader("添加连线", dismiss, !busy) }, content = {
+    SmoothBottomSheet(onDismissRequest = { if (!busy) dismiss() }, contentAtTop = { true }, header = { OwuSheetHeader("添加连线", dismiss, !busy) }, content = {
         Column(Modifier.padding(16.dp).padding(bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             OwuValueRow("起点", nodes.firstOrNull { it.string("id") == from }?.string("text") ?: "选择元素", !busy) { choose = "from" }
             OwuValueRow("终点", nodes.firstOrNull { it.string("id") == to }?.string("text") ?: "选择元素", !busy) { choose = "to" }

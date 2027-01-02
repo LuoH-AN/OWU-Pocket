@@ -44,7 +44,7 @@ internal fun OwuAppInstall(owner: OwuCollaboration, installed: (JsonObject) -> U
                     TextButton(enabled = !state.busy && installedRow == null, onClick = { manifest = null }) { Text("修改地址") }
                 }
                 OutlinedTextField(slug, { slug = it }, label = { Text("应用标识") }, singleLine = true, enabled = !state.busy && installedRow == null, modifier = Modifier.fillMaxWidth())
-                OwuValueRow("允许的功能", if (granted.isEmpty()) "尚未授予" else granted.joinToString(" · "), installedRow == null) { scopes = true }
+                OwuValueRow("允许的功能", if (granted.isEmpty()) "尚未授予" else granted.joinToString(" · ") { appScopeLabel(it) }, installedRow == null) { scopes = true }
                 OwuAccessEditor(grants, !state.busy && installedRow == null) { grants = it }
                 installedRow?.let { row -> OwuStatusCard("已安装 · ${row.string("connection_status").ifBlank { "尚未连接" }}") }
                 if (installedRow == null) Button(enabled = !state.busy && slug.matches(Regex("[a-z][a-z0-9-]{0,39}")), onClick = { state.run {
@@ -55,7 +55,7 @@ internal fun OwuAppInstall(owner: OwuCollaboration, installed: (JsonObject) -> U
             OwuWorkspaceStatus(state)
         }
     })
-    if (scopes) OwuChoiceSheet("应用请求的功能", manifest!!.array("requested_scopes").map { it.jsonPrimitive.content to it.jsonPrimitive.content }, granted, true, onSelect = { granted = if (it in granted) granted - it else granted + it }, dismiss = { scopes = false })
+    if (scopes) OwuChoiceSheet("应用请求的功能", manifest!!.array("requested_scopes").map { it.jsonPrimitive.content to appScopeLabel(it.jsonPrimitive.content) }, granted, true, onSelect = { granted = if (it in granted) granted - it else granted + it }, dismiss = { scopes = false })
 }
 @Composable
 internal fun OwuAppPage(owner: OwuCollaboration, initial: JsonObject, admin: Boolean, close: () -> Unit) {
@@ -69,7 +69,7 @@ internal fun OwuAppPage(owner: OwuCollaboration, initial: JsonObject, admin: Boo
     suspend fun load() { if (admin) app = owner.detail(OwuWorkspaceKind.APPS, id) }
     LaunchedEffect(Unit) { if (admin) state.run { load() } }
     LaunchedEffect(app.string("connection_status")) { if (admin && app.string("connection_status") == "connecting") {
-        while (true) { delay(3000); state.run { load() } }
+        while (true) { delay(3000); state.refresh { load() } }
     } }
     CollapsingSettingsScaffold(title = app.workspaceTitle(), onBack = close) {
         SettingsGroupColumn {
@@ -86,7 +86,7 @@ internal fun OwuAppPage(owner: OwuCollaboration, initial: JsonObject, admin: Boo
             if (admin) {
                 OwuToggleRow("启用", app.flag("is_active"), !state.busy) { active -> state.run { owner.update(OwuWorkspaceKind.APPS, id, jsonObject("is_active" to JsonPrimitive(active))); load() } }
                 OwuWorkspacePermissions(owner, OwuWorkspaceKind.APPS, app, true, state) { load() }
-                OwuValueRow("允许的功能", app.obj("data").array("granted_scopes").joinToString(" · "), !state.busy) { action = "scopes" }
+                OwuValueRow("允许的功能", app.obj("data").array("granted_scopes").joinToString(" · ") { appScopeLabel(it.jsonPrimitive.content) }, !state.busy) { action = "scopes" }
                 TextButton(enabled = !state.busy, onClick = { action = "manifest" }) { Text("更新安装清单") }
                 TextButton(enabled = !state.busy, onClick = { action = "uninstall" }) { Text("卸载应用") }
             }
@@ -96,7 +96,7 @@ internal fun OwuAppPage(owner: OwuCollaboration, initial: JsonObject, admin: Boo
         "connect" -> OwuMachineAction("连接应用", mapOf("api_key" to ""), mapOf("api_key" to "应用 API Key（留空使用已保存密钥）"), secrets = setOf("api_key"), submit = {
             owner.request(owner.route(OwuWorkspaceKind.APPS, id, "/connect"), buildJsonObject { it.getValue("api_key").takeIf(String::isNotBlank)?.let { put("api_key", it) } }); load(); null
         }, dismiss = { action = null })
-        "scopes" -> OwuChoiceSheet("允许的功能", app.obj("data").obj("manifest").array("requested_scopes").map { it.jsonPrimitive.content to it.jsonPrimitive.content }, app.obj("data").array("granted_scopes").map { it.jsonPrimitive.content }.toSet(), true, onSelect = { scope -> state.run {
+        "scopes" -> OwuChoiceSheet("允许的功能", app.obj("data").obj("manifest").array("requested_scopes").map { it.jsonPrimitive.content to appScopeLabel(it.jsonPrimitive.content) }, app.obj("data").array("granted_scopes").map { it.jsonPrimitive.content }.toSet(), true, onSelect = { scope -> state.run {
             val current = app.obj("data").array("granted_scopes").map { it.jsonPrimitive.content }.toSet()
             owner.update(OwuWorkspaceKind.APPS, id, jsonObject("granted_scopes" to JsonArray((if (scope in current) current - scope else current + scope).map(String::j)))); load()
         } }, dismiss = { action = null })
@@ -106,7 +106,7 @@ internal fun OwuAppPage(owner: OwuCollaboration, initial: JsonObject, admin: Boo
             SmoothBottomSheet(onDismissRequest = { action = null }, contentAtTop = { scroll.value == 0 }, header = { OwuSheetHeader("更新安装清单", { action = null }) }, content = {
                 Column(Modifier.verticalScroll(scroll).padding(16.dp).padding(bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OwuWorkspaceStatus(state)
-                    manifest?.let { info -> Text(info.string("name"), style = MaterialTheme.typography.titleMedium); Text(info.string("description")); OwuValueRow("重新授予功能", granted.joinToString(" · ").ifBlank { "尚未授予" }) { scopes = true }
+                    manifest?.let { info -> Text(info.string("name"), style = MaterialTheme.typography.titleMedium); Text(info.string("description")); OwuValueRow("重新授予功能", granted.joinToString(" · ") { appScopeLabel(it) }.ifBlank { "尚未授予" }) { scopes = true }
                         Button(enabled = !state.busy, onClick = { state.run { owner.update(OwuWorkspaceKind.APPS, id, jsonObject("manifest" to info, "granted_scopes" to JsonArray(granted.map(String::j)))); load(); action = null } }) { Text("更新（应用将停用）") }
                     }
                 }
@@ -114,5 +114,13 @@ internal fun OwuAppPage(owner: OwuCollaboration, initial: JsonObject, admin: Boo
         }
         "uninstall" -> OwuWorkspaceDelete("应用", state, { owner.delete(OwuWorkspaceKind.APPS, id); close() }) { action = null }
     }
-    if (scopes) OwuChoiceSheet("应用请求的功能", manifest!!.array("requested_scopes").map { it.jsonPrimitive.content to it.jsonPrimitive.content }, granted, true, onSelect = { granted = if (it in granted) granted - it else granted + it }, dismiss = { scopes = false })
+    if (scopes) OwuChoiceSheet("应用请求的功能", manifest!!.array("requested_scopes").map { it.jsonPrimitive.content to appScopeLabel(it.jsonPrimitive.content) }, granted, true, onSelect = { granted = if (it in granted) granted - it else granted + it }, dismiss = { scopes = false })
+}
+
+private fun appScopeLabel(scope: String): String = when (scope) {
+    "channels:mentions:read" -> "读取频道中的提及"
+    "channels:messages:read" -> "读取频道消息"
+    "channels:messages:write" -> "发送频道消息"
+    "channels:read" -> "读取频道资料"
+    else -> scope
 }

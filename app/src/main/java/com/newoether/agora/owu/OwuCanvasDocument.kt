@@ -47,7 +47,7 @@ internal class OwuCanvasDocument(context: Context, private val owner: OwuCollabo
         if (event.string("document_id") != document) return@withLock
         val update = event["state"] ?: event["update"] ?: return@withLock
         data.value = evaluate("OwuCanvas.apply($update)").jsonObject
-        ready.value = true
+        if (event["state"] != null) ready.value = true
     }
     suspend fun edit(map: String, element: String, value: JsonObject?, expected: JsonObject?) = writes.withLock {
         owner.current(); check(ready.value && owner.socket.connected.value) { "画布正在连接，请稍后重试" }
@@ -59,7 +59,7 @@ internal class OwuCanvasDocument(context: Context, private val owner: OwuCollabo
             owner.current()
             check((answer as? JsonObject)?.flag("ok") == true) { (answer as? JsonObject)?.string("error")?.takeIf(String::isNotBlank) ?: "服务端未保存画布，请重新读取" }
             val saved = owner.detail(OwuWorkspaceKind.CANVASES, id).obj("data")
-            check((saved.obj(map)[element] ?: JsonNull) == (value ?: JsonNull)) { "此元素未保存或已被其他成员修改，请重新读取" }
+            check(canvasJsonEquals(saved.obj(map)[element] ?: JsonNull, value ?: JsonNull)) { "此元素未保存或已被其他成员修改，请重新读取" }
             data.value = edit.obj("data")
         } catch (failure: Exception) {
             ready.value = false; error.value = failure.message
@@ -71,4 +71,11 @@ internal class OwuCanvasDocument(context: Context, private val owner: OwuCollabo
         if (owner.bridge.api === owner.api) owner.socket.emit("ydoc:document:leave", jsonObject("document_id" to document.j()))
         browser.stopLoading(); browser.destroy(); ready.value = false
     }
+}
+
+private fun canvasJsonEquals(a: JsonElement, b: JsonElement): Boolean = when {
+    a is JsonObject && b is JsonObject -> a.keys == b.keys && a.all { (key, value) -> canvasJsonEquals(value, b.getValue(key)) }
+    a is JsonArray && b is JsonArray -> a.size == b.size && a.indices.all { canvasJsonEquals(a[it], b[it]) }
+    a is JsonPrimitive && b is JsonPrimitive && !a.isString && !b.isString && a.doubleOrNull != null && b.doubleOrNull != null -> a.doubleOrNull == b.doubleOrNull
+    else -> a == b
 }
