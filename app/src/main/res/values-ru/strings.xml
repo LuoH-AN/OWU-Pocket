@@ -752,4 +752,5 @@
     <string name="opencode_sign_in_error">Не удалось войти в OpenCode Go. Повторите попытку.</string>
     <string name="opencode_sign_in_expired">Срок авторизации истёк. Войдите снова.</string>
     <string name="opencode_device_code">Введите код %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

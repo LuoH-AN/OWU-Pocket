@@ -758,4 +758,5 @@
     <string name="opencode_sign_in_error">تعذّر تسجيل الدخول إلى OpenCode Go. حاول مجددًا.</string>
     <string name="opencode_sign_in_expired">انتهت صلاحية التفويض. سجّل الدخول مجددًا.</string>
     <string name="opencode_device_code">أدخل الرمز %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

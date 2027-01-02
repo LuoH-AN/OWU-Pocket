@@ -683,4 +683,5 @@
     <string name="opencode_sign_in_error">無法登入 OpenCode Go，請重試。</string>
     <string name="opencode_sign_in_expired">授權已到期，請重新登入。</string>
     <string name="opencode_device_code">輸入驗證碼 %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

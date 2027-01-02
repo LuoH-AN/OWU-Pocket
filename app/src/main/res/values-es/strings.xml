@@ -746,4 +746,5 @@
     <string name="opencode_sign_in_error">No se pudo iniciar sesión en OpenCode Go. Inténtalo de nuevo.</string>
     <string name="opencode_sign_in_expired">La autorización ha caducado. Vuelve a iniciar sesión.</string>
     <string name="opencode_device_code">Introduce el código %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

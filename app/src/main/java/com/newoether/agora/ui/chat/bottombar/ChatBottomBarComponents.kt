@@ -288,7 +288,10 @@ internal fun ComposerContextIndicator(
     onDismissRequest: () -> Unit,
 ) {
     val motionPolicy = LocalAgoraMotionPolicy.current
-    val available = estimatedTokens != null && tokenBudget != null
+    val hasCount = estimatedTokens != null && estimatedTokens >= 0
+    val hasWindow = tokenBudget != null && tokenBudget > 0
+    val complete = hasCount && hasWindow
+    val available = complete || (!showBreakdown && (hasCount || hasWindow))
     val overCompactThreshold = showBreakdown && estimatedTokens != null && tokenBudget != null &&
         contextUsageExceedsCompactThreshold(estimatedTokens, tokenBudget, compactThresholdPercent)
     val contextProgressColor = if (overCompactThreshold) {
@@ -304,12 +307,14 @@ internal fun ComposerContextIndicator(
         label = "contextProgress",
     )
     val title = stringResource(R.string.context_title)
-    val usage = if (estimatedTokens != null && tokenBudget != null) stringResource(
-        R.string.context_usage_messages,
-        ContextBudget.compactLabel(estimatedTokens),
-        ContextBudget.compactLabel(tokenBudget),
-    ) else stringResource(R.string.unknown)
-    val usagePercent = if (estimatedTokens != null && tokenBudget != null) {
+    val usage = when {
+        !available -> stringResource(R.string.unknown)
+        estimatedTokens != null && hasCount -> stringResource(R.string.context_usage_messages,
+            ContextBudget.compactLabel(estimatedTokens), tokenBudget?.takeIf { hasWindow }?.let(ContextBudget::compactLabel) ?: "—")
+        tokenBudget != null -> stringResource(R.string.context_capacity_only, ContextBudget.compactLabel(tokenBudget))
+        else -> stringResource(R.string.unknown)
+    }
+    val usagePercent = if (estimatedTokens != null && tokenBudget != null && complete) {
         java.text.NumberFormat.getPercentInstance().format(contextUsagePercent(estimatedTokens, tokenBudget) / 100.0)
     } else {
         null
@@ -323,7 +328,7 @@ internal fun ComposerContextIndicator(
                 .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = available),
         ) {
             CircularProgressIndicator(
-                progress = { if (available) contextProgress else 0f },
+                progress = { if (complete) contextProgress else 0f },
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.5.dp,
                 color = contextProgressColor,

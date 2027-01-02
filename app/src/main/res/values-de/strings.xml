@@ -746,4 +746,5 @@
     <string name="opencode_sign_in_error">Anmeldung bei OpenCode Go fehlgeschlagen. Versuche es erneut.</string>
     <string name="opencode_sign_in_expired">Autorisierung abgelaufen. Melde dich erneut an.</string>
     <string name="opencode_device_code">Code %1$s eingeben</string>
+    <string name="context_capacity_only">— / %1$s Tokens</string>
 </resources>
