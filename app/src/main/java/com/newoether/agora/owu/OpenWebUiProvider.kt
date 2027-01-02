@@ -31,9 +31,17 @@ class OpenWebUiProvider(
         bridge.rememberChat(local, updated)
     }
     override fun generateResponse(messages: List<ChatMessage>, config: ProviderConfig): Flow<StreamEvent> {
+        val expectedAccount = bridge.account.value
+        fun requireRequestAccount() {
+            expectedAccount?.let { expected ->
+                check(bridge.account.value?.let { it.id == expected.id && it.server == expected.server } == true) { "OpenWebUI 连接已切换" }
+            }
+            config.conversationId?.let(bridge::requireChatAccount)
+        }
         if (config.responseMessageId?.startsWith(ModelConstants.COMPACT_MSG_PREFIX) == true) {
             return flow {
                 val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
+                requireRequestAccount()
                 val local = checkNotNull(config.conversationId) { "OpenWebUI 压缩请求缺少会话" }
                 val remote = checkNotNull(bridge.remoteChat(local)) { "请先将此会话同步到 OpenWebUI，再压缩上下文" }
                 emit(StreamEvent.TextChunk(client.compactSummary(remote, config.modelId)))
@@ -43,6 +51,7 @@ class OpenWebUiProvider(
             val endpoint = OwuEndpoint.parse(config.baseUrl ?: defaultBaseUrl)
             return flow {
                 val client = bridge.connection(endpoint.root, config.apiKey, interactive = true)
+                requireRequestAccount()
                 emitAll(com.newoether.agora.api.openai.CustomOpenAiProvider(name, endpoint.url("api"))
                     .generateResponse(messages, config.copy(apiKey = client.token,
                         baseUrl = endpoint.url("api"), responsesApiEnabled = false)))
@@ -50,6 +59,7 @@ class OpenWebUiProvider(
         }
         return channelFlow {
         val client = bridge.connection(config.baseUrl ?: defaultBaseUrl, config.apiKey, interactive = true)
+                requireRequestAccount()
         val resolved = config.requestResolver?.resolve(messages, config)
         val input = (resolved?.messages ?: messages).map { message ->
             if (message.participant == Participant.USER) {
