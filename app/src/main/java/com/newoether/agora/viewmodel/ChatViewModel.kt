@@ -652,7 +652,7 @@ class ChatViewModel(
                 val available = openWebUi.chatModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:${it.id}" }
                 val model = currentActiveModel.value.takeIf { it in available && (selected.isEmpty() || it in selected) }
                     ?: selected.firstOrNull { it in available } ?: available.firstOrNull() ?: target.modelId
-                val settled = target.copy(modelId = model)
+                val settled = target.copy(modelId = model, newChatWorkspace = if (target.wasNewChat) conversationWorkspaces.captureNewChatSnapshot() else target.newChatWorkspace)
                 if (settled.wasNewChat) openWebUi.messageSync.captureNewChat(settled.conversationId)
                 generationController.prepareForegroundSend(settled, composer, phoneClient)
             },
