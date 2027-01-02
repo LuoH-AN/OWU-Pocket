@@ -11,7 +11,8 @@ suspend fun OpenWebUiBridge.refreshAccountSettings() {
 }
 
 /** Fetch/merge/write under one lock so unrelated settings and newer server edits survive. */
-suspend fun OpenWebUiBridge.saveAccountUi(key: String, value: JsonElement) = accountWrites.withLock {
+suspend fun OpenWebUiBridge.saveAccountUi(key: String, value: JsonElement, expected: OwuApi? = api) = accountWrites.withLock {
+    check(expected === api) { "OpenWebUI 连接已切换" }
     val client = checkNotNull(api) { "请先连接 OpenWebUI" }
     val existing = client.json("api/v1/users/user/settings") as? JsonObject ?: JsonObject(emptyMap())
     check(client === api) { "OpenWebUI 连接已切换" }

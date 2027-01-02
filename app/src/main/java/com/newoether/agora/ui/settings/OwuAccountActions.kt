@@ -35,8 +35,9 @@ internal fun OwuAccountActions(viewModel: ChatViewModel, profileContent: @Compos
     fun run(action: suspend () -> Unit) {
         if (busy) return
         busy = true; error = null
+        val target = profile
         scope.launch {
-            try { check(profile?.let { it.id == viewModel.openWebUi.account.value?.id && it.server == viewModel.openWebUi.account.value?.server } == true) { "OpenWebUI 连接已切换" }; action(); editing = null }
+            try { check(target?.let { it.id == viewModel.openWebUi.account.value?.id && it.server == viewModel.openWebUi.account.value?.server } == true) { "OpenWebUI 连接已切换" }; action(); editing = null }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message }
             finally { busy = false }

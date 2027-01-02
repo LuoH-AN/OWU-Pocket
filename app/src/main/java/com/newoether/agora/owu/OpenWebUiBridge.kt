@@ -63,6 +63,21 @@ class OpenWebUiBridge(
     internal val remoteChats = ConcurrentHashMap<String, OwuChat>()
     internal val appContexts = ConcurrentHashMap<String, Map<String, JsonObject>>()
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
+    private val projectionOwners = ConcurrentHashMap<String, String>().apply {
+        indexPrefs.all.forEach { (key, value) ->
+            if (key.endsWith(":chats") && value is String) runCatching {
+                wireJson.decodeFromString<Map<String, String>>(value).keys.forEach { put(it, key.removeSuffix(":chats")) }
+            }
+        }
+    }
+    fun accountCanOpen(local: String): Boolean {
+        val owner = projectionOwners[local] ?: return true
+        val current = account.value ?: return false
+        return owner == current.server + "|" + current.id
+    }
+    internal fun requireChatAccount(local: String) {
+        check(accountCanOpen(local)) { "此聊天属于其他 OpenWebUI 账户，请切换账户后继续" }
+    }
     private val folderStore = OpenWebUiFolders(indexPrefs)
     val folders: StateFlow<OwuFolderState> = folderStore.state
     private val mutableFolderPages = MutableStateFlow<Map<String, OwuFolderPage>>(emptyMap())
@@ -250,7 +265,7 @@ class OpenWebUiBridge(
         scope.launch { connection(baseUrl, key) }
         return false
     }
-    internal fun bindChat(local: String, remote: String) { chatIds[local] = remote; saveIndex() }
+    internal fun bindChat(local: String, remote: String) { requireChatAccount(local); chatIds[local] = remote; projectionOwners[local] = identity; saveIndex() }
     internal fun remoteChat(local: String): String? = chatIds[local]
     internal fun bindMessage(chat: String, local: String, remote: String) { messageIds["$chat|$local"] = remote; saveIndex() }
     internal fun remoteMessage(chat: String, local: String): String = messageIds["$chat|$local"] ?: local

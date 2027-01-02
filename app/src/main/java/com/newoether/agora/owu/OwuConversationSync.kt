@@ -74,7 +74,7 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
         val chat = snapshots.value[local] ?: return emptyList()
         val remote = bridge.remoteMessage(local, message)
         if (remote != chat.currentId) return emptyList()
-        return chat.raw.obj("chat").obj("history").obj("messages").obj(remote).array("followUps")
+        return chat.messages[remote]?.array("followUps").orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
     }
     fun selectedModels(local: String?): List<String> {

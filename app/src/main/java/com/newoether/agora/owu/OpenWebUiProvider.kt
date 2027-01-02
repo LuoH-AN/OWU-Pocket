@@ -58,6 +58,7 @@ class OpenWebUiProvider(
             } else message
         }
         val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
+        bridge.requireChatAccount(local)
         val promptId = config.conversationId?.let { bridge.conversations.getConversation(it)?.systemPromptId } ?: bridge.settings.activeSystemPromptId.value
         var variables = promptId?.let { bridge.promptRecords[it] }?.obj("data")?.obj("agora_variables") ?: JsonObject(emptyMap())
         val sourcePrompt = resolved?.systemPrompt ?: config.systemPrompt

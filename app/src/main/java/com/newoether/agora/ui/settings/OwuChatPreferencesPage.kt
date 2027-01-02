@@ -51,8 +51,10 @@ internal fun rememberOwuPreferenceEditor(viewModel: ChatViewModel): OwuPreferenc
     return OwuPreferenceEditor(settings.obj("ui"), ready, saving, error, save = { key, value ->
         if (!saving) {
             saving = true; error = null
+            val target = account
+            val client = bridge.api
             scope.launch {
-                try { check(account?.id == bridge.account.value?.id && account?.server == bridge.account.value?.server) { "OpenWebUI 连接已切换" }; bridge.saveAccountUi(key, value) }
+                try { check(target?.id == bridge.account.value?.id && target?.server == bridge.account.value?.server) { "OpenWebUI 连接已切换" }; bridge.saveAccountUi(key, value, client) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { error = failure.message }
                 finally { saving = false }

@@ -327,7 +327,7 @@ class ChatViewModel(
 
     // ── Auto Backup ───────────────────────────────────────────
 
-    val conversations: StateFlow<List<ChatConversation>?> = combine(convRepo.getAllConversations(), openWebUi.messageSync.revision) { rows, _ -> rows.filterNot { openWebUi.messageSync.isTemporary(it.id) } }
+    val conversations: StateFlow<List<ChatConversation>?> = combine(convRepo.getAllConversations(), openWebUi.messageSync.revision, openWebUi.account) { rows, _, _ -> rows.filter { !openWebUi.messageSync.isTemporary(it.id) && openWebUi.accountCanOpen(it.id) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val currentConversationId: StateFlow<String?> get() = selectionController.currentConversationId
     internal val currentSubagentFamily = observeSelectedSubagentFamily(
@@ -714,6 +714,11 @@ class ChatViewModel(
     }
 
     init {
+        viewModelScope.launch {
+            openWebUi.account.collect {
+                currentConversationId.value?.takeUnless(openWebUi::accountCanOpen)?.let { createNewChat() }
+            }
+        }
         chatRuntime.clients.attach(phoneClient)
         chatRuntime.requestBuilder.extraSystemPromptProvider = { conversationId ->
             voiceChat.extraSystemPromptFor(conversationId)
