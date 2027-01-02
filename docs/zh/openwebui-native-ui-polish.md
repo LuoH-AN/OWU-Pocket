@@ -15,4 +15,7 @@
 
 ## 发布
 
-待本次签名 Release 构建完成后记录。
+- 主体提交：`f6ff8f016`；构建提交：`a35cb992871f957eabfe3598b626a2b3d813641e`。
+- [Release 构建 53248881804](https://github.com/LuoH-AN/OWU-Pocket/actions/runs/53248881804) 成功；永久签名密钥恢复、APK 构建和 Nightly 发布均成功。测试、验证构建、测试报告上传均为 skipped。
+- Nightly：[`nightly-20270102-53248881804-1`](https://github.com/LuoH-AN/OWU-Pocket/releases/tag/nightly-20270102-53248881804-1)。
+- [永久签名 ARM64 APK](https://github.com/LuoH-AN/OWU-Pocket/releases/download/nightly-20270102-53248881804-1/Open-Web-UI-nightly-20270102-53248881804-1-arm64-v8a.apk)，GitHub 资产为 uploaded，大小 70,926,696 字节。
