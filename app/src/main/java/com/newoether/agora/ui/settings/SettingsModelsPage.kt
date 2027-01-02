@@ -111,7 +111,7 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     deleting?.let { record -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(error ?: record.name) },
         confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch { loading = true; try {
             val client = checkNotNull(viewModel.openWebUi.api); client.deleteWorkspaceModel(record.id)
-            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; deleting = null; records = records.filterNot { it.id == record.id }
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; viewModel.openWebUi.forgetWorkspaceModel(record.id); deleting = null; records = records.filterNot { it.id == record.id }
             viewModel.openWebUi.refreshWorkspaceModels()
         } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message } finally { loading = false } } }) { Text(stringResource(R.string.delete)) } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } }) }

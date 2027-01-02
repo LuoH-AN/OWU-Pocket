@@ -256,7 +256,16 @@ class OpenWebUiBridge(
         .putString(identity + ":libraries", wireJson.encodeToString(libraryNames.toMap())).apply() }
     internal suspend fun refreshWorkspaceModels() {
         val client = checkNotNull(api)
-        refreshModels(client, OPEN_WEB_UI_ID)
+        refreshModels(client, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)
+    }
+    internal suspend fun forgetWorkspaceModel(id: String) = modelWrites.withLock {
+        val nativeId = "$OPEN_WEB_UI_ID:$id"
+        mutableModelDetails.update { it - id }
+        settings.setEnabledModels(settings.enabledModels.value - nativeId)
+        settings.availableModels.value.forEach { (provider, models) ->
+            if (nativeId in models) settings.saveAvailableModels(provider, models - nativeId)
+        }
+        mutableExecutionRevision.update { it + 1 }
     }
     private suspend fun refreshModels(client: OwuApi, provider: String) {
         val models = client.models().filter { it.availableForMachine("") }
