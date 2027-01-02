@@ -46,7 +46,10 @@ internal fun OwuTemplatePanel(admin: OwuMachineAdmin, row: JsonObject, local: St
                 FilledTonalButton({ action = "instances" }, Modifier.weight(1f)) { Text("全部实例") }
                 FilledTonalButton({ action = "edit" }, Modifier.weight(1f)) { Text("编辑模板") }
             }
-            Row { TextButton({ action = "reset" }) { Text("重置实例") }; TextButton({ action = "instance" }) { Text("删除实例") }
+            Row {
+                TextButton({ action = "reset" }) { Text("重置实例") }
+                TextButton({ action = "instance" }) { Text("删除实例") }
+            }
         }
     })
     when (action) {
