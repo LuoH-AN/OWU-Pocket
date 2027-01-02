@@ -15,3 +15,12 @@
 保留第一至第八阶段、Agora 系统/本地/云端 STT/TTS、账户与凭据隔离、生成期间账户保护、普通模型多选/Agent 单选、回答比较、HTML 预览、临时聊天、分支同步与服务端文件保存。语音仍是 STT/TTS 和原生聊天链路；视频停止本机等待不代表远端取消；Tether 仍仅在页面打开期间转发已有 Open Terminal。
 
 按用户要求，不运行测试、模拟器、额外验证工作流或子代理；仅执行必要 ARM64 Release 编译修复、永久签名、Nightly 发布及资产确认。未宣称设备体验验收。只推送 owu；原规划、交接文件、未提交路线图和 stash 保留。本次发布完成后补充构建和 APK 记录。
+
+## 发布
+
+- 主体实现：`8f1dc1f57`；最终构建提交：`5e21fdadbd67d916092ea4ccdfbc9a50f30941ff`。
+- [Release 构建 53277146438](https://github.com/LuoH-AN/OWU-Pocket/actions/runs/53277146438) 为 success，完成永久签名 ARM64 Release 和 Nightly 发布。`skip_tests=true`、`verify_only=false`，测试、验证构建与测试报告均跳过。首轮编译的三处 SmoothBottomSheet 参数缺失已修复。
+- Nightly：[`nightly-20270102-53277146438-1`](https://github.com/LuoH-AN/OWU-Pocket/releases/tag/nightly-20270102-53277146438-1)，递增版本 `20270102.85.1`，版本号 `1085`。
+- [永久签名 ARM64 APK](https://github.com/LuoH-AN/OWU-Pocket/releases/download/nightly-20270102-53277146438-1/Open-Web-UI-nightly-20270102-53277146438-1-arm64-v8a.apk)，GitHub 资产状态 `uploaded`，大小 71,306,010 字节。发布目标与最终构建提交一致，包含本阶段全部最终代码修改。
+
+只推送 owu。原路线图未提交修改、全部未跟踪规划/交接文件与 `pre-upstream-20270101 local OWU planning docs` stash 保留。未运行测试、模拟器、额外验证工作流或子代理，未进行设备体验验收；本地运行及完整迁移方案继续暂停。
