@@ -274,6 +274,7 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory("voice", R.string.settings_voice, R.string.settings_voice_desc, VoiceWaveformIcon),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_tools, items = listOf(
+        SettingsCategory("machines", R.string.owu_machines, null, Icons.Rounded.Devices),
         SettingsCategory("owutools", R.string.tools, R.string.owu_tools_desc, Icons.Rounded.Extension),
         SettingsCategory("functions", R.string.owu_functions, R.string.owu_functions_desc, Icons.Rounded.Code),
         SettingsCategory("websearch", R.string.settings_web_search, R.string.settings_web_search_desc, Icons.Rounded.Language),

@@ -1,4 +1,5 @@
 <resources>
+    <string name="owu_machines">机器与运行环境</string>
     <string name="app_name">OpenWebUI</string>
     <string name="agora_responded">OpenWebUI 已回复</string>
 

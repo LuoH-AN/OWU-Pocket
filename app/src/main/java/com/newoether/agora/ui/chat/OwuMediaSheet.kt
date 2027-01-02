@@ -4,6 +4,10 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -50,8 +54,10 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
     var reload by remember { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf<String?>(null) }
     var fileField by remember { mutableStateOf("image") }
+    var pickerTicket by remember { mutableStateOf("") }
+    val currentTicket = "$accountIdentity|$owner|${kind.name}"
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (!busy) {
+        if (!busy && pickerTicket == currentTicket) {
             uris.forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             references = references + (fileField to (if (fileField == "mask") uris.take(1) else uris).map { it.toString() })
         }
@@ -65,7 +71,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
     LaunchedEffect(fields, kind, account?.id, account?.server) { delay(350); media.savePreferences(kind, fields, accountIdentity) }
     fun set(key: String, value: String) { fields = JsonObject(fields + (key to value.j())); media.savePreferences(kind, fields, accountIdentity) }
     fun pick(field: String) {
-        fileField = field
+        fileField = field; pickerTicket = currentTicket
         launcher.launch(arrayOf(when (field) { "mask" -> "image/png"; "video" -> "video/*"; "audio" -> "audio/*"; else -> "image/*" }))
     }
     val models = if (kind == OwuMediaKind.VIDEO) catalog?.videos.orEmpty() else catalog?.images.orEmpty().filter { it.raw.flag(kind.capability) }
@@ -102,7 +108,9 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
             media.generate(target, kind, body, references, accountIdentity)
         } catch (failure: Exception) { error = failure.message }
     }
-    OwuValueRow("操作", kind.label(), enabled = !busy) { choosing = "kind" }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OwuMediaKind.entries.forEach { value -> FilterChip(selected = kind == value, onClick = { kind = value }, enabled = !busy, label = { Text(value.label()) }) }
+    }
     if (account == null) OwuStatusCard("请先登录 OpenWebUI", true)
     if (owner == null || viewModel.openWebUi.remoteChat(owner) == null) OwuStatusCard("请先在聊天中发送消息；生成结果会保存到该聊天")
     error?.let { OwuStatusCard(it, true) { reload++ } }
@@ -111,27 +119,18 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
         (if (kind == OwuMediaKind.VIDEO) data.videoError else data.imageError)?.let { OwuStatusCard(it, true) { reload++ } }
         if (!allowed) OwuStatusCard("当前账户没有可用的${kind.label()}模型；请检查服务端开关、模型能力和账户权限")
         OwuValueRow("模型", selected?.name ?: "请选择", enabled = !busy) { choosing = "model" }
-        OutlinedTextField(prompt, { prompt = it }, label = { Text(if (kind == OwuMediaKind.EDIT) "编辑要求" else "生成描述") }, minLines = 3, maxLines = 6, enabled = !busy, modifier = Modifier.fillMaxWidth())
-        OwuFormSection("参数") {
-            MediaTextField("尺寸（留空使用默认值）", fields.string("size"), !busy) { set("size", it) }
-            if (kind == OwuMediaKind.VIDEO) MediaTextField("时长（秒，留空使用默认值）", fields.string("seconds"), !busy) { set("seconds", it) }
-            else {
-                MediaTextField("图片数量", fields.string("n").ifBlank { "1" }, !busy) { set("n", it) }
-                if (kind == OwuMediaKind.IMAGE) MediaTextField("步数（可选）", fields.string("steps"), !busy) { set("steps", it) }
-                MediaTextField("负面提示词（可选）", fields.string("negative_prompt"), !busy) { set("negative_prompt", it) }
-                if (kind == OwuMediaKind.EDIT) OwuValueRow("背景", fields.string("background").ifBlank { "默认" }, !busy) { choosing = "background" }
+        OutlinedTextField(prompt, { prompt = it }, label = { Text(if (kind == OwuMediaKind.EDIT) "编辑要求" else "生成描述") }, minLines = 3, maxLines = 6, shape = RoundedCornerShape(24.dp), enabled = !busy, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { choosing = "options" }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("参数")
+            }
+            if (kind != OwuMediaKind.IMAGE) OutlinedButton(onClick = { choosing = "references" }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.AttachFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                Text(if (references.values.all { it.isEmpty() }) "参考文件" else "文件 · ${references.values.sumOf { it.size }}")
             }
         }
-        if (kind != OwuMediaKind.IMAGE) OwuFormSection(if (kind == OwuMediaKind.EDIT) "原图与蒙版" else "参考媒体（可选）") {
-            val referenceFields = if (kind == OwuMediaKind.EDIT) listOf("image", "mask") else listOf("image", "video", "audio")
-            for (field in referenceFields) {
-                val label = when (field) { "mask" -> "蒙版 PNG"; "video" -> "参考视频"; "audio" -> "参考音频"; else -> if (kind == OwuMediaKind.EDIT) "原图" else "起始帧 / 参考图片" }
-                OwuValueRow(label, references[field]?.takeIf { it.isNotEmpty() }?.let { "已选择 ${it.size} 个文件" } ?: "选择文件", !busy) { pick(field) }
-                if (!references[field].isNullOrEmpty()) TextButton(enabled = !busy, onClick = { references = references - field }) { Text("移除$label") }
-            }
-            if (kind == OwuMediaKind.EDIT) Text("蒙版须与首张原图同尺寸；透明区域用于编辑。", style = MaterialTheme.typography.bodySmall)
-            if (kind == OwuMediaKind.VIDEO) Text("OpenAI / OpenRouter 仅使用首张图片。多图、视频和音频参考仅在映射了对应输入的 ComfyUI 工作流中生效。", style = MaterialTheme.typography.bodySmall)
-        }
+        val summary = listOf(fields.string("size"), if (kind == OwuMediaKind.VIDEO) fields.string("seconds").takeIf(String::isNotBlank)?.let { "$it 秒" }.orEmpty() else fields.string("n").takeIf(String::isNotBlank)?.let { "$it 张" }.orEmpty()).filter(String::isNotBlank)
+        if (summary.isNotEmpty()) Text(summary.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = ::generate, enabled = allowed && selected != null && !busy && owner != null && viewModel.openWebUi.remoteChat(owner) != null && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(kind.label())
         }
@@ -151,12 +150,58 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
             else -> ""
         }
         if (state.owner != owner) Text("结果保存到发起生成时的聊天", style = MaterialTheme.typography.bodyMedium)
+        Text(if (busy) "当前任务" else "最近结果", style = MaterialTheme.typography.titleMedium)
         OwuStatusCard(title + state.error?.let { "\n$it" }.orEmpty(), state.phase in setOf(OwuMediaPhase.FAILED, OwuMediaPhase.TIMED_OUT))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.phase == OwuMediaPhase.GENERATING) TextButton(onClick = media::cancelWait) { Text("停止本机等待") }
         if (!busy && state.files.isNotEmpty() && state.phase != OwuMediaPhase.SUCCEEDED) TextButton(onClick = { runCatching { media.retrySave() }.onFailure { error = it.message } }) { Text("重试保存已有结果") }
     }
-    choosing?.let { what ->
+    if (choosing in setOf("options", "references")) {
+        val page = choosing
+        val optionScroll = rememberScrollState()
+        SmoothBottomSheet(onDismissRequest = { choosing = null }, contentAtTop = { optionScroll.value == 0 }, header = {
+            OwuSheetHeader(if (page == "options") "${kind.label()}参数" else if (kind == OwuMediaKind.EDIT) "原图与蒙版" else "参考媒体", { choosing = null })
+        }, content = {
+            Column(Modifier.fillMaxWidth().verticalScroll(optionScroll).padding(16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (page == "options") {
+                    MediaTextField("尺寸（留空使用默认值）", fields.string("size"), !busy) { set("size", it) }
+                    if (kind == OwuMediaKind.VIDEO) MediaTextField("时长（秒，留空使用默认值）", fields.string("seconds"), !busy) { set("seconds", it) }
+                    else {
+                        MediaTextField("图片数量", fields.string("n").ifBlank { "1" }, !busy) { set("n", it) }
+                        if (kind == OwuMediaKind.IMAGE) MediaTextField("步数（可选）", fields.string("steps"), !busy) { set("steps", it) }
+                        MediaTextField("负面提示词（可选）", fields.string("negative_prompt"), !busy) { set("negative_prompt", it) }
+                        if (kind == OwuMediaKind.EDIT) {
+                            Text("背景", style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("" to "默认", "auto" to "自动", "transparent" to "透明", "opaque" to "不透明").forEach { (value, label) ->
+                                    FilterChip(selected = fields.string("background") == value, onClick = { set("background", value) }, enabled = !busy, label = { Text(label) })
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { fields = JsonObject(fields.filterKeys { it == "model" }); media.savePreferences(kind, fields, accountIdentity) }, enabled = !busy) { Text("恢复默认参数") }
+                } else {
+                    val referenceFields = if (kind == OwuMediaKind.EDIT) listOf("image", "mask") else listOf("image", "video", "audio")
+                    referenceFields.forEach { field ->
+                        val label = when (field) { "mask" -> "蒙版 PNG"; "video" -> "参考视频"; "audio" -> "参考音频"; else -> if (kind == OwuMediaKind.EDIT) "原图" else "起始帧 / 参考图片" }
+                        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { pick(field) }, enabled = !busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
+                                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(label, style = MaterialTheme.typography.titleSmall)
+                                        Text(references[field]?.takeIf { it.isNotEmpty() }?.let { "已选择 ${it.size} 个文件 · 点击替换" } ?: "选择文件", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                                if (!references[field].isNullOrEmpty()) IconButton(onClick = { references = references - field }, enabled = !busy) { Icon(Icons.Rounded.Close, "清除$label") }
+                            }
+                        }
+                    }
+                    Text(if (kind == OwuMediaKind.EDIT) "蒙版须与首张原图同尺寸；透明区域用于编辑。" else "OpenAI / OpenRouter 仅使用首张图片。多图、视频和音频参考需要 ComfyUI 工作流映射对应输入。", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        })
+    }
+    choosing?.takeUnless { it in setOf("options", "references") }?.let { what ->
         val choices = when (what) {
             "kind" -> OwuMediaKind.entries.map { it.name to it.label() }
             "background" -> listOf("" to "默认", "auto" to "自动", "transparent" to "透明", "opaque" to "不透明")
@@ -171,5 +216,5 @@ private fun OwuMediaKind.label(): String = when (this) { OwuMediaKind.IMAGE -> "
 
 @Composable
 private fun MediaTextField(label: String, value: String, enabled: Boolean, changed: (String) -> Unit) {
-    OutlinedTextField(value, changed, label = { Text(label) }, singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value, changed, label = { Text(label) }, singleLine = true, enabled = enabled, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
 }

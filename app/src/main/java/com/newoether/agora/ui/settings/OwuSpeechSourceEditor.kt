@@ -1,6 +1,10 @@
 package com.newoether.agora.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.newoether.agora.ui.components.SmoothBottomSheet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ internal fun OwuSpeechSourceEditor(viewModel: ChatViewModel, stt: SpeechRecognit
     var voice by remember { mutableStateOf(tts?.voice.orEmpty()) }
     var picking by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
+    var preferences by remember { mutableStateOf(false) }
     LaunchedEffect(account, retry) {
         catalog = null; error = null
         if (!valid) { error = "请登录此来源绑定的 OpenWebUI 账户，或返回后重新添加来源"; return@LaunchedEffect }
@@ -64,18 +69,29 @@ internal fun OwuSpeechSourceEditor(viewModel: ChatViewModel, stt: SpeechRecognit
             if (valid && catalog == null && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             catalog?.let { data ->
                 val engine = data.obj(if (tts == null) "stt" else "tts").string("engine")
-                OwuFormSection(stringResource(if (tts == null) R.string.settings_stt_title else R.string.settings_tts_title)) {
-                    Text(engine.ifBlank { "服务端默认引擎" }, style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.owu_speech_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (stt != null) OutlinedTextField(language, { language = it }, label = { Text("语言（留空自动识别）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (tts != null) {
-                        Text("朗读模型使用服务端配置", style = MaterialTheme.typography.bodyMedium)
-                        OwuValueRow("声音", voice.ifBlank { data.obj("tts").string("voice").ifBlank { "服务端默认" } }) { picking = "voices" }
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(name.ifBlank { "OpenWebUI" }, style = MaterialTheme.typography.titleLarge)
+                        Text(engine.ifBlank { "服务端默认引擎" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (tts != null) FilledTonalButton(onClick = { picking = "voices" }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(voice.ifBlank { data.obj("tts").string("voice").ifBlank { "选择声音" } })
+                        }
+                        if (stt != null) Text(language.ifBlank { "自动识别语言" }, style = MaterialTheme.typography.bodyLarge)
+                        OutlinedButton(onClick = { preferences = true }, modifier = Modifier.fillMaxWidth()) { Text(if (stt != null) "名称与语言" else "来源名称") }
                     }
                 }
                 if (saved) Text(stringResource(R.string.owu_speech_saved), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    if (preferences) {
+        val scroll = rememberScrollState()
+        SmoothBottomSheet(onDismissRequest = { preferences = false }, contentAtTop = { scroll.value == 0 }, header = { OwuSheetHeader("来源设置", { preferences = false }) }, content = {
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.owu_speech_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                if (stt != null) OutlinedTextField(language, { language = it }, label = { Text("语言（留空自动识别）") }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            }
+        })
     }
     picking?.let { kind ->
         val choices = catalog?.array(kind).orEmpty().mapNotNull { raw ->
@@ -86,6 +102,6 @@ internal fun OwuSpeechSourceEditor(viewModel: ChatViewModel, stt: SpeechRecognit
             }
         }
         OwuChoiceSheet(if (kind == "models") "模型" else "声音", listOf("" to "服务端默认") + choices,
-            setOf(if (kind == "models") model else voice), onSelect = { if (kind == "models") model = it else voice = it }, dismiss = { picking = null })
+            setOf(if (kind == "models") model else voice), onSelect = { if (kind == "models") model = it else { voice = it; tts?.let { config -> if (valid) viewModel.speechOutput.upsert(config.copy(name = name.ifBlank { "OpenWebUI" }, voice = it)) }; saved = true } }, dismiss = { picking = null })
     }
 }

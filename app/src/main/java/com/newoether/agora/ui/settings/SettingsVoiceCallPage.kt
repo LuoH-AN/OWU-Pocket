@@ -34,6 +34,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +70,7 @@ fun SettingsVoiceCallPage(
     onOpenStt: () -> Unit,
     onOpenTts: () -> Unit,
 ) {
+    var captionDialog by remember { mutableStateOf(false) }
     val prefs = viewModel.voiceChat.callPreferences
     val settings by prefs.settings.collectAsState()
     val sttSettings by viewModel.speechInput.settings.collectAsState()
@@ -125,6 +131,12 @@ fun SettingsVoiceCallPage(
             })
         }
 
+    if (captionDialog) AlertDialog(onDismissRequest = { captionDialog = false }, title = { Text(stringResource(R.string.owu_voice_subtitles)) }, text = {
+        Column { Text("显示本次识别话语与正在朗读的句子。")
+            OwuToggleRow("显示字幕", settings.subtitlesEnabled, onChange = prefs::setSubtitlesEnabled)
+        }
+    }, confirmButton = { TextButton(onClick = { captionDialog = false }) { Text(stringResource(R.string.owu_close)) } })
+
     CollapsingSettingsScaffold(
         title = stringResource(R.string.voice_call_settings_title),
         onBack = onBack,
@@ -157,7 +169,9 @@ fun SettingsVoiceCallPage(
                 title = stringResource(R.string.voice_call_group_conversation),
                 items = listOf<@Composable () -> Unit>(
                     {
-                        OwuToggleRow(stringResource(R.string.owu_voice_subtitles), settings.subtitlesEnabled, onChange = prefs::setSubtitlesEnabled)
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FilterChip(selected = settings.subtitlesEnabled, onClick = { captionDialog = true }, label = { Text(stringResource(R.string.owu_voice_subtitles)) })
+                        }
                     },
                     {
                         SwitchItem(

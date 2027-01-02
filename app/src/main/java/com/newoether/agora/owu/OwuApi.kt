@@ -66,7 +66,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
         val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { (body as? JsonObject)?.string(it)?.takeIf(String::isNotBlank) }
-        val confidential = path.startsWith("api/v1/auths") || path.startsWith("api/v1/users/user") || "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path
+        val confidential = path.startsWith("api/v1/auths") || path.startsWith("api/v1/users/user") || "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path || path.startsWith("api/v1/machines") || path.startsWith("api/v1/configs/machines") || path.startsWith("api/v1/runtimes")
         OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${if (confidential) "[private parameters]" else body ?: ""}", secrets)
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
@@ -103,6 +103,30 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
 
     suspend fun login(email: String, password: String): JsonObject = json("api/v1/auths/signin", jsonObject("email" to email.j(), "password" to password.j())).jsonObject
     fun withToken(value: String): OwuApi = OwuApi(endpoint, value, client)
+    internal fun socket(path: String, listener: WebSocketListener): WebSocket = client.newWebSocket(
+        request(path).newBuilder().url(endpoint.url(path).replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")).build(), listener)
+
+    /** Account-owned transfers and live logs cancel their HTTP call when the native view closes. */
+    internal suspend fun transfer(path: String, body: RequestBody? = null, method: String = if (body == null) "GET" else "POST",
+        consume: (Response) -> Unit) = kotlinx.coroutines.coroutineScope {
+        val call = client.newCall(request(path).newBuilder().method(method, body).build())
+        val cancellation = launch { try { kotlinx.coroutines.awaitCancellation() } finally { call.cancel() } }
+        try { withContext(Dispatchers.IO) { call.execute().use { requireSuccess(it); consume(it) } } }
+        finally { cancellation.cancel() }
+    }
+
+    internal fun lines(path: String): Flow<String> = callbackFlow {
+        val job = launch(Dispatchers.IO) {
+            try { transfer(path) { response ->
+                val source = response.body.source()
+                while (!source.exhausted()) {
+                    val line = source.readUtf8LineStrict(1024 * 1024)
+                    if (!trySend(line).isSuccess) throw IOException("日志读取过慢，请重新打开")
+                }
+            }; close() } catch (failure: Exception) { close(failure) }
+        }
+        awaitClose { job.cancel() }
+    }
     suspend fun user(): JsonObject = json("api/v1/auths/").jsonObject
     suspend fun version(): String = json("api/version").jsonObject.string("version")
     suspend fun models(machineId: String = "", chatId: String? = null, cwd: String = ""): List<OwuChoice> {

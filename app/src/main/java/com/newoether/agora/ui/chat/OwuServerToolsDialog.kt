@@ -57,6 +57,7 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     var skills by remember(account) { mutableStateOf<List<OwuResource>>(emptyList()) }
     var machineMenu by remember { mutableStateOf(false) }
     var directoryPicker by remember { mutableStateOf(false) }
+    var machinePanel by remember(owner, account) { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     val busy = loading || saveKey in pending
     var error by remember { mutableStateOf<String?>(null) }
@@ -84,6 +85,17 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     LaunchedEffect(owner, revision) { options = viewModel.openWebUi.executionSettings(owner) }
     fun update(change: (OwuExecutionSettings) -> OwuExecutionSettings) {
         viewModel.openWebUi.autosave.execution(owner, { viewModel.emitSnackbar(it) }, change)
+    }
+    if (machinePanel) {
+        val client = viewModel.openWebUi.api
+        val machine = machines.firstOrNull { it.id == options.machineId }
+        if (client != null && machine != null) {
+            key(account?.server, account?.id, machine.id, owner) {
+                com.newoether.agora.ui.settings.OwuMachineDetail(viewModel,
+                    com.newoether.agora.owu.OwuMachineAdmin(viewModel.openWebUi, client), machine.raw, false, owner) { machinePanel = false }
+            }
+            return
+        }
     }
     if (directoryPicker) OwuDirectoryPicker(options.machineId, owner, options.directory, viewModel,
         onSelect = { path -> update { it.copy(directory = path) } },
@@ -123,6 +135,11 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                             supportingContent = { Text(options.directory.ifBlank { stringResource(R.string.owu_server_default) }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                             leadingContent = { Icon(Icons.Rounded.Folder, null) },
                             modifier = Modifier.clickable(enabled = !busy) { directoryPicker = true })
+                    }
+                    if (options.machineId.isNotBlank()) add {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FilledTonalButton(onClick = { machinePanel = true }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("文件与终端") }
+                        }
                     }
                     add {
                         Box {

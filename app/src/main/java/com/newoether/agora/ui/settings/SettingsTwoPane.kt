@@ -371,6 +371,7 @@ internal fun SettingsDestination(
         "voice", "speechrecognition" -> SettingsVoicePage(viewModel, onBack)
         "phoneuse" -> SettingsPhoneUsePage(viewModel, onBack)
         "shell" -> SettingsShellPage(viewModel, onBack)
+        "machines" -> SettingsMachinesPage(viewModel, onBack)
         "interaction" -> SettingsInteractionPage(viewModel, onBack)
         "todo" -> SettingsTodoPage(viewModel, onBack)
         "subagents" -> SettingsSubagentPage(viewModel, onBack)
