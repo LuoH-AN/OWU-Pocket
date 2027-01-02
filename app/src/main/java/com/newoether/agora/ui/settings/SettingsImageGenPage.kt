@@ -261,6 +261,7 @@ private fun AgoraImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
 fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var nativeSettings by remember { mutableStateOf(false) }
     val owner by viewModel.currentConversationId.collectAsState()
+    val newChat by viewModel.isNewChatMode.collectAsState()
     if (nativeSettings) {
         androidx.activity.compose.BackHandler { nativeSettings = false }
         AgoraImageGenPage(viewModel) { nativeSettings = false }
@@ -271,7 +272,7 @@ fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             SettingsGroup(title = "", items = listOf({
                 OwuValueRow(stringResource(R.string.owu_native_image_settings), "") { nativeSettings = true }
             }))
-            com.newoether.agora.ui.chat.OwuMediaForm(viewModel, owner)
+            com.newoether.agora.ui.chat.OwuMediaForm(viewModel, owner.takeUnless { newChat })
         }
     }
 }

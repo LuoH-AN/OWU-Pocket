@@ -38,8 +38,8 @@ class OwuMedia internal constructor(private val context: Context, private val br
     fun preferences(kind: OwuMediaKind): JsonObject = runCatching {
         wireJson.parseToJsonElement(prefs.getString(identity() + ":" + kind.name, "{}")!!).jsonObject
     }.getOrDefault(JsonObject(emptyMap()))
-    fun savePreferences(kind: OwuMediaKind, data: JsonObject) {
-        if (identity().isNotBlank()) prefs.edit().putString(identity() + ":" + kind.name, data.toString()).apply()
+    fun savePreferences(kind: OwuMediaKind, data: JsonObject, expectedIdentity: String) {
+        if (expectedIdentity.isNotBlank() && identity() == expectedIdentity) prefs.edit().putString(expectedIdentity + ":" + kind.name, data.toString()).apply()
     }
     internal fun clearAccount() { requestSeq.incrementAndGet(); job?.cancel(); pending = null; mutableState.value = OwuMediaState(); mutableBusy.value = false }
 
@@ -57,7 +57,8 @@ class OwuMedia internal constructor(private val context: Context, private val br
         return OwuMediaCatalog(images, videos, config, imageError, videoError)
     }
 
-    fun generate(owner: String, kind: OwuMediaKind, body: JsonObject, references: Map<String, List<String>>) {
+    fun generate(owner: String, kind: OwuMediaKind, body: JsonObject, references: Map<String, List<String>>, expectedIdentity: String) {
+        check(expectedIdentity.isNotBlank() && expectedIdentity == identity()) { "OpenWebUI 账户已切换，请重新打开生成页面" }
         check(!busy.value) { "请等待当前媒体请求完成" }
         bridge.requireAccountIdle(); bridge.requireChatAccount(owner)
         check(bridge.remoteChat(owner) != null) { "请先在此聊天发送一条消息" }

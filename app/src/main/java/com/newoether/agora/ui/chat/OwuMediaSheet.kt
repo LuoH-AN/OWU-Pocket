@@ -37,6 +37,7 @@ internal fun OwuMediaSheet(viewModel: ChatViewModel, owner: String?, dismiss: ()
 internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
     val media = viewModel.openWebUi.media
     val account by viewModel.openWebUi.account.collectAsState()
+    val accountIdentity = account?.let { it.server + "|" + it.id }.orEmpty()
     val state by media.state.collectAsState()
     val busy by media.busy.collectAsState()
     val context = LocalContext.current
@@ -61,8 +62,8 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
     }
-    LaunchedEffect(fields, kind, account?.id, account?.server) { delay(350); media.savePreferences(kind, fields) }
-    fun set(key: String, value: String) { fields = JsonObject(fields + (key to value.j())); media.savePreferences(kind, fields) }
+    LaunchedEffect(fields, kind, account?.id, account?.server) { delay(350); media.savePreferences(kind, fields, accountIdentity) }
+    fun set(key: String, value: String) { fields = JsonObject(fields + (key to value.j())); media.savePreferences(kind, fields, accountIdentity) }
     fun pick(field: String) {
         fileField = field
         launcher.launch(arrayOf(when (field) { "mask" -> "image/png"; "video" -> "video/*"; "audio" -> "audio/*"; else -> "image/*" }))
@@ -98,7 +99,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
                     if (kind == OwuMediaKind.EDIT) fields.string("background").takeIf(String::isNotBlank)?.let { put("background", it) }
                 }
             }
-            media.generate(target, kind, body, references)
+            media.generate(target, kind, body, references, accountIdentity)
         } catch (failure: Exception) { error = failure.message }
     }
     OwuValueRow("操作", kind.label(), enabled = !busy) { choosing = "kind" }
