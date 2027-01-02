@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">OpenWebUI</string>
-    <string name="agora_responded">Open Web UI 已回覆</string>
+    <string name="agora_responded">OpenWebUI 已回覆</string>
 
     <!-- General -->
     <string name="back">返回</string>
@@ -41,9 +41,9 @@
     <string name="local_model_idle_retention_desc">本機模型閒置後在卸載前繼續保留於記憶體的時間</string>
     <string name="local_model_idle_retention_immediate">立即</string>
     <string name="local_model_idle_retention_minutes">%1$d 分鐘</string>
-    <string name="local_mmproj_path">Vision Projector 路徑（選用）</string>
-    <string name="local_mmproj_path_hint">選擇 vision 的 mmproj .gguf 檔案</string>
-    <string name="local_mmproj_path_label">Vision projector (.mmproj)</string>
+    <string name="local_mmproj_path">視覺投影器路徑（選用）</string>
+    <string name="local_mmproj_path_hint">為視覺模型選擇 mmproj .gguf 檔案</string>
+    <string name="local_mmproj_path_label">視覺投影器 (.mmproj)</string>
 
     <!-- Video Slicing -->
     <string name="video_slice_title">影片幀擷取</string>
@@ -59,7 +59,7 @@
     <string name="file_unknown_type">未知檔案類型</string>
     <string name="file_unsupported_type">不支援的檔案類型: %1$s</string>
     <string name="file_too_large">檔案過大（最大 100 MiB）</string>
-    <string name="file_sandbox_required">請安裝並開啟 Local Sandbox 後再試一次。</string>
+    <string name="file_sandbox_required">請安裝並開啟 本機沙箱 後再試一次。</string>
     <string name="attachment_copy_failed_image">圖片載入失敗</string>
     <string name="attachment_copy_failed_file">檔案載入失敗</string>
     <string name="pdf_render_failed">PDF 渲染失敗</string>
@@ -104,10 +104,10 @@
     <string name="about_update_available">有新版本：v%1$s</string>
     <string name="about_up_to_date">已是最新版本 (v%1$s)</string>
     <string name="about_checking">檢查中…</string>
-    <string name="about_available_body">Open Web UI 的新版本已在 GitHub 上發布。</string>
+    <string name="about_available_body">OpenWebUI 的新版本已在 GitHub 上發布。</string>
     <string name="about_view_release">檢視版本</string>
     <string name="about_later">稍後</string>
-    <string name="rating_title">評價 Open Web UI</string>
+    <string name="rating_title">評價 OpenWebUI</string>
     <string name="rating_star">%1$d 星</string>
     <string name="rating_your_name">您的姓名（選用）</string>
     <string name="rating_your_email">您的電子郵件（選用）</string>
@@ -139,7 +139,7 @@
     <string name="auto_backup_missing_resources">備份已完成，但有 %1$d 個資源無法使用。</string>
     <string name="export_failed">匯出失敗: %1$s</string>
     <string name="import_preview_title">匯入資料</string>
-    <string name="import_from">匯出時間 %1$s\n來自 Open Web UI v%2$s</string>
+    <string name="import_from">匯出時間 %1$s\n來自 OpenWebUI v%2$s</string>
     <string name="import_unsupported_backup_version">不支援備份格式 v%1$d；目前應用程式最高支援 v%2$d。</string>
     <string name="import_button">匯入</string>
     <string name="importing_label">匯入中…</string>
@@ -195,7 +195,7 @@
     <string name="no_messages_to_cache">沒有需要快取的訊息。</string>
     <string name="all_messages_already_cached">所有 %1$d 則訊息均已快取。</string>
     <string name="no_api_key_configured">未設定 API 金鑰。</string>
-    <string name="no_api_key_for_provider">未設定 %s 的憑證，請在設定中新增 API 金鑰或 Base URL。</string>
+    <string name="no_api_key_for_provider">未設定 %s 的憑證，請在設定中新增 API 金鑰或基礎 URL。</string>
     <string name="local_model_not_found">本機模型檔案不存在，請重新匯入模型。</string>
     <string name="local_context_exceeded">這段對話需要 %1$d 個提示詞元，但本機模型上下文只有 %2$d 個詞元。請減少上下文視窗，或調高模型上下文大小。</string>
     <string name="all_messages_cached">已快取全部 %1$d 則訊息。</string>
@@ -213,7 +213,7 @@
     <string name="show_documentation_links_desc">在設定頁面顯示文件按鈕</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">歡迎來到 Open Web UI</string>
+    <string name="onboarding_welcome_title">歡迎來到 OpenWebUI</string>
     <string name="onboarding_welcome_desc">一款 BYOK 應用程式，協助您奪回資料主權。</string>
     <string name="onboarding_byok_title">自帶金鑰</string>
     <string name="onboarding_byok_desc">設定 API 金鑰或匯入 GGUF 模型，解鎖本機推理。</string>
@@ -236,7 +236,7 @@
     <string name="onboarding_api_key_for">輸入 %1$s 的 API 金鑰。</string>
     <string name="onboarding_custom_title">自訂服務商</string>
     <string name="onboarding_custom_desc">連線至自訂端點。</string>
-    <string name="onboarding_custom_base_url_hint">Base URL（如 https://api.example.com/v1）</string>
+    <string name="onboarding_custom_base_url_hint">基礎 URL（如 https://api.example.com/v1）</string>
     <string name="onboarding_skip">略過</string>
     <string name="onboarding_continue">繼續</string>
     <string name="onboarding_get_started">開始使用</string>
@@ -298,7 +298,7 @@
     <string name="shell_confirm_setting_desc">在助手執行命令或寫入檔案前詢問，包括本機 Linux 沙箱</string>
     <string name="shell_confirm_detail_truncated">預覽已截斷，將寫入完整內容。</string>
     <string name="shell_confirm_notification_channel">命令審批</string>
-    <string name="shell_confirm_notification_desc">Open Web UI 於背景執行時，請求你允許或拒絕遠端命令</string>
+    <string name="shell_confirm_notification_desc">OpenWebUI 於背景執行時，請求你允許或拒絕遠端命令</string>
 
     <string name="ask_user_title">助手正在提問</string>
     <string name="ask_user_send">傳送</string>
@@ -309,11 +309,11 @@
     <string name="interaction_expand">展開</string>
     <string name="ask_user_custom_answer">用自己的話回答</string>
     <string name="ask_user_skip">略過</string>
-    <string name="ask_user_notification_channel">Open Web UI 的提問</string>
+    <string name="ask_user_notification_channel">OpenWebUI 的提問</string>
     <string name="ask_user_notification_desc">在聊天畫面未開啟時請你回答助手的問題</string>
 
     <!-- Crash reporting -->
-    <string name="crash_title">Open Web UI 意外退出</string>
+    <string name="crash_title">OpenWebUI 意外退出</string>
     <string name="crash_message">要傳送報告以協助修正這次當機嗎？</string>
     <string name="crash_submit">提交報告</string>
     <string name="crash_dismiss">不傳送</string>
@@ -364,14 +364,15 @@
     <string name="thinking_segment_display_card">卡片</string>
     <string name="thinking_segment_display_bottom_sheet">底部面板</string>
     <string name="thinking_segments_title">思考片段</string>
-    <string name="context_usage_messages">約 %1$s / %2$s tokens</string>
+    <string name="context_usage_messages">約 %1$s / %2$s tokens</string>
+
     <string name="context_part_system">系統提示</string>
     <string name="context_part_tools">工具</string>
     <string name="context_part_messages">訊息</string>
     <string name="context_part_free">空閒</string>
     <string name="context_part_reserved">預留</string>
     <string name="context_part_used">已用</string>
-    <string name="ask_agora_action">詢問 Open Web UI</string>
+    <string name="ask_agora_action">詢問 OpenWebUI</string>
     <string name="context_compact_streaming">正在壓縮內容…</string>
     <string name="context_compact_error">壓縮出錯</string>
     <string name="context_compact_stopped">壓縮已停止</string>
@@ -429,10 +430,10 @@
     <string name="developer_options_disable_confirm">關閉</string>
     <string name="developer_options_clear_diagnostics">清除診斷工作階段？</string>
     <string name="developer_options_clear_diagnostics_action">清除診斷工作階段</string>
-    <string name="developer_options_export_share_title">分享 Open Web UI 診斷套件</string>
+    <string name="developer_options_export_share_title">分享 OpenWebUI 診斷套件</string>
     <string name="developer_options_export_failed">無法建立診斷套件。</string>
     <string name="responses_api">Responses API</string>
-    <string name="responses_api_desc">使用供應商的 /responses 端點，而非 Chat Completions。</string>
+    <string name="responses_api_desc">使用服務商的 /responses 端點，而非 Chat Completions。</string>
     <string name="context_compact_failed">壓縮失敗</string>
 
     <string name="generation_error_authentication">驗證失敗，請檢查 API 金鑰。</string>
@@ -510,11 +511,11 @@
     <string name="provider_account_balance">儲值餘額</string>
     <string name="provider_account_bonus_balance">贈金餘額</string>
     <string name="provider_account_waiting">正在等待瀏覽器…</string>
-    <string name="provider_account_desc">在瀏覽器中登入帳號，無需 API Key。</string>
+    <string name="provider_account_desc">在瀏覽器中登入帳號，無需 API 金鑰。</string>
     <string name="provider_account_sign_in">登入</string>
     <string name="provider_account_sign_out">登出</string>
     <string name="models_show_provider_name">顯示 Provider 名稱</string>
-    <string name="models_show_provider_name_desc">在模型名稱後附加服務供應商名稱。</string>
+    <string name="models_show_provider_name_desc">在模型名稱後附加服務商名稱。</string>
     <string name="remote_resume_history">繼續此會話</string>
     <string name="thought_for_a_while">思考了一會兒</string>
     <string name="thought_for_a_while_called_tools">思考了一會兒，呼叫 %1$d 個工具</string>
@@ -672,7 +673,7 @@
     <string name="auto_backup_channel_description">自動備份狀態</string>
     <string name="auto_backup_failed_title">自動備份失敗</string>
     <string name="foreground_generation_channel_name">生成</string>
-    <string name="foreground_generation_channel_description">Open Web UI 生成期間的持續通知</string>
+    <string name="foreground_generation_channel_description">OpenWebUI 生成期間的持續通知</string>
     <string name="response_ready_channel_name">回覆已就緒</string>
     <string name="response_ready_channel_description">回覆生成完成時顯示</string>
     <string name="automation_channel_name">自動化</string>
@@ -682,4 +683,95 @@
     <string name="opencode_sign_in_error">無法登入 OpenCode Go，請重試。</string>
     <string name="opencode_sign_in_expired">授權已到期，請重新登入。</string>
     <string name="opencode_device_code">輸入驗證碼 %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
+    <string name="owu_sign_in">邮箱登录</string>
+    <string name="owu_sign_up">注册账户</string>
+    <string name="owu_email">邮箱</string>
+    <string name="owu_add_account">添加账户</string>
+    <string name="owu_sign_out">退出登录</string>
+    <string name="owu_saved_accounts">服务器与账户</string>
+    <string name="owu_forget_account">移除已保存账户</string>
+    <string name="owu_logout_help">从本机清除此账户的凭据；退出登录还会撤销当前会话。其他已保存账户可继续使用。</string>
+    <string name="owu_account_security">账户安全</string>
+    <string name="owu_sessions">登录会话</string>
+    <string name="owu_api_key">API Key</string>
+    <string name="owu_mfa">身份验证器</string>
+    <string name="owu_no_sessions">没有有效会话</string>
+    <string name="owu_current_session">当前设备</string>
+    <string name="owu_session_created">创建时间</string>
+    <string name="owu_session_used">最近使用</string>
+    <string name="owu_session_expiry">到期时间</string>
+    <string name="owu_revoke">撤销</string>
+    <string name="owu_revoke_session">撤销会话</string>
+    <string name="owu_no_api_key">尚未创建 API Key</string>
+    <string name="owu_generate_api_key">生成新密钥</string>
+    <string name="owu_api_key_change_help">生成新密钥或撤销密钥会使旧密钥失效。新密钥请在关闭此页前复制。</string>
+    <string name="owu_mfa_enabled">已绑定身份验证器</string>
+    <string name="owu_mfa_disabled">尚未绑定身份验证器</string>
+    <string name="owu_mfa_required">服务端要求使用身份验证器</string>
+    <string name="owu_mfa_remaining">剩余恢复码：%1$d</string>
+    <string name="owu_mfa_login_setup">服务端要求绑定时，重新登录即可完成设置。</string>
+    <string name="owu_mfa_replace">更换身份验证器</string>
+    <string name="owu_mfa_regenerate">重新生成恢复码</string>
+    <string name="owu_mfa_change_help">输入尚未使用的验证码或恢复码。完成更换或重新生成恢复码后，全部会话将失效，需要重新登录。</string>
+    <string name="owu_mfa_setup_help">使用身份验证器扫描二维码或复制设置密钥，然后输入当前验证码完成绑定。</string>
+    <string name="owu_mfa_manual_key">设置密钥</string>
+    <string name="owu_mfa_use_recovery">使用恢复码</string>
+    <string name="owu_mfa_code">身份验证器验证码</string>
+    <string name="owu_mfa_recovery_code">恢复码</string>
+    <string name="owu_mfa_reset_token">重置令牌</string>
+    <string name="owu_mfa_reset_help">请输入管理员提供的重置令牌。</string>
+    <string name="owu_mfa_confirm">确认</string>
+    <string name="owu_mfa_recovery_codes">保存恢复码</string>
+    <string name="owu_mfa_codes_help">请将恢复码保存在安全的位置。每个恢复码只能使用一次，关闭后不再显示。</string>
+    <string name="owu_mfa_codes_saved">已保存恢复码</string>
+    <string name="owu_account_banner">个人横幅</string>
+    <string name="owu_account_status">状态</string>
+    <string name="owu_upload_image">选择图片</string>
+    <string name="owu_remove_banner">移除横幅</string>
+    <string name="owu_status_emoji">表情</string>
+    <string name="owu_status_message">状态消息</string>
+    <string name="owu_status_expiry">状态保留时间</string>
+    <string name="owu_status_keep">一直保留</string>
+    <string name="owu_status_hour">1 小时</string>
+    <string name="owu_status_four_hours">4 小时</string>
+    <string name="owu_status_day">1 天</string>
+    <string name="owu_status_clear">清除状态</string>
+    <string name="owu_input_preferences">输入偏好</string>
+    <string name="owu_web_input_preferences">网页输入偏好</string>
+    <string name="owu_web_display_preferences">网页显示偏好</string>
+    <string name="owu_pref_expand_details">展开活动详情</string>
+    <string name="owu_pref_temporary_default">默认使用临时聊天</string>
+    <string name="owu_pref_user_markdown">用户消息显示 Markdown</string>
+    <string name="owu_pref_assistant_markdown">回答显示 Markdown</string>
+    <string name="owu_pref_collapse_code">折叠代码块</string>
+    <string name="owu_pref_auto_copy">自动复制完成的回答</string>
+    <string name="owu_pref_ctrl_enter">使用 Ctrl+Enter 发送</string>
+    <string name="owu_pref_format_toolbar">格式工具栏</string>
+    <string name="owu_pref_message_queue">回答期间将消息加入队列</string>
+    <string name="owu_pref_large_text_file">长文本粘贴为文件</string>
+    <string name="owu_pref_insert_followup">追问先填入输入框</string>
+    <string name="owu_pref_keep_followup">使用后保留追问提示</string>
+    <string name="owu_pref_rich_input">富文本输入</string>
+    <string name="owu_pref_input_selections">输入选择菜单</string>
+    <string name="owu_pref_rich_prompt">以富文本插入提示词</string>
+    <string name="owu_pref_prompt_autocomplete">提示词自动补全</string>
+    <string name="owu_pref_insert_suggestion">建议先填入输入框</string>
+    <string name="owu_pref_regenerate_menu">重新生成菜单</string>
+    <string name="owu_pref_copy_formatted">复制时保留格式</string>
+    <string name="owu_pref_model_tabs">模型回答标签页</string>
+    <string name="owu_pref_stream_fade">流式文字渐显</string>
+    <string name="owu_pref_chat_bubble">聊天气泡</string>
+    <string name="owu_pref_widescreen">宽屏布局</string>
+    <string name="owu_pref_username">显示用户名</string>
+    <string name="owu_pref_artifacts">识别作品</string>
+    <string name="owu_pref_hover_preview">悬停预览</string>
+    <string name="owu_pref_preview_markdown">预览显示 Markdown</string>
+    <string name="owu_pref_split_chunks">拆分大块回答</string>
+    <string name="owu_pref_branch_scroll">切换分支时滚动</string>
+    <string name="owu_pref_tab_title">浏览器标签显示聊天标题</string>
+    <string name="owu_pref_floating_buttons">悬浮操作按钮</string>
+    <string name="owu_pref_styled_pdf">带样式 PDF 导出</string>
+    <string name="owu_show_code">显示代码</string>
+    <string name="owu_hide_code">隐藏代码</string>
 </resources>

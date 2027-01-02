@@ -1,5 +1,7 @@
 package com.newoether.agora.owu
 
+import kotlinx.serialization.json.JsonObject
+
 data class OwuAccount(
     val id: String,
     val name: String,
@@ -10,4 +12,7 @@ data class OwuAccount(
     val bio: String = "",
     val statusEmoji: String = "",
     val statusMessage: String = "",
+    val timezone: String = "UTC",
+    val profile: JsonObject = JsonObject(emptyMap()),
+    val permissions: JsonObject = JsonObject(emptyMap()),
 )

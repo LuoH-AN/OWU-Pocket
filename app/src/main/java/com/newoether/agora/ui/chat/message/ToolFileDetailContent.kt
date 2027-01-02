@@ -44,6 +44,7 @@ internal fun ToolPathHeader(path: ToolDetailPath, modifier: Modifier = Modifier)
             style = ChatType.thoughtCodeLarge,
             fontFamily = MonoFamily,
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
         )
         path.directory?.let {
             Text(
@@ -112,7 +113,7 @@ internal fun FileReadResult(body: ToolDetailBody.FileContent) {
     when {
         body.content.isEmpty() -> ToolMutedContent(body.emptyText)
         body.lines != null -> CodeRows(body.lines)
-        else -> TerminalOutput(body.content)
+        else -> ChatMarkdownCodeBlock(body.content, autoWrap = false, showHeader = false, language = "text")
     }
     body.truncationText?.let {
         Spacer(Modifier.height(8.dp))
@@ -122,41 +123,33 @@ internal fun FileReadResult(body: ToolDetailBody.FileContent) {
 
 @Composable
 internal fun FileEditResult(body: ToolDetailBody.Edit) {
-    if (body.files.isEmpty()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            body.path?.let { ToolPathHeader(it, modifier = Modifier.weight(1f, fill = false)) }
-            body.editCount?.let { MetaPill(it) }
+    val files = body.files
+    if (files.isEmpty()) {
+        body.path?.let { ToolPathHeader(it) }
+        ToolOutputFrame(diffSource(body.hunks), "diff:${body.path?.full}", label = diffSummary(body.hunks), initiallyCollapsed = true) {
+            FileEditHunks(body.hunks, body.replaceAllLabel)
         }
-        Spacer(Modifier.height(8.dp))
-        FileEditHunks(body.hunks, body.replaceAllLabel)
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            body.files.forEach { file ->
+        Text(androidx.compose.ui.res.stringResource(com.newoether.agora.R.string.owu_tool_file_count, files.size),
+            style = ChatType.meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            files.forEach { file ->
                 Column {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ToolPathHeader(file.path, modifier = Modifier.weight(1f))
-                        MetaPill(file.operationLabel)
-                    }
-                    file.moveTo?.let {
-                        Spacer(Modifier.height(6.dp))
-                        ToolPathHeader(it)
-                    }
-                    if (file.hunks.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
+                    ToolPathHeader(file.path)
+                    ToolOutputFrame(diffSource(file.hunks), "diff:${file.path.full}:${file.operation}",
+                        label = "${file.operationLabel} · ${diffSummary(file.hunks)}", initiallyCollapsed = true) {
+                        file.moveTo?.let { ToolPathHeader(it) }
                         FileEditHunks(file.hunks, body.replaceAllLabel)
                     }
                 }
             }
         }
     }
-    Spacer(Modifier.height(8.dp))
-    ToolMutedContent(body.status)
+}
+
+private fun diffSummary(hunks: List<ToolDetailDiffHunk>): String {
+    val lines = hunks.flatMap { it.lines }
+    return "+${lines.count { it.kind == ToolDetailDiffKind.ADDED }} −${lines.count { it.kind == ToolDetailDiffKind.REMOVED }}"
 }
 
 @Composable
@@ -210,7 +203,7 @@ private fun DiffLines(lines: List<ToolDetailDiffLine>) {
                             )
                         }
                         Text(
-                            text = line.text,
+                            text = toolCodeText(line.text),
                             style = ChatType.thoughtCodeLarge,
                             fontFamily = MonoFamily,
                             color = if (line.kind == ToolDetailDiffKind.CONTEXT) muted
@@ -302,7 +295,9 @@ private fun InlineGutterText(rows: List<ToolDetailCodeRow>) {
     }
     NoAutoScrollSelectionContainer {
         Text(
-            text = text,
+            text = AnnotatedString.Builder(toolCodeText(text.text)).apply {
+                text.spanStyles.forEach { addStyle(it.item, it.start, it.end) }
+            }.toAnnotatedString(),
             style = ChatType.thoughtCodeLarge,
             fontFamily = MonoFamily,
             color = MaterialTheme.colorScheme.onSurface,
@@ -311,10 +306,12 @@ private fun InlineGutterText(rows: List<ToolDetailCodeRow>) {
     }
 }
 
+@Composable
 private fun highlighted(row: ToolDetailCodeRow.Line, background: Color): AnnotatedString {
-    if (row.highlights.isEmpty()) return AnnotatedString(row.text)
+    val syntax = toolCodeText(row.text)
+    if (row.highlights.isEmpty()) return syntax
     return buildAnnotatedString {
-        append(row.text)
+        append(syntax)
         row.highlights.forEach { range ->
             val end = (range.last + 1).coerceAtMost(row.text.length)
             if (range.first in 0 until end) addStyle(SpanStyle(background = background), range.first, end)

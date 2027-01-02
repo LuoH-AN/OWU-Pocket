@@ -79,7 +79,8 @@ internal data class ToolDetailSearchResult(
 )
 
 internal fun Resources.toolDetailPresentation(segment: MessageSegment): ToolDetailPresentation {
-    if (segment.remoteToolSource != null) return remoteToolDetailPresentation(segment)
+    if (segment.remoteToolSource != null || remoteToolEventName(segment.toolName, segment.toolArgs) != null)
+        return remoteToolDetailPresentation(segment)
     val presentation = ToolPresentationResolver.resolve(segment)
     val body = toolDetailBody(presentation)
     val codeSource = codeArgumentSource(presentation)
@@ -239,7 +240,7 @@ private fun Resources.toolDetailBody(presentation: ToolPresentation): ToolDetail
         ToolPresentationState.FAILED -> ToolDetailBody.Failed(
             phoneClaimFailureSummary(presentation) ?: presentation.errorMessage
                 ?: if (presentation.kind == ToolKind.FILE_TRANSFER) fileTransferSummary(presentation)
-                else getString(R.string.tool_call_failed), presentation.liveOutput,
+                else getString(R.string.tool_call_failed), presentation.liveOutput ?: presentation.rawTextResult ?: presentation.rawStructuredResult ?: presentation.rawResult,
         )
         // Shell kinds settle TIMED_OUT through the Shell body above; this only backstops other kinds.
         ToolPresentationState.TIMED_OUT -> ToolDetailBody.Failed(toolSummary(presentation), presentation.liveOutput)

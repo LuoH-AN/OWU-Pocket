@@ -20,6 +20,13 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Check
+import com.newoether.agora.ui.components.AgoraDropdownMenu
+import com.newoether.agora.ui.components.AgoraDropdownMenuItem
+import com.newoether.agora.owu.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -45,22 +52,26 @@ fun SettingsGenerationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val defaultTopP by viewModel.settings.defaultTopP.collectAsState()
     val defaultFrequencyPenalty by viewModel.settings.defaultFrequencyPenalty.collectAsState()
     val defaultPresencePenalty by viewModel.settings.defaultPresencePenalty.collectAsState()
-    val thinkingEnabled by viewModel.settings.thinkingEnabled.collectAsState()
-    val thinkingLevel by viewModel.settings.thinkingLevel.collectAsState()
-    val thinkingBudgetEnabled by viewModel.settings.thinkingBudgetEnabled.collectAsState()
-    val thinkingBudgetTokens by viewModel.settings.thinkingBudgetTokens.collectAsState()
-    val replayReasoningInHistory by viewModel.settings.replayReasoningInHistory.collectAsState()
-    val openAiServiceTierEnabled by
-        viewModel.settings.openAiServiceTierEnabled.collectAsState()
-    val openAiServiceTier by viewModel.settings.openAiServiceTier.collectAsState()
     val imageQuality by viewModel.settings.imageQuality.collectAsState()
-    val modes by viewModel.settings.attachmentModes.collectAsState()
-    val sandboxEnabled by viewModel.settings.sandboxEnabled.collectAsState()
-    val installing = viewModel.sandboxManager?.isInstallingRootfs?.collectAsState()?.value
-    val available by produceState(false, sandboxEnabled, installing) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { viewModel.sandboxAttachmentReady }
+    val selectedModel by viewModel.currentActiveModel.collectAsState()
+    val current by viewModel.currentConversationId.collectAsState()
+    val newChat by viewModel.isNewChatMode.collectAsState()
+    val details by viewModel.openWebUi.modelDetails.collectAsState()
+    val revision by viewModel.openWebUi.executionRevision.collectAsState()
+    val account by viewModel.openWebUi.account.collectAsState()
+    val owner = current.takeUnless { newChat }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val params = remember(owner, revision) { viewModel.openWebUi.generationParams(owner) }
+    val model = details[com.newoether.agora.model.ModelId.parse(selectedModel).modelName]
+    val controls = model?.raw?.obj("info")?.obj("params")?.obj("model_controls").orEmpty()
+    LaunchedEffect(account?.server, account?.id, owner) {
+        try { viewModel.openWebUi.chatModels(owner) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message }
     }
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     CollapsingSettingsScaffold(
         title = stringResource(R.string.generation_title),
@@ -68,123 +79,38 @@ fun SettingsGenerationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         floatingActionButton = { if (showDocFab) DocumentationFab("generation.md") }
     ) {
             SettingsGroupColumn {
-                // Default Thinking
-                SettingsGroup(
-                    title = stringResource(R.string.default_thinking),
-                    items = listOf(
-                        {
-                            SettingsItem(
-                                headlineContent = { Text(stringResource(R.string.gen_thinking_enabled)) },
-                                supportingContent = {
-                                    Text(thinkingControlShortLabel(thinkingEnabled, thinkingLevel, thinkingBudgetEnabled, thinkingBudgetTokens))
-                                },
-                                leadingContent = {
-                                    Icon(painterResource(id = R.drawable.neurology_24), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                trailingContent = {
-                                    Switch(checked = thinkingEnabled, onCheckedChange = { viewModel.settings.setThinkingEnabled(it) })
-                                },
-                                modifier = Modifier.clickable { viewModel.settings.setThinkingEnabled(!thinkingEnabled) }
-                            )
-                        },
-                        {
-                            ThinkingControlPanel(
-                                enabled = thinkingEnabled,
-                                level = thinkingLevel,
-                                budgetEnabled = thinkingBudgetEnabled,
-                                budgetTokens = thinkingBudgetTokens,
-                                onEnabledChange = { viewModel.settings.setThinkingEnabled(it) },
-                                onLevelChange = { viewModel.settings.setThinkingLevel(it) },
-                                onBudgetEnabledChange = { viewModel.settings.setThinkingBudgetEnabled(it) },
-                                onBudgetTokensChange = { viewModel.settings.setThinkingBudgetTokens(it) },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                                showHeader = false,
-                                animateSections = true
-                            )
-                        },
-                        {
-                            SettingsItem(
-                                headlineContent = {
-                                    Text(stringResource(R.string.replay_reasoning_in_history))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(R.string.replay_reasoning_in_history_desc))
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        painterResource(id = R.drawable.neurology_24),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                trailingContent = {
-                                    Switch(
-                                        checked = replayReasoningInHistory,
-                                        onCheckedChange = { viewModel.settings.setReplayReasoningInHistory(it) }
-                                    )
-                                },
-                                modifier = Modifier.clickable {
-                                    viewModel.settings.setReplayReasoningInHistory(!replayReasoningInHistory)
-                                }
-                            )
+                if (controls.isNotEmpty()) SettingsGroup(title = stringResource(R.string.generation_title), items = controls.map { (key, raw) -> {
+                    val control = raw as? JsonObject ?: JsonObject(emptyMap())
+                    val options = control.obj("options")
+                    val selected = params.string(key).ifBlank { control.string("default") }
+                    var expanded by remember(key) { mutableStateOf(false) }
+                    Box {
+                        SettingsItem(headlineContent = { Text(when (key) {
+                            "reasoning_effort" -> stringResource(R.string.gen_thinking_level)
+                            "service_tier" -> stringResource(R.string.openai_service_tier_title)
+                            else -> control.string("label").ifBlank { key }
+                        }) }, supportingContent = { Text(options.obj(selected).string("label").ifBlank { selected }) },
+                            leadingContent = { Icon(Icons.Rounded.Tune, null) },
+                            modifier = Modifier.clickable(enabled = !busy) { expanded = true })
+                        AgoraDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            options.forEach { (value, optionRaw) ->
+                                val option = optionRaw as? JsonObject ?: JsonObject(emptyMap())
+                                AgoraDropdownMenuItem(text = { Text(option.string("label").ifBlank { value }) },
+                                    leadingIcon = { if (selected == value) Icon(Icons.Rounded.Check, null) },
+                                    onClick = {
+                                        expanded = false; busy = true
+                                        scope.launch {
+                                            try { viewModel.openWebUi.saveGenerationParam(owner, key, value.j()); error = null }
+                                            catch (cancelled: CancellationException) { throw cancelled }
+                                            catch (failure: Exception) { error = failure.message }
+                                            finally { busy = false }
+                                        }
+                                    })
+                            }
                         }
-                    )
-                )
-
-                // ── Section 3: Default OpenAI service tier ──
-                SettingsGroup(
-                    title = stringResource(R.string.default_service_tier),
-                    items = listOf(
-                        {
-                            SettingsItem(
-                                headlineContent = {
-                                    Text(stringResource(R.string.openai_service_tier_title))
-                                },
-                                supportingContent = {
-                                    Text(
-                                        openAiServiceTierShortLabel(
-                                            openAiServiceTierEnabled,
-                                            openAiServiceTier,
-                                        )
-                                    )
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Rounded.Speed,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                trailingContent = {
-                                    Switch(
-                                        checked = openAiServiceTierEnabled,
-                                        onCheckedChange =
-                                            viewModel.settings::setOpenAiServiceTierEnabled,
-                                    )
-                                },
-                                modifier = Modifier.clickable {
-                                    viewModel.settings.setOpenAiServiceTierEnabled(
-                                        !openAiServiceTierEnabled,
-                                    )
-                                },
-                            )
-                        },
-                        {
-                            OpenAiServiceTierControlPanel(
-                                enabled = openAiServiceTierEnabled,
-                                tier = openAiServiceTier,
-                                onEnabledChange =
-                                    viewModel.settings::setOpenAiServiceTierEnabled,
-                                onTierChange = viewModel.settings::setOpenAiServiceTier,
-                                modifier = Modifier.padding(
-                                    horizontal = 16.dp,
-                                    vertical = 16.dp,
-                                ),
-                                showHeader = false,
-                            )
-                        },
-                    ),
-                )
+                    }
+                } })
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
                 // ── Section 4: Generation Parameters ──
                 SettingsGroup(
@@ -249,10 +175,6 @@ fun SettingsGenerationPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         }
                     )
                 )
-
-                AttachmentDefaultsGroup(
-                    modes, sandboxEnabled, sandboxEnabled && available,
-                ) { type, link -> viewModel.settings.setAttachmentMode(type, link) }
 
                 SettingsImageQualityGroup(
                     quality = imageQuality,
@@ -354,12 +276,6 @@ private fun GenParamSlider(
                         )
                     }
                 }
-                Text(
-                    text = desc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
                 Slider(
                     value = sliderPos,
                     onValueChange = sliderGate::updateFromGesture,
@@ -470,12 +386,6 @@ private fun GenParamSlider(
                         )
                     }
                 }
-                Text(
-                    text = desc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
                 Slider(
                     value = sliderPos,
                     onValueChange = sliderGate::updateFromGesture,

@@ -24,6 +24,8 @@ import com.newoether.agora.data.repository.ConversationSettingsTransferCoordinat
 import com.newoether.agora.data.repository.SettingsRepository
 import com.newoether.agora.model.ChatConversation
 import com.newoether.agora.model.ChatMessage
+import com.newoether.agora.owu.availableForMachine
+import com.newoether.agora.model.Participant
 import com.newoether.agora.sandbox.SandboxManager
 import com.newoether.agora.sandbox.SandboxManagerFactory
 import com.newoether.agora.service.AgoraForegroundService
@@ -34,6 +36,7 @@ import com.newoether.agora.util.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -136,6 +139,7 @@ class ChatViewModel(
     val speechOutput = SpeechOutputController(
         context = appContext,
         store = settingsManager.textToSpeech,
+        openWebUiAudio = openWebUi.audio,
         scope = viewModelScope,
         emitSnackbar = { emitSnackbar(it) },
     )
@@ -271,6 +275,8 @@ class ChatViewModel(
             clearConversationGraph = { conversationUi.clearConversationGraph() },
             workspaces = conversationWorkspaces,
             abortRegeneration = { regenerationTransitions.abortCurrent() },
+            syncBranch = openWebUi.messageSync::selectBranch,
+            onBranchFailure = { emitSnackbar(it) },
             onTreeMutationCommitted = { conversationId ->
                 contextProjector.invalidate(conversationId)
             },
@@ -291,19 +297,38 @@ class ChatViewModel(
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) { emitSnackbar(failure.message ?: "OWU 模型加载失败") }
         }.combine(settings.enabledModels) { available, enabled -> available.intersect(enabled) }
+            .combine(openWebUi.executionRevision) { available, _ ->
+                val owner = currentConversationId.value.takeUnless { isNewChatMode.value }
+                val machine = openWebUi.executionSettings(owner).machineId
+                available.filterTo(linkedSetOf()) { model ->
+                    openWebUi.modelDetails.value[model.removePrefix("${com.newoether.agora.data.OPEN_WEB_UI_ID}:")]?.availableForMachine(machine) == true
+                }
+            }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     }
     val currentActiveModel: StateFlow<String> by lazy {
-        combine(selectionController.currentActiveModel, openWebUiChatModels, settings.selectedModel) { active, models, fallback ->
-            active.takeIf { it in models } ?: fallback.takeIf { it in models } ?: models.firstOrNull().orEmpty()
+        val owner = combine(currentConversationId, isNewChatMode, openWebUi.messageSync.revision) { id, fresh, _ -> id.takeUnless { fresh } }
+        combine(selectionController.currentActiveModel, openWebUiChatModels, settings.selectedModel, owner) { active, models, fallback, id ->
+            val selected = openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
+            if (selected.isNotEmpty()) active.takeIf { it in selected } ?: selected.first()
+            else active.takeIf { it in models } ?: fallback.takeIf { it in models } ?: models.firstOrNull().orEmpty()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    }
+
+    /** The composer's checks and the generator share the server's model selection. */
+    val selectedAnswerModels: StateFlow<List<String>> by lazy {
+        val owner = combine(currentConversationId, isNewChatMode, openWebUi.messageSync.revision) { id, fresh, _ -> id.takeUnless { fresh } }
+        combine(owner, currentActiveModel, openWebUiChatModels) { id, active, available ->
+            openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
+                .ifEmpty { listOf(active).filter(String::isNotBlank) }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     }
 
     fun getProviderForModel(modelId: String): String = providerRegistry.providerForModel(modelId)
 
     // ── Auto Backup ───────────────────────────────────────────
 
-    val conversations: StateFlow<List<ChatConversation>?> = convRepo.getAllConversations()
+    val conversations: StateFlow<List<ChatConversation>?> = combine(convRepo.getAllConversations(), openWebUi.messageSync.revision, openWebUi.account) { rows, _, _ -> rows.filter { !openWebUi.messageSync.isTemporary(it.id) && openWebUi.accountCanOpen(it.id) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val currentConversationId: StateFlow<String?> get() = selectionController.currentConversationId
     internal val currentSubagentFamily = observeSelectedSubagentFamily(
@@ -341,6 +366,13 @@ class ChatViewModel(
     val currentConversation: StateFlow<ChatConversation?> = currentConversationId
         .flatMapLatest { id -> if (id == null) flowOf(null) else selectionController.observeSelectedChat(id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val temporaryChatCleanup = viewModelScope.launch {
+        var previous: String? = null
+        currentConversationId.collect { next ->
+            if (previous != next) openWebUi.messageSync.leave(previous)
+            previous = next
+        }
+    }
     private val unreadGenerationAcknowledger = UnreadGenerationAcknowledger(
         currentConversation = currentConversation,
         appForeground = AppForegroundTracker.foreground,
@@ -349,6 +381,7 @@ class ChatViewModel(
         scope = viewModelScope,
         onConversationRead = { conversationId ->
             AgoraForegroundService.cancelTerminalNotification(appContext, conversationId)
+            openWebUi.messageSync.markRead(conversationId)
         },
     )
     val currentLoop: StateFlow<com.newoether.agora.data.local.LoopEntity?> =
@@ -623,10 +656,18 @@ class ChatViewModel(
                     newChatEntryId = newChatEntryId.value,
                     modelId = currentActiveModel.value,
                     captureNewChatWorkspace = conversationWorkspaces::captureNewChatSnapshot,
-                )
+                )?.also { if (it.wasNewChat) openWebUi.messageSync.captureNewChat(it.conversationId) }
             },
             prepare = { target, composer ->
-                generationController.prepareForegroundSend(target, composer, phoneClient)
+                val owner = target.conversationId.takeUnless { target.wasNewChat }
+                openWebUi.autosave.awaitIdle(owner)
+                val selected = openWebUi.messageSync.selectedModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
+                val available = openWebUi.chatModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:${it.id}" }
+                val model = currentActiveModel.value.takeIf { it in available && (selected.isEmpty() || it in selected) }
+                    ?: selected.firstOrNull { it in available } ?: available.firstOrNull() ?: target.modelId
+                val settled = target.copy(modelId = model, newChatWorkspace = if (target.wasNewChat) conversationWorkspaces.captureNewChatSnapshot() else target.newChatWorkspace)
+                if (settled.wasNewChat) openWebUi.messageSync.captureNewChat(settled.conversationId)
+                generationController.prepareForegroundSend(settled, composer, phoneClient)
             },
             send = { admission, text, attachments, onAccepted ->
                 generationController.sendMessage(admission, text, attachments, onAccepted, phoneClient)
@@ -674,6 +715,19 @@ class ChatViewModel(
     }
 
     init {
+        viewModelScope.launch {
+            var speechAccount: String? = null
+            openWebUi.account.collect { account ->
+                val next = account?.let { it.server + "|" + it.id }
+                if (next != speechAccount) {
+                    speechInput.cancelAll("account-changed")
+                    speechOutput.stop()
+                    voiceChat.stop()
+                    speechAccount = next
+                }
+                currentConversationId.value?.takeUnless(openWebUi::accountCanOpen)?.let { createNewChat() }
+            }
+        }
         chatRuntime.clients.attach(phoneClient)
         chatRuntime.requestBuilder.extraSystemPromptProvider = { conversationId ->
             voiceChat.extraSystemPromptFor(conversationId)
@@ -702,6 +756,20 @@ class ChatViewModel(
         )
     }
 
+    private var creatingFolderChat = false
+    fun createNewChatInFolder(folderId: String, onCreated: () -> Unit = {}) {
+        if (creatingFolderChat) return
+        creatingFolderChat = true
+        viewModelScope.launch {
+            try {
+                selectConversation(openWebUi.createChatInFolder(folderId, currentActiveModel.value))
+                onCreated()
+            }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()) }
+            finally { creatingFolderChat = false }
+        }
+    }
     fun createNewChat() = selectionController.createNewChat()
 
     internal fun restoreNewChatDestination(onFailure: (() -> Unit)? = null) =
@@ -715,8 +783,26 @@ class ChatViewModel(
     internal fun restoreConversationDestination(id: String, onFailure: (() -> Unit)? = null) =
         selectionController.restoreConversationDestination(id, onFailure)
 
-    fun forkConversationFrom(messageId: String? = null, onResult: (Boolean) -> Unit = {}): Boolean =
-        chatRuntime.conversationForkShare.fork(phoneClient, messageId, onResult = onResult)
+    fun forkConversationFrom(messageId: String? = null, onResult: (Boolean) -> Unit = {}): Boolean {
+        val owner = currentConversationId.value ?: return false
+        if (!openWebUi.canMoveChat(owner)) return chatRuntime.conversationForkShare.fork(phoneClient, messageId, onResult = onResult)
+        val leaf = messageId ?: messages.value.lastOrNull { it.participant == Participant.USER || it.participant == Participant.MODEL }?.id
+        viewModelScope.launch {
+            var opened = false
+            try {
+                val destination = openWebUi.forkChat(owner, leaf)
+                if (currentConversationId.value == owner) { selectConversation(destination); opened = true }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()) }
+            finally { onResult(opened) }
+        }
+        return true
+    }
+
+    suspend fun archiveConversation(id: String) {
+        openWebUi.setChatArchived(id, true)
+        if (currentConversationId.value == id) createNewChat()
+    }
 
     fun shareGeneration(assistantMessageId: String) =
         chatRuntime.conversationForkShare.shareGeneration(phoneClient, assistantMessageId)
@@ -736,7 +822,36 @@ class ChatViewModel(
     fun setConversationSystemPrompt(id: String, promptId: String?) =
         conversationWorkspaces.setSystemPrompt(id, promptId)
 
-    fun setActiveModel(model: String) = selectionController.setActiveModel(model)
+    fun setActiveModel(model: String) {
+        if (!model.startsWith("${com.newoether.agora.data.OPEN_WEB_UI_ID}:")) { selectionController.setActiveModel(model); return }
+        val owner = currentConversationId.value.takeUnless { isNewChatMode.value }
+        openWebUi.autosave.submit(owner, "models", { emitSnackbar(it) }) {
+            val allowed = openWebUi.chatModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:${it.id}" }
+            check(model in allowed) { "此模型在当前终端不可用" }
+            openWebUi.messageSync.saveModels(owner, listOf(model))
+            if (currentConversationId.value.takeUnless { isNewChatMode.value } == owner) selectionController.setActiveModel(model)
+        }
+    }
+
+    fun toggleAnswerModel(owner: String?, model: String) {
+        openWebUi.autosave.submit(owner, "models", { emitSnackbar(it) }) {
+            val prefix = "${com.newoether.agora.data.OPEN_WEB_UI_ID}:"
+            val available = openWebUi.chatModels(owner).map { "$prefix${it.id}" }.toSet()
+            check(model in available) { "此模型在当前终端不可用" }
+            val selected = openWebUi.messageSync.selectedModels(owner).map { "$prefix$it" }.filter { it in available }
+                .ifEmpty { listOf(currentActiveModel.value).filter { it in available } }
+            val agent = model.removePrefix(prefix).startsWith("agent:") || selected.any { it.removePrefix(prefix).startsWith("agent:") }
+            val next = when {
+                model in selected -> if (selected.size > 1) selected - model else selected
+                agent || !openWebUi.messageSync.multipleAllowed() -> listOf(model)
+                else -> selected + model
+            }
+            openWebUi.messageSync.saveModels(owner, next.ifEmpty { listOf(model) })
+            if (currentConversationId.value.takeUnless { isNewChatMode.value } == owner) {
+                selectionController.setActiveModel(currentActiveModel.value.takeIf { it in next } ?: next.firstOrNull() ?: model)
+            }
+        }
+    }
 
     fun deleteConversation(
         id: String,
@@ -797,8 +912,14 @@ class ChatViewModel(
     fun switchBranch(parentId: String?, currentMessageId: String, direction: Int) =
         selectionController.switchBranch(parentId, currentMessageId, direction)
 
-    suspend fun editMessage(messageId: String, newText: String): Boolean =
-        generationController.editMessage(
+    suspend fun editMessage(messageId: String, newText: String): Boolean {
+        val local = currentConversationId.value
+        if (local != null && messages.value.firstOrNull { it.id == messageId }?.participant == Participant.MODEL && openWebUi.remoteChat(local) != null) {
+            return try { openWebUi.messageSync.editAssistant(local, messageId, newText) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { emitSnackbar(failure.message.orEmpty()); false }
+        }
+        return generationController.editMessage(
             origin = phoneClient,
             conversationId = currentConversationId.value,
             messageId = messageId,
@@ -806,6 +927,7 @@ class ChatViewModel(
             modelId = currentActiveModel.value,
             visiblePath = messages.value.toList(),
         )
+    }
 
     suspend fun fetchModelsForProvider(name: String): List<String> = providerModelSyncUi.fetchModelsForProvider(name)
 

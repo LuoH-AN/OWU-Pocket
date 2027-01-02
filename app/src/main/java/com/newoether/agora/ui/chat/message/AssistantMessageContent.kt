@@ -1,5 +1,7 @@
 package com.newoether.agora.ui.chat.message
 
+import androidx.compose.material.icons.rounded.PlayArrow
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,9 +107,19 @@ internal fun AssistantMessageContent(
     onLayoutMutationStarted: (String) -> Unit,
     onLayoutMutationSettled: (String) -> Unit,
     setThoughtBlockHeight: (Int) -> Unit,
+    owuSync: com.newoether.agora.owu.OwuConversationSync? = null,
+    conversationId: String? = null,
 ) {
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
+    val preferences = com.newoether.agora.ui.chat.LocalOwuUiPreferences.current
+    var wasStreaming by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(isStreaming, message.text) {
+        if (wasStreaming && !isStreaming && message.text.isNotBlank() &&
+            com.newoether.agora.ui.chat.owuFlagValue(preferences, "responseAutoCopy", false))
+            clipboardManager.setText(AnnotatedString(message.text))
+        wasStreaming = isStreaming
+    }
     val haptics = LocalAgoraHaptics.current
     val uriHandler = LocalUriHandler.current
     val citations = remember(message.text, message.segments) {
@@ -463,6 +475,7 @@ internal fun AssistantMessageContent(
                         else -> null
                     }
                 })
+                LocalOwuAppCards.current(message.id)
                 var retainedErrorText by remember { mutableStateOf("") }
                 var retainedShowLocalContextHelp by remember { mutableStateOf(false) }
                 LaunchedEffect(errorContent) {
@@ -519,6 +532,24 @@ internal fun AssistantMessageContent(
                                         hapticFeedbackEnabled = false,
                                     )
                             )
+                        }
+                    }
+                }
+                if (message.participant == Participant.MODEL) {
+                    message.attachmentMeta?.items.orEmpty().filter { it.mimeType?.startsWith("video/") == true }.forEach { item ->
+                        val uri = item.originalUri
+                        androidx.compose.material3.ElevatedCard(
+                            onClick = { if (!item.unavailable && uri != null) onMediaClick(listOf(uri), 0) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        ) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, null)
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(item.fileName ?: "生成视频")
+                                    if (item.unavailable) Text(item.warning ?: "媒体不可访问", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
                         }
                     }
                 }
@@ -586,6 +617,9 @@ internal fun AssistantMessageContent(
                     val ttsSettings = speechOutput?.settings?.collectAsState()?.value
                     val ttsState = speechOutput?.state?.collectAsState()?.value ?: SpeechOutputState.Idle
                     val actionContent: @Composable RowScope.() -> Unit = {
+                        if (owuSync != null && conversationId != null) com.newoether.agora.ui.chat.OwuFeedbackActions(
+                            owuSync, conversationId, message.id, actionAvailability.terminalEnabled,
+                        )
                         if (!actionCopyText.isNullOrBlank()) {
                             IconButton(
                                 onClick = {

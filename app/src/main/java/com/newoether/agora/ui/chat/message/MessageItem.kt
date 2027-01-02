@@ -142,6 +142,7 @@ internal fun MessageItem(
     onShare: (String) -> Unit = {},
     deleteTargetMessageId: String = message.id,
     conversationId: String? = null,
+    owuSync: com.newoether.agora.owu.OwuConversationSync? = null,
     conversationMessages: () -> List<ChatMessage> = { emptyList() },
     onRecompact: (String) -> Unit = {},
     onDelete: (String, (Boolean) -> Unit) -> Boolean = { _, _ -> false },
@@ -429,6 +430,8 @@ internal fun MessageItem(
                 } else MarkdownMediaGalleryHost(displayMessage.remoteFiles) {
                     // One viewer pages through every picture and video of this answer.
                     AssistantMessageContent(
+                        owuSync = owuSync,
+                        conversationId = conversationId,
                         message = displayMessage,
                         includeOuterSpacing = includeAssistantOuterSpacing,
                         segmentAppearanceRegistry = segmentAppearanceRegistry,
@@ -729,8 +732,8 @@ internal fun ContextCompactPill(
                     )
                 }
             } else {
-                // Keep the same label alignment without exposing an inactive menu.
-                Spacer(Modifier.width(sideSlot))
+                // The row already contributes a 7dp gap and a 7dp end inset.
+                Spacer(Modifier.width(10.dp))
             }
         }
     }

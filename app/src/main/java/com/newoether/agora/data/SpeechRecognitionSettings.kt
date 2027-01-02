@@ -23,7 +23,7 @@ import java.util.UUID
 
 /** How a configured recognizer produces text. LOCAL is reserved for on-device ONNX models. */
 @Serializable
-enum class SpeechEngineType { CLOUD, SYSTEM, LOCAL }
+enum class SpeechEngineType { CLOUD, SYSTEM, LOCAL, OPENWEBUI }
 
 /** Preferred microphone source for PCM speech capture (local and cloud recognizers). */
 object SpeechInputDevices {
@@ -74,6 +74,8 @@ data class SpeechRecognitionConfig(
     val preferOffline: Boolean = false,
     /** LOCAL only: download host id (see ModelDownloadSource); [presetId] holds the model id. */
     val downloadSource: String = "",
+    /** OpenWebUI source identity; credentials stay in the account store. */
+    val accountId: String = "",
 )
 
 data class SpeechRecognitionSettings(

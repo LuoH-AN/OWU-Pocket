@@ -153,11 +153,11 @@ internal fun CompactSegmentBlock(
         autoExpansionController?.shouldPresentInitiallyExpanded(
             key = expansionKey,
             isActive = autoExpansionActive,
-            enabled = autoExpansionEnabled,
+            enabled = autoExpansionEnabled && segs.none { it.type == "tool" },
         ) == true
     val isExpanded = groupedSegmentExpandedState(
         persistedExpanded = expandedStates[expansionKey],
-        initiallyAutoExpanded = initiallyAutoExpanded,
+        initiallyAutoExpanded = initiallyAutoExpanded && segs.none { it.type == "tool" },
         collapseForImageBoundary = collapseImageBoundaryOnAppearance,
     )
     val currentOnExpansionStarted by rememberUpdatedState(onExpansionStarted)
@@ -184,7 +184,7 @@ internal fun CompactSegmentBlock(
             autoExpansionController?.update(
                 key = expansionKey,
                 isActive = autoExpansionActive,
-                enabled = autoExpansionEnabled,
+                enabled = autoExpansionEnabled && segs.none { it.type == "tool" },
             )
         ) {
             GroupedSegmentAutoExpansionAction.EXPAND -> true
@@ -506,29 +506,19 @@ internal fun CompactSegmentBlock(
                                 }
                             }
                         } else if (seg.type == "tool") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .clickable {
-                                        onSegmentClick(segmentIndices.getOrElse(idx) { idx })
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    toolDisplayName(seg),
-                                    style = ChatType.meta,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                val presentation = ToolPresentationResolver.resolve(seg)
-                                ToolSummaryText(
-                                    presentation = presentation,
-                                    streaming =
-                                        isStreaming &&
-                                            useLiveStatus &&
-                                            idx == segs.lastIndex,
-                                )
+                            val presentation = ToolPresentationResolver.resolve(seg)
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable { onSegmentClick(segmentIndices.getOrElse(idx) { idx }) }
+                                .padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(toolHeaderIcon(presentation.kind), null, modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(toolDisplayName(seg), style = ChatType.meta,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    ToolSummaryText(presentation, isStreaming && useLiveStatus && idx == segs.lastIndex)
+                                }
                             }
                         }
                         if (idx < segs.lastIndex) {

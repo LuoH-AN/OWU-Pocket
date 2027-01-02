@@ -74,6 +74,7 @@ class SpeechInputController internal constructor(
     context: Context,
     private val store: SpeechRecognitionSettingsStore,
     private val scope: CoroutineScope,
+    internal val openWebUiAudio: com.newoether.agora.owu.OwuAudio,
     private val emitSnackbar: (String) -> Unit,
 ) {
     private val appContext = context.applicationContext
@@ -89,6 +90,7 @@ class SpeechInputController internal constructor(
     ): Boolean {
         val active = currentSettings.takeIf { it.usable }?.active ?: return false
         return when (active.type) {
+            SpeechEngineType.OPENWEBUI -> openWebUiAudio.ready(active.baseUrl, active.accountId)
             SpeechEngineType.SYSTEM -> true
             SpeechEngineType.CLOUD -> active.baseUrl.isNotBlank()
             SpeechEngineType.LOCAL -> {
@@ -202,7 +204,7 @@ class SpeechInputController internal constructor(
         _elapsedMs.value = 0L
         val inputDevice = settings.value.inputDevice
         val created = runCatching {
-            SpeechCaptureSessions.create(appContext, config, localEngine, inputDevice) { level ->
+            SpeechCaptureSessions.create(appContext, config, localEngine, inputDevice, openWebUiAudio) { level ->
                 peak.accumulateAndGet(level) { a, b -> maxOf(a, b) }
             }.also { it.start() }
         }.getOrElse { error ->

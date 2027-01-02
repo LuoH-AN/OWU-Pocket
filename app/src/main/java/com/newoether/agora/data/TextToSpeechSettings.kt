@@ -55,6 +55,8 @@ data class TextToSpeechConfig(
     val speed: Float = 1.0f,
     /** LOCAL only: download host id (see ModelDownloadSource). */
     val downloadSource: String = "",
+    /** OpenWebUI source identity; credentials stay in the account store. */
+    val accountId: String = "",
 )
 
 data class TextToSpeechSettings(

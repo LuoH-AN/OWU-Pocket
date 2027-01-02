@@ -142,7 +142,8 @@ internal object ToolPresentationResolver {
     }
 
     fun kindForToolName(toolName: String?): ToolKind =
-        kindFor(com.newoether.agora.tool.BuiltInToolNames.canonical(toolName.orEmpty()))
+        remoteToolEventKind(toolName)
+            ?: kindFor(com.newoether.agora.tool.BuiltInToolNames.canonical(toolName.orEmpty()))
 
     private const val RESOLVED_CACHE_SIZE = 64
 
@@ -166,14 +167,16 @@ internal object ToolPresentationResolver {
     private fun compute(segment: MessageSegment): ToolPresentation {
         val toolName = if (segment.remoteToolSource == null) {
             com.newoether.agora.tool.BuiltInToolNames.canonical(segment.toolName.orEmpty())
-        } else if (segment.isImageGenerationSegment()) "image_generate" else segment.toolName.orEmpty()
-        val remoteShell = if (segment.remoteToolSource != null && isRemoteShellTool(toolName)) {
-            mapRemoteToolDetail(segment.remoteToolSource, toolName, segment.toolArgs,
+        } else if (segment.isImageGenerationSegment()) "image_generate" else remoteToolEventName(segment.toolName, segment.toolArgs) ?: segment.toolName.orEmpty()
+        val remoteShell = if (segment.remoteToolSource != null &&
+            (isRemoteShellTool(normalizedRemoteToolName(toolName)) || remoteToolEventKind(toolName) != null)) {
+            mapRemoteToolDetail(segment.remoteToolSource, normalizedRemoteToolName(toolName), segment.toolArgs,
                 segment.toolResult ?: segment.toolProgress, segment.toolState)
         } else null
         val remoteShellBody = remoteShell?.body as? ToolDetailBody.Shell
         val malformed = malformedCallOriginals(toolName, segment.toolArgs)
-        val kind = if (remoteShellBody != null) ToolKind.SHELL_EXECUTE else kindForToolName(toolName)
+        val kind = remoteShell?.kind ?: if (segment.remoteToolSource != null && isRemoteShellTool(normalizedRemoteToolName(toolName)))
+            ToolKind.SHELL_EXECUTE else kindForToolName(toolName)
         val displayArguments = malformed?.arguments ?: segment.toolArgs
         val resultElement = parseElement(
             segment.toolStructuredResult ?: segment.toolResult.takeUnless {
@@ -188,14 +191,20 @@ internal object ToolPresentationResolver {
         } else null
         val exitCode = remoteShellBody?.status?.toIntOrNull()
             ?: resultObject.int("exit_code") ?: resultEnvelope.int("exit_code")
-        val explicitState = stateFromWire(segment.toolState)
         // Until a result arrives, arguments can still be a JSON prefix and can also contain a very
         // large file payload. Never strictly parse that growing buffer on the UI thread. The
         // bounded prefix resolver below extracts only live summary hints; final semantic parsing
         // remains available once the call has produced a result.
         val argumentsAwaitingResult =
             segment.toolResult == null && segment.toolStructuredResult == null
-        val args = if (argumentsAwaitingResult) null else parseObject(displayArguments)
+        val args = if (argumentsAwaitingResult && remoteToolEventKind(toolName) == null) null
+            else parseObject(displayArguments)
+        val explicitState = if (remoteToolEventKind(toolName) != null) when (args.string("status")) {
+            "failed", "error", "declined" -> ToolPresentationState.FAILED
+            "interrupted", "cancelled", "canceled", "stopped" -> ToolPresentationState.STOPPED
+            "completed", "success", "succeeded" -> ToolPresentationState.COMPLETED
+            else -> stateFromWire(segment.toolState)
+        } else stateFromWire(segment.toolState)
         val streamingHints = StreamingToolArgumentHintResolver.resolve(kind, displayArguments)
         val jobState = if (kind in setOf(ToolKind.SHELL_EXECUTE, ToolKind.SHELL_JOB_GET,
                 ToolKind.SHELL_JOB_WAIT, ToolKind.SHELL_JOB_STOP)) resultObject.string("state")?.lowercase() else null
@@ -208,7 +217,8 @@ internal object ToolPresentationResolver {
         val background = resultEnvelope.boolean("background") == true ||
             jobState in setOf("running", "stopping", "settling") &&
             (resultObject.string("job_id") ?: resultEnvelope.string("job_id")) != null
-        val count = semanticCount(kind, resultObject)
+        val count = (remoteShell?.body as? ToolDetailBody.Edit)?.files?.size?.takeIf { it > 0 }
+            ?: semanticCount(kind, resultObject)
             ?: tolerantSemanticCount(kind, segment.toolStructuredResult ?: segment.toolResult)
             ?: if (kind == ToolKind.MEMORY_READ || kind == ToolKind.SKILL_READ) {
                 selectedReadNames(kind, args)?.size ?: streamingHints.count
@@ -229,6 +239,7 @@ internal object ToolPresentationResolver {
                 explicitState in setOf(ToolPresentationState.COMPLETED, ToolPresentationState.EMPTY)) &&
             !validFileTransferReceipt(resultObject)
         val failed = !declaredEmpty && (failureCode != null || failedFlag || wireFailure ||
+            remoteToolEventKind(toolName) == ToolKind.SHELL_EXECUTE && exitCode != null && exitCode != 0 ||
             kind == ToolKind.FILE_TRANSFER && (fileTransferFailed(resultObject) || invalidTransferReceipt))
         val semanticEmpty = !failed && isSemanticEmpty(
             kind = kind,
@@ -258,6 +269,8 @@ internal object ToolPresentationResolver {
                     }
         }
         val state = when {
+            remoteToolEventKind(toolName) != null && explicitState == ToolPresentationState.STOPPED -> ToolPresentationState.STOPPED
+            remoteToolEventKind(toolName) != null && failed -> ToolPresentationState.FAILED
             kind == ToolKind.FILE_TRANSFER -> when {
                 explicitState == ToolPresentationState.STOPPED -> ToolPresentationState.STOPPED
                 failed -> ToolPresentationState.FAILED
@@ -290,8 +303,13 @@ internal object ToolPresentationResolver {
             liveOutput = segment.toolProgress,
             liveFraction = segment.toolProgressFraction,
             subject = normalizeToolSummarySubject(
-                remoteShell?.codeArgument?.text ?: subject(kind, args, resultObject)
+                remoteShell?.codeArgument?.text?.let(::compactCommandSubject)
+                    ?: (remoteShell?.body as? ToolDetailBody.Edit)?.files?.firstOrNull()?.path?.name
+                    ?: args.string("description") ?: args.string("command")?.let(::compactCommandSubject)
+                    ?: args.string("cmd")?.let(::compactCommandSubject)
+                    ?: subject(kind, args, resultObject)
                     ?: subject(kind, args, resultEnvelope)
+                    ?: toolName.takeIf { normalizedRemoteToolName(it) != it }?.let(::compactCommandSubject)
                     ?: streamingHints.subject,
             ),
             device = resultEnvelope.string("server")
@@ -540,4 +558,10 @@ internal object ToolPresentationResolver {
 
     private fun JsonElement.primitiveContent(): String? =
         (this as? JsonPrimitive)?.contentOrNull
+}
+
+/** Keep the object useful without turning a script into the list heading. Full commands stay in detail. */
+private fun compactCommandSubject(command: String): String {
+    val unwrapped = Regex("""^(?:\S*/)?(?:sh|bash|zsh)\s+-[a-z]*c\s+(['"])([\s\S]*)\1$""").matchEntire(command)?.groupValues?.get(2) ?: command
+    return unwrapped.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(96).orEmpty()
 }

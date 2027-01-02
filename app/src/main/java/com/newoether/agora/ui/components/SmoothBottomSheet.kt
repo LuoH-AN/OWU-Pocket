@@ -88,8 +88,10 @@ internal fun smoothBottomSheetSnapTarget(
 }
 
 @Stable
-internal class SmoothBottomSheetState internal constructor() {
-    internal var value by mutableStateOf(SmoothBottomSheetValue.Partial)
+internal class SmoothBottomSheetState internal constructor(
+    internal val initialValue: SmoothBottomSheetValue = SmoothBottomSheetValue.Partial,
+) {
+    internal var value by mutableStateOf(initialValue)
     internal var rawFraction by mutableFloatStateOf(SMOOTH_SHEET_HIDDEN_FRACTION)
     internal val visualFraction = Animatable(SMOOTH_SHEET_HIDDEN_FRACTION)
     internal var snapJob by mutableStateOf<Job?>(null)
@@ -103,8 +105,8 @@ internal class SmoothBottomSheetState internal constructor() {
 }
 
 @Composable
-internal fun rememberSmoothBottomSheetState(): SmoothBottomSheetState =
-    remember { SmoothBottomSheetState() }
+internal fun rememberSmoothBottomSheetState(initialValue: SmoothBottomSheetValue = SmoothBottomSheetValue.Partial): SmoothBottomSheetState =
+    remember(initialValue) { SmoothBottomSheetState(initialValue) }
 
 /**
  * Bottom padding for a sheet's scrolling content. Every sheet scrolls under the transparent
@@ -176,9 +178,9 @@ internal fun SmoothBottomSheet(
     }
 
     LaunchedEffect(state) {
-        animateTo(SmoothBottomSheetValue.Partial)
+        animateTo(state.initialValue)
         state.snapJob?.join()
-        state.rawFraction = SMOOTH_SHEET_PARTIAL_FRACTION
+        state.rawFraction = state.initialValue.fraction
     }
 
     LaunchedEffect(state.dismissRequestVersion) {

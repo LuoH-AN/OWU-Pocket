@@ -38,19 +38,9 @@ fun PromptSettingItem(
 ) {
     SettingsItem(
         headlineContent = { Text(title) },
-        supportingContent = {
-            Column {
-                Text(description)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = prompt,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                )
-            }
-        },
+        supportingContent = prompt.takeIf(String::isNotBlank)?.let { value -> {
+            Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        } },
         leadingContent = { Icon(Icons.Rounded.Psychology, null, tint = MaterialTheme.colorScheme.primary) },
         modifier = modifier.clickable { onClick() }
     )
@@ -61,7 +51,10 @@ fun PromptEditDialog(
     title: String,
     initialPrompt: String,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit
+    onSave: (String) -> Unit,
+    validate: (String) -> Boolean = { true },
+    hint: String? = null,
+    singleLine: Boolean = false,
 ) {
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     AlertDialog(
@@ -73,17 +66,20 @@ fun PromptEditDialog(
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                label = { Text(stringResource(R.string.prompt_content)) },
+                label = if (singleLine) null else { { Text(stringResource(R.string.prompt_content)) } },
                 shape = RoundedCornerShape(16.dp),
-                minLines = 6,
-                maxLines = 12,
+                minLines = if (singleLine) 1 else 3,
+                maxLines = if (singleLine) 1 else 8,
+                singleLine = singleLine,
+                isError = !validate(draft),
+                supportingText = hint?.let { { Text(it) } },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 180.dp)
+                    .heightIn(max = if (singleLine) 64.dp else 240.dp)
             )
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = validate(draft), onClick = {
                 onSave(draft)
                 onDismiss()
             }) {

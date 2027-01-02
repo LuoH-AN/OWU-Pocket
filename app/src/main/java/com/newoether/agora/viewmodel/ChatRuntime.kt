@@ -72,6 +72,7 @@ class ChatRuntime(
         SpeechInputController(
             appContext, speechStore,
             CoroutineScope(scope.coroutineContext + kotlinx.coroutines.Dispatchers.Main.immediate),
+            (application as com.newoether.agora.AgoraApplication).requireContainer().openWebUi.audio,
         ) { _snackbarEvents.tryEmit(SnackbarEvent(it)) }
     }
 

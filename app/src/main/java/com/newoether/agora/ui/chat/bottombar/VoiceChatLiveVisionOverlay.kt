@@ -151,6 +151,9 @@ internal fun ChatComposerWithVoiceChatHost(
             )
         },
         voiceChatCapsule = { VoiceSpectrumCapsule(state = voiceChatState) },
+        voiceChatSubtitle = if (voiceChat?.callPreferences?.settings?.collectAsState()?.value?.subtitlesEnabled == true && voiceChatState.isSessionOpen && voiceChatState.subtitle.isNotBlank()) {
+            (if (voiceChatState.subtitleFromUser) "你：" else "回答：") + voiceChatState.subtitle
+        } else null,
         voiceChatDebugLabel = if (voicePhaseLabelEnabled && voiceChatState.isSessionOpen) {
             buildString {
                 append(voiceChatState.phase.name)

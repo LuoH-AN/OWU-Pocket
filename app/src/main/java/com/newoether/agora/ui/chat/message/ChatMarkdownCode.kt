@@ -96,7 +96,7 @@ internal fun ChatMarkdownCodeBlock(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             CompositionLocalProvider(LocalMarkdownPadding provides assets.renderContext.padding) {
-                ChatCodeBlockSourceText(AnnotatedString(code), codeStyle, autoWrap = autoWrap)
+                ChatCodeBlockSourceText(if (language.isNullOrBlank()) AnnotatedString(code) else toolCodeText(code), codeStyle, autoWrap = autoWrap)
             }
         }
     }
@@ -160,7 +160,6 @@ internal fun SearchHighlightedMarkdownCode(
     }
     val block: @Composable (String, String?, TextStyle) -> Unit = { code, language, style ->
         val previewEligible = fenced && htmlPreviewLanguage(language) &&
-            LocalShellMarkdownMedia.current != null &&
             completedHtmlFence(model.content, model.node, LocalHtmlPreviewStreaming.current)
         val embeddedHtmlFile = if (previewEligible && language.equals("html-preview", ignoreCase = true)) {
             embeddedHtmlFenceFileLink(code)
@@ -322,13 +321,20 @@ internal fun ChatCodeBlockSurface(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val collapsed = com.newoether.agora.ui.chat.owuFlagValue(com.newoether.agora.ui.chat.LocalOwuUiPreferences.current, "collapseCodeBlocks", false)
+    var expanded by remember(collapsed) { mutableStateOf(!collapsed) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(content = content)
+        Column {
+            if (collapsed) androidx.compose.material3.TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (expanded) R.string.owu_hide_code else R.string.owu_show_code))
+            }
+            if (expanded) content()
+        }
     }
 }
 

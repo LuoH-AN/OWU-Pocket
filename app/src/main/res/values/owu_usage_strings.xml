@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_lifetime_tokens">Lifetime tokens</string>
+    <string name="owu_usage_messages">Messages</string>
+    <string name="owu_usage_active_days">Active days</string>
+    <string name="owu_usage_chats">Chats</string>
+    <string name="owu_usage_period">Period usage</string>
+    <string name="owu_usage_year">Year</string>
+    <string name="owu_usage_year_scope">Last year</string>
+    <string name="owu_usage_tools">Tool usage</string>
+    <string name="owu_usage_tool_calls">Tool calls</string>
+    <plurals name="owu_usage_day_messages"><item quantity="one">%1$s · %2$s message</item><item quantity="other">%1$s · %2$s messages</item></plurals>
+    <string name="owu_interaction_desc">Questions and feedback</string>
+</resources>

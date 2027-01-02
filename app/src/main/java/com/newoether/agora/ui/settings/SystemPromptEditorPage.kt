@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TextFields
@@ -96,7 +97,10 @@ fun SystemPromptEditorPage(
         assistantItems: List<PromptTemplateItem>,
     ) -> Unit,
     onBack: () -> Unit,
-    showDocFab: Boolean = true
+    showDocFab: Boolean = true,
+    directSave: Boolean = false,
+    changeKey: Any? = null,
+    extraContent: @Composable (String) -> Unit = {},
 ) {
     val allowSpatialTransitions = LocalAgoraMotionPolicy.current.allowSpatialTransitions
     val isEdit = entry != null && !isNew
@@ -117,20 +121,30 @@ fun SystemPromptEditorPage(
     val initialTitle = remember { title }
     val hasUnsavedChanges = title != initialTitle || editors.any { it.changed }
     val guardedBack = rememberUnsavedChangesBack(
-        hasUnsavedChanges = hasUnsavedChanges,
+        hasUnsavedChanges = hasUnsavedChanges && !directSave,
         onBack = onBack,
         enabled = !showVariablePicker,
     )
 
+    val snapshot = listOf(title) + editors.map { it.state.text.toString() } + listOf(changeKey)
+    var submitted by remember(entry?.id) { mutableStateOf(snapshot) }
+    fun commit() {
+        if (!directSave || !saveEnabled || title.isBlank() || editors.any { !it.valid } || submitted == snapshot) return
+        submitted = snapshot
+        onSave(title, editors[0].items(), editors[1].items(), editors[2].items())
+    }
+    val latestCommit by rememberUpdatedState(::commit)
+    LaunchedEffect(snapshot, saveEnabled) { kotlinx.coroutines.delay(500); commit() }
+    DisposableEffect(entry?.id) { onDispose { latestCommit() } }
     BackHandler(enabled = showVariablePicker) {
         showVariablePicker = false
     }
 
     CollapsingSettingsScaffold(
         title = if (isEdit) stringResource(R.string.prompts_edit_title) else stringResource(R.string.prompts_add_title),
-        onBack = guardedBack,
+        onBack = { commit(); guardedBack() },
         actions = {
-            IconButton(
+            if (!directSave) IconButton(
                 enabled = saveEnabled && editors.all { it.valid },
                 onClick = {
                     if (title.isBlank()) {
@@ -145,7 +159,7 @@ fun SystemPromptEditorPage(
                     )
                 },
             ) {
-                Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.provider_save))
+                Icon(if (showDocFab) Icons.Rounded.Save else Icons.Rounded.Add, contentDescription = stringResource(if (showDocFab) R.string.provider_save else R.string.owu_create))
             }
         },
         floatingActionButton = { if (showDocFab) DocumentationFab("system-prompts.md") }
@@ -163,6 +177,7 @@ fun SystemPromptEditorPage(
                 singleLine = true
             )
 
+            extraContent(editors[0].state.text.toString())
             Spacer(modifier = Modifier.height(16.dp))
 
             val tabLabels = listOf(

@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,113 +65,46 @@ internal fun ResolvedToolDetailContent(
     onMediaClick: (List<String>, Int) -> Unit,
 ) {
     val presentation = currentResources().toolDetailPresentation(segment)
-    val contentAlignmentModifier = if (presentation.kind == ToolKind.WEB_SEARCH) {
-        Modifier.padding(horizontal = 8.dp)
-    } else {
-        Modifier
-    }
-    if (presentation.arguments != null || presentation.codeArgument != null) {
-        Column(modifier = contentAlignmentModifier.fillMaxWidth()) {
-            ToolSectionLabel(presentation.argumentsLabel)
-            Spacer(Modifier.height(5.dp))
-            presentation.arguments?.let { JsonOrPlainView(it) }
-            presentation.codeArgument?.let { code ->
-                if (presentation.arguments != null) Spacer(Modifier.height(8.dp))
-                ToolCodeArgument(code)
-            }
-            presentation.searchProvider?.let { provider ->
-                Spacer(Modifier.height(8.dp))
-                ToolSectionLabel(stringResource(R.string.tool_search_provider, provider))
-            }
-            Spacer(Modifier.height(18.dp))
-        }
-    }
-    if (presentation.kind == ToolKind.MCP) {
-        Column(modifier = contentAlignmentModifier.fillMaxWidth()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetaPill(text = "MCP", emphasized = true)
-                presentation.device?.let { MetaPill(it) }
-            }
-            Spacer(Modifier.height(18.dp))
-        }
-    }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = contentAlignmentModifier.fillMaxWidth()) {
-            ToolSectionLabel(presentation.resultLabel)
-            Spacer(Modifier.height(6.dp))
-        }
-        if (segment.toolImages.isNotEmpty() || segment.toolImageRequestKey != null) {
-            Column(modifier = contentAlignmentModifier.fillMaxWidth()) {
-                ToolImageResults(
-                    images = segment.toolImages,
-                    squareCrop = segment.isImageGenerationSegment(),
-                    onMediaClick = onMediaClick,
-                    toolCallId = segment.toolCallId,
-                    requestKey = segment.toolImageRequestKey,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
     val body = presentation.body
-    if (body is ToolDetailBody.Search) {
-        WebSearchResult(body)
-        presentation.supplemental.forEach { value ->
-            Spacer(Modifier.height(12.dp))
-            JsonOrPlainView(value)
-        }
-        return
-    }
-    if (presentation.kind == ToolKind.WEB_SEARCH && body is ToolDetailBody.Muted) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-            ToolMutedContent(body.text)
-            presentation.supplemental.forEach { value ->
-                Spacer(Modifier.height(12.dp))
-                JsonOrPlainView(value)
-            }
-        }
-        return
-    }
-    Column(modifier = contentAlignmentModifier.fillMaxWidth()) {
-        val device = presentation.device
-        if (
-            device != null &&
-            body !is ToolDetailBody.Shell &&
-            presentation.kind != ToolKind.MCP &&
-            presentation.kind.runsOnShellServer()
-        ) {
-            // File and job cards are formatted from the payload; the server is the only piece of
-            // context that the formatted body cannot show on its own.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetaPill(device)
-            }
-            Spacer(Modifier.height(8.dp))
+    val state = ToolPresentationResolver.resolve(segment)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (body !is ToolDetailBody.Shell && body !is ToolDetailBody.Active) MetaPill(currentResources().remoteEventStatus(state))
+        presentation.codeArgument?.let { ToolOutputText(it.text, "command:${segment.toolCallId}", it.language) }
+        if (segment.toolImages.isNotEmpty() || segment.toolImageRequestKey != null) {
+            ToolImageResults(segment.toolImages, segment.isImageGenerationSegment(), onMediaClick,
+                segment.toolCallId, segment.toolImageRequestKey)
         }
         when (body) {
             is ToolDetailBody.Active -> ToolActiveContent(body.text, body.output, body.progress)
             is ToolDetailBody.Failed -> {
-                ToolErrorContent(body.text)
-                if (!body.output.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    TerminalOutput(body.output)
-                }
+                ToolOutputText(body.text, "error:${segment.toolCallId}")
+                body.output?.takeIf { it.isNotBlank() && it != body.text }?.let { ToolOutputText(it, "output:${segment.toolCallId}") }
             }
-            is ToolDetailBody.Stopped -> GenerationTerminalText(text = body.text, fillWidth = true)
-            is ToolDetailBody.Muted -> ToolMutedContent(body.text)
-            is ToolDetailBody.JsonContent -> body.values.forEachIndexed { index, value ->
-                if (index > 0) Spacer(Modifier.height(12.dp))
-                JsonOrPlainView(value)
+            is ToolDetailBody.Stopped -> ToolOutputText(body.text, "stopped:${segment.toolCallId}")
+            is ToolDetailBody.Muted -> if (body.text != currentResources().toolSummary(state)) ToolOutputText(body.text, "result:${segment.toolCallId}")
+            is ToolDetailBody.JsonContent -> body.values.distinct().forEachIndexed { index, value ->
+                ToolOutputText(value, "result:${segment.toolCallId}:$index")
             }
-            is ToolDetailBody.Shell -> ShellResult(body)
-            is ToolDetailBody.Paths -> FileGlobResult(body)
-            is ToolDetailBody.Grep -> FileGrepResult(body)
-            is ToolDetailBody.FileContent -> FileReadResult(body)
+            is ToolDetailBody.Shell -> ShellResult(body, segment.toolCallId)
+            is ToolDetailBody.Paths -> ToolOutputFrame(body.values.joinToString("\n") { it.full }, "paths:${segment.toolCallId}") { FileGlobResult(body) }
+            is ToolDetailBody.Grep -> ToolOutputFrame(body.groups.joinToString("\n") { group ->
+                group.path.full + "\n" + group.rows.joinToString("\n") { (it as? ToolDetailCodeRow.Line)?.text ?: "…" }
+            }, "grep:${segment.toolCallId}") { FileGrepResult(body) }
+            is ToolDetailBody.FileContent -> ToolOutputFrame(body.content, "file:${segment.toolCallId}") { FileReadResult(body) }
             is ToolDetailBody.Edit -> FileEditResult(body)
-            is ToolDetailBody.Search -> Unit
+            is ToolDetailBody.Search -> ToolOutputFrame(body.results.joinToString("\n\n") {
+                listOfNotNull(it.title, it.url, it.snippet).joinToString("\n")
+            }, "search:${segment.toolCallId}") { WebSearchResult(body) }
         }
-        presentation.supplemental.forEach { value ->
-            Spacer(Modifier.height(12.dp))
-            JsonOrPlainView(value)
+        // Protocol fields and supplemental evidence never appear in the main result.
+        val raw = listOfNotNull(segment.toolArgs, segment.toolResult, segment.toolProgress,
+            segment.toolResultText, segment.toolStructuredResult, (body as? ToolDetailBody.Shell)?.metadata).plus(presentation.supplemental)
+            .filter(String::isNotBlank).distinct()
+        if (raw.isNotEmpty()) {
+            ToolOutputFrame(raw.joinToString("\n\n"), "raw:${segment.toolCallId}",
+                label = stringResource(R.string.owu_tool_show_raw), initiallyCollapsed = true) {
+                raw.forEachIndexed { index, value -> ToolOutputText(value, "raw:${segment.toolCallId}:$index") }
+            }
         }
     }
 }
@@ -381,9 +315,10 @@ private fun ToolActiveContent(text: String, output: String?, progress: Float?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    } else if (!output.isNullOrBlank()) {
+    }
+    if (!output.isNullOrBlank()) {
         Spacer(Modifier.height(8.dp))
-        TerminalOutput(output)
+        ToolOutputText(output, "active-output")
     }
 }
 
@@ -407,7 +342,7 @@ internal fun ToolMutedContent(message: String) {
 
 
 @Composable
-private fun ShellResult(body: ToolDetailBody.Shell) {
+private fun ShellResult(body: ToolDetailBody.Shell, callId: String?) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -417,16 +352,13 @@ private fun ShellResult(body: ToolDetailBody.Shell) {
     }
     body.error?.let {
         Spacer(Modifier.height(8.dp))
-        ToolErrorContent(it)
+        ToolOutputText(it, "shell-error:$callId")
     }
     body.output?.let {
         Spacer(Modifier.height(8.dp))
-        TerminalOutput(it)
+        ToolOutputText(it, "tool-output:$callId")
     }
-    body.metadata?.let {
-        Spacer(Modifier.height(8.dp))
-        JsonOrPlainView(it)
-    }
+
 }
 
 @Composable
@@ -491,21 +423,7 @@ private fun WebSearchResult(
 
 @Composable
 internal fun TerminalOutput(output: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        NoAutoScrollSelectionContainer {
-            Text(
-                text = output,
-                style = ChatType.thoughtCodeLarge,
-                fontFamily = MonoFamily,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(10.dp),
-            )
-        }
-    }
+    ToolOutputText(output, "terminal-output")
 }
 
 @Composable

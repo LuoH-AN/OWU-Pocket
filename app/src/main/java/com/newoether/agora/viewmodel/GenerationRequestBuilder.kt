@@ -210,6 +210,7 @@ class GenerationRequestBuilder(
         overrides: ConversationSettings,
     ): ConversationSettings {
         return ConversationSettings(
+            contextFollowServer = overrides.contextFollowServer ?: if (overrides.contextWindow != null) false else settings.contextFollowServer.value,
             contextWindow = ContextBudget.normalize(
                 overrides.contextWindow ?: settings.maxContextWindow.value
             ),
@@ -363,7 +364,7 @@ class GenerationRequestBuilder(
             )
         }
         val automaticCompact = AutomaticCompactConfig(
-            enabled = settings.contextCompactEnabled.value,
+            enabled = settings.contextCompactEnabled.value && providerRegistry.getInstanceOrNull(providerName) !is com.newoether.agora.owu.OpenWebUiProvider,
             thresholdPercent = settings.contextCompactThresholdPercent.value,
             request = CompactRequest(
                 model = compactModel,
@@ -530,6 +531,8 @@ class GenerationRequestBuilder(
             modelId = apiModelId,
             apiKey = activeKey,
             effectiveSystemPrompt = resolvedSystemPrompt,
+            remoteContextBudget = if (effectiveSettings.contextFollowServer == true) null else ContextBudget.normalize(effectiveSettings.contextWindow ?: settings.maxContextWindow.value),
+            remoteCompactPercent = settings.contextCompactThresholdPercent.value,
             maxContextWindow = ContextBudget.normalize(
                 effectiveSettings.contextWindow ?: settings.maxContextWindow.value
             ),
@@ -747,7 +750,7 @@ class GenerationRequestBuilder(
             phoneMaxScreenshots = phoneMaxScreenshots,
         )
         ProviderRequestInput(
-            messages = prepareMessages(
+            messages = if (providerRegistry.getInstanceOrNull(providerRegistry.providerForModel(activeModel)) is com.newoether.agora.owu.OpenWebUiProvider && providerConfig.remoteContextBudget == null) projectedMessages else prepareMessages(
                 projectedMessages,
                 providerTokenBudget,
                 includeAssistantReasoning = providerConfig.includeAssistantReasoning,

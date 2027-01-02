@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?><resources>
     <string name="app_name">OpenWebUI</string>
-    <string name="agora_responded">Open Web UI respondió</string>
+    <string name="agora_responded">OpenWebUI respondió</string>
 
     <!-- General -->
     <string name="back">Atrás</string>
@@ -14,9 +14,9 @@
     <string name="video_playback_failed">No se puede reproducir este vídeo. Puede que falte el archivo o esté dañado.</string>
     <string name="audio_playback_failed">No se puede reproducir este audio. Puede que falte el archivo o esté dañado.</string>
     <string name="total_tokens">Total: %1$d tokens</string>
-    <string name="welcome_to_agora">Bienvenido a Open Web UI.</string>
+    <string name="welcome_to_agora">Bienvenido a OpenWebUI.</string>
     <string name="database_incompatible">Base de datos incompatible</string>
-    <string name="database_incompatible_desc">La base de datos es incompatible con esta versión de Open Web UI. Borra la base de datos y reinicia la aplicación.</string>
+    <string name="database_incompatible_desc">La base de datos es incompatible con esta versión de OpenWebUI. Borra la base de datos y reinicia la aplicación.</string>
     <string name="quit">Salir</string>
     <string name="clear_database">Borrar base de datos</string>
     <string name="generate_title">Generar título</string>
@@ -104,10 +104,10 @@
     <string name="about_update_available">Actualización disponible: v%1$s</string>
     <string name="about_up_to_date">Estás al día (v%1$s)</string>
     <string name="about_checking">Comprobando...</string>
-    <string name="about_available_body">Hay una nueva versión de Open Web UI disponible en GitHub.</string>
+    <string name="about_available_body">Hay una nueva versión de OpenWebUI disponible en GitHub.</string>
     <string name="about_view_release">Ver versión</string>
     <string name="about_later">Más tarde</string>
-    <string name="rating_title">Valorar Open Web UI</string>
+    <string name="rating_title">Valorar OpenWebUI</string>
     <string name="rating_star">%1$d estrella(s)</string>
     <string name="rating_your_name">Tu nombre (opcional)</string>
     <string name="rating_your_email">Tu correo (opcional)</string>
@@ -140,7 +140,7 @@
 
     <string name="export_failed">Error al exportar: %1$s</string>
     <string name="import_preview_title">Importar datos</string>
-    <string name="import_from">Exportado el %1$s\nDesde Open Web UI v%2$s</string>
+    <string name="import_from">Exportado el %1$s\nDesde OpenWebUI v%2$s</string>
     <string name="import_unsupported_backup_version">El formato de copia v%1$d no es compatible. Esta aplicación admite hasta v%2$d.</string>
     <string name="import_strategy_merge">Combinar</string>
     <string name="import_strategy_replace">Reemplazar</string>
@@ -206,7 +206,7 @@
     <string name="file_unknown_type">Tipo de archivo desconocido</string>
     <string name="file_unsupported_type">Tipo de archivo no compatible: %1$s</string>
     <string name="file_too_large">Archivo demasiado grande (máx. 100 MiB)</string>
-    <string name="file_sandbox_required">Instala y activa Local Sandbox para adjuntar este archivo.</string>
+    <string name="file_sandbox_required">Instala y activa el entorno aislado local para adjuntar este archivo.</string>
     <string name="attachment_copy_failed_image">No se pudo cargar la imagen</string>
     <string name="attachment_copy_failed_file">No se pudo cargar el archivo</string>
     <string name="pdf_render_failed">Error al renderizar el PDF</string>
@@ -233,7 +233,7 @@
     <string name="show_documentation_links_desc">Mostrar el botón de documentación en las páginas de ajustes</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Bienvenido a Open Web UI</string>
+    <string name="onboarding_welcome_title">Bienvenido a OpenWebUI</string>
     <string name="onboarding_welcome_desc">Una app BYOK que recupera la soberanía de tus datos.</string>
     <string name="onboarding_byok_title">Trae tu propia clave</string>
     <string name="onboarding_byok_desc">Configura tus claves de API o importa un modelo GGUF para desbloquear la inferencia en el dispositivo.</string>
@@ -318,7 +318,7 @@
     <string name="shell_confirm_setting_desc">Preguntar antes de que el asistente ejecute comandos o escriba archivos, incluido el entorno Linux local</string>
     <string name="shell_confirm_detail_truncated">Vista previa truncada; se escribirá el contenido completo.</string>
     <string name="shell_confirm_notification_channel">Aprobación de comandos</string>
-    <string name="shell_confirm_notification_desc">Pide permitir o denegar un comando remoto mientras Open Web UI está en segundo plano</string>
+    <string name="shell_confirm_notification_desc">Pide permitir o denegar un comando remoto mientras OpenWebUI está en segundo plano</string>
 
     <string name="ask_user_title">El asistente pregunta</string>
     <string name="ask_user_send">Enviar</string>
@@ -329,11 +329,11 @@
     <string name="interaction_expand">Expandir</string>
     <string name="ask_user_custom_answer">Responde con tus palabras</string>
     <string name="ask_user_skip">Omitir</string>
-    <string name="ask_user_notification_channel">Pregunta de Open Web UI</string>
+    <string name="ask_user_notification_channel">Pregunta de OpenWebUI</string>
     <string name="ask_user_notification_desc">Te pide responder una pregunta del asistente cuando el chat no está abierto</string>
 
     <!-- Crash reporting -->
-    <string name="crash_title">Open Web UI se cerró inesperadamente</string>
+    <string name="crash_title">OpenWebUI se cerró inesperadamente</string>
     <string name="crash_message">¿Enviar un informe para ayudar a corregir este fallo?</string>
     <string name="crash_submit">Enviar informe</string>
     <string name="crash_dismiss">No enviar</string>
@@ -424,14 +424,15 @@
     <string name="thinking_segment_display_card">Tarjeta</string>
     <string name="thinking_segment_display_bottom_sheet">Hoja inferior</string>
     <string name="thinking_segments_title">Segmentos de razonamiento</string>
-    <string name="context_usage_messages">~%1$s / %2$s tokens</string>
+    <string name="context_usage_messages">~%1$s / %2$s tokens</string>
+
     <string name="context_part_system">Prompt del sistema</string>
     <string name="context_part_tools">Herramientas</string>
     <string name="context_part_messages">Mensajes</string>
     <string name="context_part_free">Libre</string>
     <string name="context_part_reserved">Reservado</string>
     <string name="context_part_used">Usado</string>
-    <string name="ask_agora_action">Preguntar a Open Web UI</string>
+    <string name="ask_agora_action">Preguntar a OpenWebUI</string>
     <string name="context_compact_streaming">Compactando contexto…</string>
     <string name="context_compact_error">Error de compactación</string>
     <string name="context_compact_stopped">Compactación detenida</string>
@@ -489,7 +490,7 @@
     <string name="developer_options_disable_confirm">Desactivar</string>
     <string name="developer_options_clear_diagnostics">¿Borrar la sesión de diagnóstico?</string>
     <string name="developer_options_clear_diagnostics_action">Borrar la sesión de diagnóstico</string>
-    <string name="developer_options_export_share_title">Compartir paquete de diagnóstico de Open Web UI</string>
+    <string name="developer_options_export_share_title">Compartir paquete de diagnóstico de OpenWebUI</string>
     <string name="developer_options_export_failed">No se pudo crear el paquete de diagnóstico.</string>
     <string name="responses_api">Responses API</string>
     <string name="responses_api_desc">Usar el endpoint /responses del proveedor en lugar de Chat Completions.</string>
@@ -735,7 +736,7 @@
     <string name="auto_backup_channel_description">Estado de la copia de seguridad automática</string>
     <string name="auto_backup_failed_title">La copia de seguridad automática falló</string>
     <string name="foreground_generation_channel_name">Generación</string>
-    <string name="foreground_generation_channel_description">Notificación en curso mientras Open Web UI genera</string>
+    <string name="foreground_generation_channel_description">Notificación en curso mientras OpenWebUI genera</string>
     <string name="response_ready_channel_name">Respuesta lista</string>
     <string name="response_ready_channel_description">Se muestra cuando termina de generarse una respuesta</string>
     <string name="automation_channel_name">Automatización</string>
@@ -745,4 +746,5 @@
     <string name="opencode_sign_in_error">No se pudo iniciar sesión en OpenCode Go. Inténtalo de nuevo.</string>
     <string name="opencode_sign_in_expired">La autorización ha caducado. Vuelve a iniciar sesión.</string>
     <string name="opencode_device_code">Introduce el código %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

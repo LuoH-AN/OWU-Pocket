@@ -29,6 +29,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
@@ -47,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -184,12 +189,17 @@ internal fun ChatDrawerContent(
     if (peerReady) peerDetails?.let { id ->
         PeerChatDetails(viewModel, peer, id) { peerDetails = null }
     }
-    val conversations = conversationList.orEmpty()
+    val archivedChats by viewModel.openWebUi.archivedChats.collectAsState()
+    val conversations = conversationList.orEmpty().filter { it.id !in archivedChats }
     val folderState by viewModel.openWebUi.folders.collectAsState()
     val folderPages by viewModel.openWebUi.folderPages.collectAsState()
     var folderEditor by remember { mutableStateOf<OwuFolderEditor?>(null) }
     var movingChat by remember { mutableStateOf<String?>(null) }
+    var tagsChat by remember { mutableStateOf<String?>(null) }
+    var sharingChat by remember { mutableStateOf<String?>(null) }
     var deletingFolder by remember { mutableStateOf<com.newoether.agora.owu.OwuFolder?>(null) }
+    tagsChat?.let { OwuChatTagsSheet(it, viewModel) { tagsChat = null } }
+    sharingChat?.let { OwuChatShareSheet(it, viewModel) { sharingChat = null } }
     folderEditor?.let { OwuFolderEditorDialog(it, viewModel) { folderEditor = null } }
     movingChat?.let { OwuMoveChatDialog(it, folderState, viewModel) { movingChat = null } }
     deletingFolder?.let { OwuDeleteFolderDialog(it, viewModel) { deletingFolder = null } }
@@ -328,12 +338,14 @@ internal fun ChatDrawerContent(
                 .clearFocusOnTap()
         ) {
             Crossfade(
-                targetState = search.results.takeIf { search.isActive }
-                    ?.filter { "conversation:${it.first.conversationId}" in conversationsByKey },
+                targetState = search.isActive,
                 animationSpec = tween(180),
                 label = "DrawerConversationContentTransition",
                 modifier = Modifier.weight(1f),
-            ) { targetResults ->
+            ) { searchActive ->
+                val targetResults = search.results.takeIf { searchActive }?.let { results ->
+                    if (search.isServerSearch) results else results.filter { "conversation:${it.first.conversationId}" in conversationsByKey }
+                }
                 if (targetResults == null) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.weight(1f)) {
@@ -390,6 +402,11 @@ internal fun ChatDrawerContent(
                                         val (folder, depth) = foldersById.getValue(key.removePrefix("folder:"))
                                         OwuDrawerFolder(folder, depth, folderState.isExpanded(folder.id), !isSwitching, viewModel,
                                             onEdit = { folderEditor = it }, onDelete = { deletingFolder = it },
+                                            onNewChat = {
+                                                viewModel.createNewChatInFolder(folder.id) {
+                                                    scope.launch { onRequestClose(); inputFocusRequester.requestFocus() }
+                                                }
+                                            },
                                             modifier = rowMotion)
                                         return@items
                                     }
@@ -554,6 +571,48 @@ internal fun ChatDrawerContent(
                                             onDismissRequest = { showMenu = false },
                                             offset = pressOffset
                                         ) {
+                                            val remoteMenuEnabled = menuEnabled && viewModel.openWebUi.canMoveChat(conversation.id)
+                                            AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_mark_unread)) },
+                                                leadingIcon = { Icon(Icons.Rounded.MarkChatUnread, null) },
+                                                enabled = remoteMenuEnabled,
+                                                onClick = {
+                                                    showMenu = false
+                                                    scope.launch {
+                                                        try {
+                                                            viewModel.openWebUi.messageSync.markUnread(conversation.id)
+                                                            if (viewModel.currentConversationId.value == conversation.id) viewModel.createNewChat()
+                                                        }
+                                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                        catch (failure: Exception) { viewModel.emitSnackbar(failure.message.orEmpty()) }
+                                                    }
+                                                },
+                                            )
+                                            AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_chat_tags)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Label, null) },
+                                                enabled = remoteMenuEnabled,
+                                                onClick = { showMenu = false; tagsChat = conversation.id },
+                                            )
+                                            AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_share_link)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                                                enabled = remoteMenuEnabled,
+                                                onClick = { showMenu = false; sharingChat = conversation.id },
+                                            )
+                                            AgoraDropdownMenuItem(
+                                                text = { Text(stringResource(R.string.owu_archive_chat)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Archive, null) },
+                                                enabled = remoteMenuEnabled,
+                                                onClick = {
+                                                    showMenu = false
+                                                    scope.launch {
+                                                        try { viewModel.archiveConversation(conversation.id) }
+                                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                        catch (failure: Exception) { viewModel.emitSnackbar(failure.message.orEmpty()) }
+                                                    }
+                                                },
+                                            )
                                             AgoraDropdownMenuItem(
                                                 text = { Text(stringResource(R.string.owu_move_to_folder)) },
                                                 leadingIcon = { Icon(Icons.Rounded.Folder, null) },
@@ -696,58 +755,50 @@ internal fun ChatDrawerContent(
                         }
                     }
                 } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (targetResults.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                Text(
-                                    stringResource(R.string.search_no_results),
-                                    modifier = Modifier.padding(vertical = 24.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        } else {
-                            val grouped = targetResults.groupBy { it.first.conversationId }
-                            val titleMap = conversations.associate { it.id to it.title }
-                            LazyColumn(
-                                state = searchListState,
-                                contentPadding = PaddingValues(top = DrawerListTopInset),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalEdgeFade(
-                                        edgeFadeDp = 40f,
-                                        topWeight = stw,
-                                        bottomWeight = sbw,
-                                    ),
-                            ) {
-                                items(
-                                    grouped.entries.toList(),
-                                    key = { "search:${it.key}" },
-                                ) { (convId, entries) ->
-                                    val bestScore = entries.maxOfOrNull { it.second } ?: 0f
-                                    Box(modifier = Modifier.fillMaxWidth()) {
-                                        SearchResultItem(
-                                            title = titleMap[convId]
-                                                ?.let { title ->
-                                                    val path = folderState.path(folderState.chatFolders[convId])
-                                                    if (path.isBlank()) title else "$path · $title"
-                                                } ?: stringResource(R.string.unknown),
-                                            messages = entries.map { it.first },
-                                            score = bestScore,
-                                            query = search.query,
-                                            customProviders = customProviders,
-                                            onClick = {
-                                                if (convId != drawerConversationId) viewModel.selectConversation(convId)
-                                                scope.launch {
-                                                    onRequestClose()
-                                                }
-                                            },
-                                        )
-                                    }
+                    val grouped = targetResults.groupBy { it.first.conversationId }
+                    val titleMap = conversations.associate { it.id to it.title } + search.titles
+                    LazyColumn(
+                        state = searchListState,
+                        contentPadding = PaddingValues(top = DrawerListTopInset),
+                        modifier = Modifier.fillMaxSize().verticalEdgeFade(
+                            edgeFadeDp = 40f, topWeight = stw, bottomWeight = sbw,
+                        ),
+                    ) {
+                        items(grouped.entries.toList(), key = { "search:${it.key}" }) { (convId, entries) ->
+                            if (search.isServerSearch) LaunchedEffect(search.query, convId) { search.loadSnippet(convId) }
+                            SearchResultItem(
+                                title = titleMap[convId]?.let { title ->
+                                    val path = folderState.path(folderState.chatFolders[convId])
+                                    if (path.isBlank()) title else "$path · $title"
+                                } ?: stringResource(R.string.unknown),
+                                messages = entries.map { it.first },
+                                score = entries.maxOfOrNull { it.second } ?: 0f,
+                                query = search.query,
+                                customProviders = customProviders,
+                                serverResult = search.isServerSearch,
+                                onClick = {
+                                    if (convId != drawerConversationId) viewModel.selectConversation(convId)
+                                    scope.launch { onRequestClose() }
+                                },
+                            )
+                        }
+                        if (targetResults.isEmpty() && !search.isSearching && search.error == null) item {
+                            Text(stringResource(R.string.search_no_results), modifier = Modifier.padding(12.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        search.error?.let { message -> item {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                TextButton(enabled = !search.isSearching, onClick = { scope.launch { search.retry() } }) {
+                                    Text(stringResource(R.string.retry))
                                 }
+                            }
+                        } }
+                        if (search.hasMore && search.error == null) item {
+                            TextButton(modifier = Modifier.fillMaxWidth(), enabled = !search.isSearching,
+                                onClick = { scope.launch { search.loadMore() } }) {
+                                if (search.isSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                else Text(stringResource(R.string.owu_load_more))
                             }
                         }
                     }

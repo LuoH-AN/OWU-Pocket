@@ -50,6 +50,7 @@ internal class PcmAudioPlayer(
     private var mediaPlayer: MediaPlayer? = null
     @Volatile
     private var stopped = false
+    @Volatile private var paused = false
     @Volatile
     private var volumeGain = 1.0f
 
@@ -64,6 +65,7 @@ internal class PcmAudioPlayer(
     fun reset() {
         val old = synchronized(lock) {
             stopped = false
+            paused = false
             val prev = session
             session = PlaybackSession(::createTrack, { volumeGain }, onPlaybackPcm)
             prev
@@ -134,7 +136,7 @@ internal class PcmAudioPlayer(
                     player.prepare()
                     val vol = volumeGain
                     if (vol < 0.999f) runCatching { player.setVolume(vol, vol) }
-                    player.start()
+                    if (!paused) player.start()
                 } catch (e: Exception) {
                     synchronized(lock) { if (mediaPlayer === player) mediaPlayer = null }
                     runCatching { player.release() }
@@ -151,14 +153,18 @@ internal class PcmAudioPlayer(
      * and the queued stream is untouched, so [resume] continues from the same sample.
      */
     fun pause() {
-        val active = synchronized(lock) { session } ?: return
-        active.pause()
+        paused = true
+        val (active, encoded) = synchronized(lock) { session to mediaPlayer }
+        active?.pause()
+        encoded?.let { runCatching { if (it.isPlaying) it.pause() } }
     }
 
     /** Continues a stream paused by [pause] without rebuilding the track or dropping audio. */
     fun resume() {
-        val active = synchronized(lock) { session } ?: return
-        active.resume()
+        paused = false
+        val (active, encoded) = synchronized(lock) { session to mediaPlayer }
+        active?.resume()
+        encoded?.let { runCatching { if (!stopped) it.start() } }
     }
 
     /** Waits until all queued PCM audio has finished playing out of [AudioTrack], then releases it. */

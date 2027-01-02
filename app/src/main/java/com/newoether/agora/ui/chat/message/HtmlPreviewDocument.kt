@@ -95,4 +95,4 @@ internal fun allowedHtmlResource(url: String): Boolean {
 }
 
 internal fun htmlPreviewLanguage(language: String?): Boolean =
-    language?.lowercase() in setOf("html", "html-preview")
+    language?.trim()?.substringBefore(' ')?.lowercase(java.util.Locale.ROOT) in setOf("html", "html-preview", "htm", "text/html")

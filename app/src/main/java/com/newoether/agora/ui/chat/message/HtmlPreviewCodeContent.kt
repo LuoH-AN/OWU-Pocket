@@ -59,7 +59,7 @@ internal fun HtmlPreviewCodeContent(
         source()
         return
     }
-    var preview by remember(code, language) { mutableStateOf(language.equals("html-preview", true)) }
+    var preview by remember(code, language) { mutableStateOf(htmlPreviewLanguage(language)) }
     var fullScreen by remember(code) { mutableStateOf(false) }
     var revision by remember(code) { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }

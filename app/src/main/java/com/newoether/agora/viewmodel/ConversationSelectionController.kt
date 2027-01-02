@@ -74,6 +74,8 @@ internal class ConversationSelectionController(
     private val workspaces: ConversationWorkspaceStore,
     private val abortRegeneration: () -> Unit,
     private val onTreeMutationCommitted: (String) -> Unit = {},
+    private val syncBranch: suspend (String, String, Map<String?, String>) -> Unit = { _, _, _ -> },
+    private val onBranchFailure: (String) -> Unit = {},
     private val fadeDelay: suspend () -> Unit = { delay(SWITCH_OVERLAY_FADE_MS) },
 ) {
     private val switching = SwitchingCoordinator()
@@ -434,6 +436,8 @@ internal class ConversationSelectionController(
                         return@withLock
                     }
                     newSelections[parentId] = targetMessage.id
+                    syncBranch(conversationId, targetMessage.id, newSelections)
+                    if (_currentConversationId.value != conversationId) { switching.complete(request.id); return@withLock }
                     conversations.selectRunBranch(
                         conversationId = conversationId,
                         parentRunId = parentRunId,
@@ -446,6 +450,7 @@ internal class ConversationSelectionController(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                onBranchFailure(error.message.orEmpty())
                 DebugLog.e("ConversationSelection", "Failed to switch Run branch", error)
                 switching.complete(request.id)
             }

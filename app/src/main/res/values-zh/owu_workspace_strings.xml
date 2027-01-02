@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_context_mode">上下文模式</string>
+    <string name="owu_context_mode_desc">选择上下文预算。</string>
+    <string name="owu_follow_server">跟随服务端</string>
+    <string name="owu_follow_global">跟随应用全局设置</string>
+    <string name="owu_custom">自定义</string>
+    <string name="owu_context_custom">上下文预算</string>
+    <string name="owu_context_input_hint">输入 token 数或 K/M，例如 2M。</string>
+    <string name="owu_context_threshold_desc">压缩阈值。</string>
+    <string name="owu_context_usage_desc">优先使用服务端上下文用量；本地计算为估算值。</string>
+    <string name="owu_context_server">服务端上下文设置</string>
+    <string name="owu_context_server_cap">压缩上限</string>
+    <string name="owu_context_server_desc">由 OpenWebUI 执行压缩。</string>
+    <string name="owu_context_retention">压缩保留比例（10–50）</string>
+    <string name="owu_resource_id">资源 ID</string>
+    <string name="owu_resource_id_hint">使用小写字母、数字和下划线，以字母或下划线开头。</string>
+    <string name="owu_resource_status">服务端可用状态</string>
+    <string name="owu_resource_status_desc">保存到 OpenWebUI。</string>
+    <string name="owu_functions">函数</string>
+    <string name="owu_functions_desc">管理函数。</string>
+    <string name="owu_tools_desc">管理工具。</string>
+    <string name="owu_model_source">OpenWebUI 模型</string>
+    <string name="owu_model_source_desc">可用模型。</string>
+    <string name="owu_knowledge">知识库</string>
+    <string name="owu_knowledge_scope">会话知识库选择</string>
+    <string name="owu_knowledge_scope_desc">管理知识库。</string>
+    <string name="owu_context_reported">服务端报告的上下文</string>
+    <string name="owu_context_estimated">估算上下文</string>
+    <string name="owu_tool_command">执行命令</string>
+    <string name="owu_tool_files">修改文件</string>
+    <string name="owu_tool_output">输出</string>
+    <string name="owu_tool_workdir">工作目录</string>
+    <string name="owu_tool_show_raw">查看原始数据</string>
+    <string name="owu_tool_hide_raw">收起原始数据</string>
+    <string name="owu_knowledge_create">新建知识库</string>
+    <string name="owu_knowledge_files">文件</string>
+    <string name="owu_knowledge_add_file">添加文件</string>
+</resources>

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.newoether.agora.ui.chat.LocalOwuUiPreferences
+import com.newoether.agora.ui.chat.owuFlag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -44,7 +46,11 @@ internal fun StreamingMarkdownMessage(
         ?: MaterialTheme.colorScheme.primary
 
     Box(modifier = modifier) {
-        if (hasContent) {
+        if (hasContent && !LocalOwuUiPreferences.current.owuFlag("renderMarkdownInAssistantMessages")) {
+            if (selectionEnabled) androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(content, style = renderContext.plainTextStyle, modifier = Modifier.fillMaxWidth())
+            } else Text(content, style = renderContext.plainTextStyle, modifier = Modifier.fillMaxWidth())
+        } else if (hasContent) {
             IncrementalStreamingMarkdownContent(
                 content = content,
                 isStreaming = isStreaming,

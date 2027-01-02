@@ -86,7 +86,7 @@ private fun isLikelyImageModel(modelId: String): Boolean {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+private fun AgoraImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val enabled by viewModel.settings.imageGenEnabled.collectAsState()
     val selectedModel by viewModel.settings.imageGenModel.collectAsState()
     val size by viewModel.settings.imageGenSize.collectAsState()
@@ -96,7 +96,7 @@ fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val customProviders by viewModel.settings.customProviders.collectAsState()
     var showModelDialog by remember { mutableStateOf(false) }
     var showAllModels by remember { mutableStateOf(false) }
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     // Source from ALL synced models plus the manually added ones (image models needn't be enabled
     // for chat). Default to the image-likely subset so the list stays short; "show all" is the escape
@@ -254,5 +254,23 @@ fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             },
             confirmButton = { TextButton(onClick = { showModelDialog = false }) { Text(stringResource(R.string.provider_cancel)) } }
         )
+    }
+}
+
+@Composable
+fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+    var nativeSettings by remember { mutableStateOf(false) }
+    val owner by viewModel.currentConversationId.collectAsState()
+    val newChat by viewModel.isNewChatMode.collectAsState()
+    if (nativeSettings) {
+        androidx.activity.compose.BackHandler { nativeSettings = false }
+        AgoraImageGenPage(viewModel) { nativeSettings = false }
+        return
+    }
+    CollapsingSettingsScaffold(title = stringResource(R.string.owu_generated_media), onBack = onBack) {
+        SettingsGroupColumn {
+            TextButton(onClick = { nativeSettings = true }) { Text(stringResource(R.string.owu_native_image_settings)) }
+            com.newoether.agora.ui.chat.OwuMediaForm(viewModel, owner.takeUnless { newChat })
+        }
     }
 }

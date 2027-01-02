@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?><resources>
     <string name="app_name">OpenWebUI</string>
-    <string name="agora_responded">Open Web UI가 응답했습니다</string>
+    <string name="agora_responded">OpenWebUI가 응답했습니다</string>
 
     <!-- General -->
     <string name="back">뒤로</string>
@@ -14,9 +14,9 @@
     <string name="video_playback_failed">이 동영상을 재생할 수 없습니다. 파일이 없거나 손상되었을 수 있습니다.</string>
     <string name="audio_playback_failed">이 오디오를 재생할 수 없습니다. 파일이 없거나 손상되었을 수 있습니다.</string>
     <string name="total_tokens">합계: %1$d 토큰</string>
-    <string name="welcome_to_agora">Open Web UI에 오신 것을 환영합니다.</string>
+    <string name="welcome_to_agora">OpenWebUI에 오신 것을 환영합니다.</string>
     <string name="database_incompatible">데이터베이스 비호환</string>
-    <string name="database_incompatible_desc">데이터베이스가 이 버전의 Open Web UI와 호환되지 않습니다. 데이터베이스를 지우고 앱을 다시 시작하세요.</string>
+    <string name="database_incompatible_desc">데이터베이스가 이 버전의 OpenWebUI와 호환되지 않습니다. 데이터베이스를 지우고 앱을 다시 시작하세요.</string>
     <string name="quit">종료</string>
     <string name="clear_database">데이터베이스 지우기</string>
     <string name="generate_title">제목 생성</string>
@@ -104,10 +104,10 @@
     <string name="about_update_available">업데이트 사용 가능: v%1$s</string>
     <string name="about_up_to_date">최신 상태입니다(v%1$s)</string>
     <string name="about_checking">확인 중...</string>
-    <string name="about_available_body">Open Web UI의 새 버전이 GitHub에 있습니다.</string>
+    <string name="about_available_body">OpenWebUI의 새 버전이 GitHub에 있습니다.</string>
     <string name="about_view_release">릴리스 보기</string>
     <string name="about_later">나중에</string>
-    <string name="rating_title">Open Web UI 평가</string>
+    <string name="rating_title">OpenWebUI 평가</string>
     <string name="rating_star">별 %1$d개</string>
     <string name="rating_your_name">이름(선택 사항)</string>
     <string name="rating_your_email">이메일(선택 사항)</string>
@@ -140,7 +140,7 @@
 
     <string name="export_failed">내보내기 실패: %1$s</string>
     <string name="import_preview_title">데이터 가져오기</string>
-    <string name="import_from">%1$s에 내보냄\nOpen Web UI v%2$s에서</string>
+    <string name="import_from">%1$s에 내보냄\nOpenWebUI v%2$s에서</string>
     <string name="import_unsupported_backup_version">백업 형식 v%1$d은(는) 지원되지 않습니다. 이 앱은 v%2$d까지 지원합니다.</string>
     <string name="import_strategy_merge">병합</string>
     <string name="import_strategy_replace">교체</string>
@@ -206,7 +206,7 @@
     <string name="file_unknown_type">알 수 없는 파일 형식</string>
     <string name="file_unsupported_type">지원되지 않는 파일 형식: %1$s</string>
     <string name="file_too_large">파일이 너무 큽니다(최대 100 MiB)</string>
-    <string name="file_sandbox_required">이 파일을 첨부하려면 Local Sandbox를 설치하고 활성화하세요.</string>
+    <string name="file_sandbox_required">이 파일을 첨부하려면 로컬 샌드박스를 설치하고 활성화하세요.</string>
     <string name="attachment_copy_failed_image">이미지를 불러오지 못했습니다</string>
     <string name="attachment_copy_failed_file">파일을 불러오지 못했습니다</string>
     <string name="pdf_render_failed">PDF 렌더링에 실패했습니다</string>
@@ -233,7 +233,7 @@
     <string name="show_documentation_links_desc">설정 페이지에 문서 버튼 표시</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Open Web UI에 오신 것을 환영합니다</string>
+    <string name="onboarding_welcome_title">OpenWebUI에 오신 것을 환영합니다</string>
     <string name="onboarding_welcome_desc">데이터 주권을 되찾아 주는 BYOK 앱입니다.</string>
     <string name="onboarding_byok_title">자신의 키를 사용하세요</string>
     <string name="onboarding_byok_desc">API 키를 설정하거나 GGUF 모델을 가져와 온디바이스 추론을 사용하세요.</string>
@@ -318,7 +318,7 @@
     <string name="shell_confirm_setting_desc">어시스턴트가 명령을 실행하거나 파일을 쓰기 전에 확인(로컬 Linux 샌드박스 포함)</string>
     <string name="shell_confirm_detail_truncated">미리보기가 잘렸습니다. 전체 내용이 기록됩니다.</string>
     <string name="shell_confirm_notification_channel">명령 승인</string>
-    <string name="shell_confirm_notification_desc">Open Web UI가 백그라운드에 있을 때 원격 명령을 허용하거나 거부하도록 묻습니다</string>
+    <string name="shell_confirm_notification_desc">OpenWebUI가 백그라운드에 있을 때 원격 명령을 허용하거나 거부하도록 묻습니다</string>
 
     <string name="ask_user_title">어시스턴트의 질문</string>
     <string name="ask_user_send">보내기</string>
@@ -329,11 +329,11 @@
     <string name="interaction_expand">펼치기</string>
     <string name="ask_user_custom_answer">직접 답변 입력</string>
     <string name="ask_user_skip">건너뛰기</string>
-    <string name="ask_user_notification_channel">Open Web UI의 질문</string>
+    <string name="ask_user_notification_channel">OpenWebUI의 질문</string>
     <string name="ask_user_notification_desc">채팅 화면이 열려 있지 않을 때 어시스턴트의 질문에 답하도록 요청합니다</string>
 
     <!-- Crash reporting -->
-    <string name="crash_title">Open Web UI가 예기치 않게 종료되었습니다</string>
+    <string name="crash_title">OpenWebUI가 예기치 않게 종료되었습니다</string>
     <string name="crash_message">문제 해결을 위해 비정상 종료 보고서를 보낼까요?</string>
     <string name="crash_submit">보고서 보내기</string>
     <string name="crash_dismiss">보내지 않기</string>
@@ -424,14 +424,15 @@
     <string name="thinking_segment_display_card">카드</string>
     <string name="thinking_segment_display_bottom_sheet">하단 시트</string>
     <string name="thinking_segments_title">사고 세그먼트</string>
-    <string name="context_usage_messages">약 %1$s / %2$s tokens</string>
+    <string name="context_usage_messages">약 %1$s / %2$s tokens</string>
+
     <string name="context_part_system">시스템 프롬프트</string>
     <string name="context_part_tools">도구</string>
     <string name="context_part_messages">메시지</string>
     <string name="context_part_free">여유</string>
     <string name="context_part_reserved">예약됨</string>
     <string name="context_part_used">사용됨</string>
-    <string name="ask_agora_action">Open Web UI에 질문</string>
+    <string name="ask_agora_action">OpenWebUI에 질문</string>
     <string name="context_compact_streaming">컨텍스트 압축 중…</string>
     <string name="context_compact_error">압축 오류</string>
     <string name="context_compact_stopped">압축 중지됨</string>
@@ -489,7 +490,7 @@
     <string name="developer_options_disable_confirm">끄기</string>
     <string name="developer_options_clear_diagnostics">진단 세션을 지울까요?</string>
     <string name="developer_options_clear_diagnostics_action">진단 세션 지우기</string>
-    <string name="developer_options_export_share_title">Open Web UI 진단 번들 공유</string>
+    <string name="developer_options_export_share_title">OpenWebUI 진단 번들 공유</string>
     <string name="developer_options_export_failed">진단 번들을 만들 수 없습니다.</string>
     <string name="responses_api">Responses API</string>
     <string name="responses_api_desc">Chat Completions 대신 제공업체의 /responses 엔드포인트를 사용합니다.</string>
@@ -732,7 +733,7 @@
     <string name="auto_backup_channel_description">자동 백업 상태</string>
     <string name="auto_backup_failed_title">자동 백업 실패</string>
     <string name="foreground_generation_channel_name">생성</string>
-    <string name="foreground_generation_channel_description">Open Web UI가 생성하는 동안의 알림</string>
+    <string name="foreground_generation_channel_description">OpenWebUI가 생성하는 동안의 알림</string>
     <string name="response_ready_channel_name">응답 준비 완료</string>
     <string name="response_ready_channel_description">응답 생성이 끝났을 때 표시</string>
     <string name="automation_channel_name">자동화</string>
@@ -742,4 +743,5 @@
     <string name="opencode_sign_in_error">OpenCode Go에 로그인할 수 없습니다. 다시 시도하세요.</string>
     <string name="opencode_sign_in_expired">인증이 만료되었습니다. 다시 로그인하세요.</string>
     <string name="opencode_device_code">코드 %1$s 입력</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

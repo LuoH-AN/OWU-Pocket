@@ -1,760 +1,140 @@
 package com.newoether.agora.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Tag
-import com.newoether.agora.ui.icons.LocalModelIcon
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Api
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import com.newoether.agora.R
+import com.newoether.agora.data.OPEN_WEB_UI_ID
 import com.newoether.agora.data.modelAliasDisplayName
-import com.newoether.agora.data.modelApiDisplayName
-import com.newoether.agora.data.modelProviderNameShown
-import com.newoether.agora.data.providerDisplayName
-import com.newoether.agora.data.providerNameShownByDefault
-import com.newoether.agora.model.ModelId
-import com.newoether.agora.ui.components.clearFocusOnTap
-import com.newoether.agora.ui.components.providerIcon
-import com.newoether.agora.ui.motion.LocalAgoraMotionPolicy
-import com.newoether.agora.util.Constants
-import com.newoether.agora.util.noOpBringIntoView
+import com.newoether.agora.owu.*
+import com.newoether.agora.ui.components.AgoraDropdownMenu
+import com.newoether.agora.ui.components.AgoraDropdownMenuItem
 import com.newoether.agora.viewmodel.ChatViewModel
-import com.newoether.agora.ui.components.optionClickable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-// Shape constants matching SettingsGroup's per-position rounding (top / bottom corners by place).
-private val FullRounded   = RoundedCornerShape(24.dp)
-private val TopRounded    = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-private val BottomRounded = RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-private val MidRounded    = RoundedCornerShape(5.dp)
-internal val FlatShape     = RoundedCornerShape(0.dp)
-internal val FlatToBottom  = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
-internal val FiveBottom    = RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
-    val allowSpatialTransitions = LocalAgoraMotionPolicy.current.allowSpatialTransitions
-    val enabledModels by viewModel.settings.enabledModels.collectAsState()
-    val availableModels by viewModel.settings.availableModels.collectAsState()
-    val customModels by viewModel.settings.customModels.collectAsState()
-    val customProviders by viewModel.settings.customProviders.collectAsState()
-    val modelAliases by viewModel.settings.modelAliases.collectAsState()
-    val modelProviderNames by viewModel.settings.modelProviderNames.collectAsState()
-    val selectedModel by viewModel.settings.selectedModel.collectAsState()
-    val isSyncingModels by viewModel.isSyncingModels.collectAsState()
-    var showActiveModelDialog by remember { mutableStateOf(false) }
-    var showModelAliasDialog by remember { mutableStateOf<String?>(null) }
-    var showCustomModelDialog by remember { mutableStateOf(false) }
-    var editingCustomModel by remember { mutableStateOf<String?>(null) }
-    var deletingCustomModel by remember { mutableStateOf<String?>(null) }
-    var customModelProvider by rememberSaveable { mutableStateOf("") }
-    var customModelId by rememberSaveable { mutableStateOf("") }
-    var customModelAlias by rememberSaveable { mutableStateOf("") }
-    var customModelRawAlias by rememberSaveable { mutableStateOf("") }
-    var customModelProviderMenuExpanded by remember { mutableStateOf(false) }
-    var modelSearchQuery by rememberSaveable { mutableStateOf("") }
-    val expandedProviders = remember { mutableStateMapOf<String, MutableTransitionState<Boolean>>() }
-    val modelBlockHeights = remember { mutableStateMapOf<String, Float>() }
-
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
-    val lastFingerprint by viewModel.settings.lastModelsFetchFingerprint.collectAsState()
-    val providerList by viewModel.settings.providerList.collectAsState()
-    // Groups and choices follow the user's Provider list order; removed built-ins are hidden.
-    val providerChoices = providerList
-    val manualProviderOrder = remember(customProviders, providerList) {
-        providerList.map { name -> customProviders.firstOrNull { it.name == name }?.providerId ?: name }
+    val aliases by viewModel.settings.modelAliases.collectAsState()
+    val providers by viewModel.settings.customProviders.collectAsState()
+    val enabled by viewModel.settings.enabledModels.collectAsState()
+    val selected by viewModel.currentActiveModel.collectAsState()
+    val current by viewModel.currentConversationId.collectAsState()
+    val newChat by viewModel.isNewChatMode.collectAsState()
+    val revision by viewModel.openWebUi.executionRevision.collectAsState()
+    val account by viewModel.openWebUi.account.collectAsState()
+    val pending by viewModel.openWebUi.autosave.pending.collectAsState()
+    var models by remember(account?.server, account?.id) { mutableStateOf<List<OwuChoice>>(emptyList()) }
+    var records by remember(account) { mutableStateOf<List<OwuChoice>>(emptyList()) }
+    var serverEditor by remember(account) { mutableStateOf<OwuChoice?>(null) }
+    var creating by remember(account) { mutableStateOf(false) }
+    var deleting by remember(account) { mutableStateOf<OwuChoice?>(null) }
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    fun loadEditor(model: OwuChoice) { scope.launch {
+        try { val client = checkNotNull(viewModel.openWebUi.api); val record = client.workspaceModel(model.id)
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; serverEditor = record
+        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message }
+    } }
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    val owner = current.takeUnless { newChat }
+    val execution = remember(owner, revision) { viewModel.openWebUi.executionSettings(owner) }
+    val busy = loading || viewModel.openWebUi.autosave.key(owner, "models") in pending
+    LaunchedEffect(account?.server, account?.id, owner, revision, attempt) {
+        loading = true
+        try { models = viewModel.openWebUi.chatModels(owner); val client = checkNotNull(viewModel.openWebUi.api); val loaded = client.workspaceModels(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; records = loaded; error = null }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message }
+        finally { loading = false }
     }
-    val manualModelGroups = remember(customModels, manualProviderOrder) {
-        customModelGroups(customModels, manualProviderOrder)
+    fun name(model: OwuChoice): String = if (aliases["$OPEN_WEB_UI_ID:${model.id}"].isNullOrBlank()) model.displayName()
+        else modelAliasDisplayName("$OPEN_WEB_UI_ID:${model.id}", aliases, providers)
+    val filtered = (models.filter { it.availableForMachine(execution.machineId) } + records.filter { record -> models.none { it.id == record.id && it.availableForMachine(execution.machineId) } }).filter { it.id.contains(query, true) || name(it).contains(query, true) }
+    fun choose(id: String) {
+        if (id !in enabled) viewModel.settings.setEnabledModels(viewModel.settings.enabledModels.value + id)
+        viewModel.setActiveModel(id)
     }
-    val autoFetchedModelGroups = remember(
-        availableModels,
-        customModels,
-        modelAliases,
-        modelSearchQuery,
-        providerList,
-    ) {
-        fetchedModelGroups(
-            availableModels = availableModels,
-            customModels = customModels,
-            modelAliases = modelAliases,
-            query = modelSearchQuery,
-            providerOrder = providerList,
-        )
-    }
-    val normalizedSearchQuery = modelSearchQuery.trim()
-    val searchActive = normalizedSearchQuery.isNotEmpty()
-    val autoProviderStateKeys = remember(availableModels) {
-        availableModels.keys.mapTo(linkedSetOf()) { providerName -> "auto:$providerName" }
-    }
-
-    LaunchedEffect(providerChoices) {
-        if (customModelProvider !in providerChoices) {
-            customModelProvider = providerChoices.firstOrNull().orEmpty()
+    CollapsingSettingsLazyScaffold(title = stringResource(R.string.settings_models), onBack = onBack, actions = {
+        if (account?.role == "admin" || account?.permissions?.obj("workspace")?.flag("models") == true) IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.owu_create)) }
+        IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+            Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, stringResource(R.string.models_search_hint))
         }
-    }
-
-    // Search-driven bulk changes are intentional jump cuts. Replacing the transition-state
-    // identity lets the content start at its destination, while header taps keep mutating the
-    // same state object and therefore retain their normal expand/collapse animation.
-    LaunchedEffect(searchActive) {
-        val knownAutoProviders = expandedProviders.keys
-            .filterTo(linkedSetOf()) { it.startsWith("auto:") }
-            .apply { addAll(autoProviderStateKeys) }
-        knownAutoProviders.forEach { providerStateKey ->
-            expandedProviders[providerStateKey] = MutableTransitionState(searchActive)
-            if (!searchActive) modelBlockHeights[providerStateKey] = 0f
+    }) {
+        if (searching) item {
+            OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.models_search_hint)) },
+                singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
         }
-    }
-
-    // A provider fetched during an active search joins expanded without replaying the bulk
-    // transition or reopening a provider that the user manually collapsed.
-    LaunchedEffect(searchActive, autoProviderStateKeys) {
-        if (searchActive) {
-            autoProviderStateKeys.forEach { providerStateKey ->
-                if (providerStateKey !in expandedProviders) {
-                    expandedProviders[providerStateKey] = MutableTransitionState(true)
-                }
-            }
-        }
-    }
-
-    // Auto-fetch models when entering the page if provider config has changed
-    LaunchedEffect(Unit) {
-        val current = viewModel.computeProviderFingerprint()
-        if (current != lastFingerprint) {
-            viewModel.fetchAvailableModels()
-        }
-    }
-
-    CollapsingSettingsLazyScaffold(
-        title = stringResource(R.string.models_title),
-        onBack = onBack,
-        contentHorizontalPadding = 0.dp,
-        floatingActionButton = { if (showDocFab) DocumentationFab("models.md") }
-    ) {
-            // ── Default Model section ──
-            item(key = "section_default_title") {
-                SectionLabel(
-                    text = stringResource(R.string.models_default),
-                    firstInPage = true
-                )
-            }
-
-            item(key = "default_model") {
-                val activeParsed = com.newoether.agora.model.ModelId.parse(selectedModel)
-                val providerName = providerDisplayName(
-                    activeParsed.providerName,
-                    customProviders,
-                )
-                val activeDisplayName = modelAliasDisplayName(
-                    selectedModel,
-                    modelAliases,
-                    customProviders,
-                )
-                val activeIconRes = providerIcon(providerName)
-                val isActiveLocal = providerName.equals(Constants.PROVIDER_LOCAL, ignoreCase = true)
-                val hasEnabledModels = enabledModels.isNotEmpty()
-
-                CardSurface(shape = FullRounded) {
-                    SettingsItem(
-                        headlineContent = {
-                            Text(
-                                if (!hasEnabledModels) stringResource(R.string.models_no_models) else activeDisplayName,
-                                color = if (!hasEnabledModels) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        supportingContent = if (hasEnabledModels) {
-                            {
-                                Text(
-                                    providerName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = 0.6f,
-                                    ),
-                                )
-                            }
-                        } else null,
-                        leadingContent = {
-                            val tint = if (hasEnabledModels) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                            when {
-                                !hasEnabledModels -> Icon(Icons.Rounded.Layers, null, tint = tint, modifier = Modifier.size(24.dp))
-                                isActiveLocal -> Icon(LocalModelIcon, null, tint = tint, modifier = Modifier.size(24.dp))
-                                activeIconRes != 0 -> Icon(painterResource(activeIconRes), null, tint = tint, modifier = Modifier.size(24.dp))
-                                else -> Icon(Icons.Rounded.Layers, null, tint = tint, modifier = Modifier.size(24.dp))
-                            }
-                        },
-                        modifier = Modifier.heightIn(min = 66.dp).clickable(enabled = hasEnabledModels) { showActiveModelDialog = true }
-                    )
-                }
-            }
-
-            // ── Manually added models ──
-            item(key = "section_manual_title") {
-                SectionLabel(
-                    text = stringResource(R.string.models_manual),
-                    firstInPage = false
-                )
-            }
-
-            if (manualModelGroups.isEmpty()) {
-                item(key = "manual_empty") {
-                    CardSurface(shape = TopRounded) {
-                        SettingsItem(
-                            headlineContent = {
-                                Text(
-                                    stringResource(R.string.models_manual_empty),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Layers,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                )
-                            },
-                            modifier = Modifier.heightIn(min = 64.dp),
-                        )
-                    }
-                }
-            } else {
-                modelProviderGroups(
-                    keyPrefix = "manual",
-                    groups = manualModelGroups,
-                    firstHeaderStartsSection = true,
-                    lastGroupClosesSection = false,
-                    allowSpatialTransitions = allowSpatialTransitions,
-                    searchActive = false,
-                    enabledModels = enabledModels,
-                    modelAliases = modelAliases,
-                    customProviders = customProviders,
-                    expandedProviders = expandedProviders,
-                    modelBlockHeights = modelBlockHeights,
-                    onAliasClick = null,
-                    onDetailsClick = { model ->
-                        val parsed = ModelId.parse(model)
-                        editingCustomModel = model
-                        customModelProvider = providerDisplayName(
-                            parsed.providerName,
-                            customProviders,
-                        )
-                        customModelId = parsed.modelName
-                        customModelRawAlias = modelAliases[model].orEmpty()
-                        customModelAlias = modelAliasDisplayName(
-                            model,
-                            modelAliases,
-                            customProviders,
-                        )
-                        showCustomModelDialog = true
-                    },
-                    onEnabledChange = { model, enabled ->
-                        viewModel.settings.setEnabledModels(
-                            if (enabled) enabledModels + model else enabledModels - model
-                        )
-                    },
-                )
-            }
-
-            item(key = "manual_add") {
-                CardSurface(shape = BottomRounded, addTopGap = true) {
-                    SettingsAddItem(
-                        label = stringResource(R.string.models_add_custom),
-                        onClick = {
-                            editingCustomModel = null
-                            customModelId = ""
-                            customModelAlias = ""
-                            customModelRawAlias = ""
-                            if (customModelProvider !in providerChoices) {
-                                customModelProvider = providerChoices.firstOrNull().orEmpty()
-                            }
-                            showCustomModelDialog = true
-                        },
-                    )
-                }
-            }
-
-            // ── Automatically fetched models ──
-            item(key = "section_auto_fetch_title") {
-                SectionLabel(
-                    text = stringResource(R.string.models_auto_fetch),
-                    firstInPage = false
-                )
-            }
-
-            item(key = "sync") {
-                CardSurface(shape = TopRounded) {
-                    SettingsItem(
-                        headlineContent = {
-                            Crossfade(
-                                targetState = isSyncingModels,
-                                animationSpec = tween(durationMillis = 250),
-                                label = "modelSyncHeadline",
-                            ) { syncing ->
-                                Text(
-                                    stringResource(
-                                        if (syncing) R.string.models_syncing else R.string.models_sync
-                                    )
-                                )
-                            }
-                        },
-                        supportingContent = { Text(stringResource(R.string.models_sync_desc)) },
-                        leadingContent = {
-                            Crossfade(
-                                targetState = isSyncingModels,
-                                animationSpec = tween(durationMillis = 250),
-                                label = "modelSyncLeading",
-                            ) { syncing ->
-                                if (syncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.5.dp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Rounded.Refresh,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
+        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        error?.let { message -> item { OwuStatusCard(message, true) { attempt++ }; Spacer(Modifier.height(16.dp)) } }
+        if (!busy && filtered.isEmpty() && error == null) item { OwuStatusCard(stringResource(R.string.owu_ui_no_results)) }
+        filtered.forEachIndexed { index, model ->
+            val id = "$OPEN_WEB_UI_ID:${model.id}"
+            item(key = id) {
+                var menu by remember { mutableStateOf(false) }
+                SettingsGroupRow(index, filtered.size) {
+                    SettingsItem(headlineContent = { Text(name(model), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(stringResource(when { selected == id -> R.string.owu_model_current; id in enabled -> R.string.owu_model_enabled; else -> R.string.owu_model_disabled })) },
+                        trailingContent = { Box {
+                            IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                            AgoraDropdownMenu(menu, { menu = false }) {
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.select_model)) }, enabled = models.any { it.id == model.id && it.availableForMachine(execution.machineId) }, leadingIcon = { Icon(Icons.Rounded.Check, null) },
+                                    onClick = { menu = false; choose(id) })
+                                AgoraDropdownMenuItem(text = { Text(stringResource(if (id in enabled) R.string.owu_disable_model else R.string.owu_enable_model)) },
+                                    onClick = { menu = false; val currentEnabled = viewModel.settings.enabledModels.value
+                                        viewModel.settings.setEnabledModels(if (id in currentEnabled) currentEnabled - id else currentEnabled + id) })
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_local_alias)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                                    onClick = { menu = false; editing = id })
+                                records.firstOrNull { it.id == model.id }?.let { record ->
+                                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_server_model)) }, onClick = { menu = false; loadEditor(record) })
+                                    if (record.modelWritable(account)) AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deleting = record })
                                 }
                             }
-                        },
-                        modifier = Modifier.clickable { viewModel.fetchAvailableModels() }
-                    )
+                        } }, modifier = Modifier.clickable(enabled = !busy) { if (models.any { it.id == model.id && it.availableForMachine(execution.machineId) }) choose(id) else records.firstOrNull { it.id == model.id }?.let(::loadEditor) })
                 }
             }
-
-            item(key = "auto_search") {
-                CardSurface(shape = MidRounded, addTopGap = true) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        OutlinedTextField(
-                            value = modelSearchQuery,
-                            onValueChange = { modelSearchQuery = it },
-                            singleLine = true,
-                            placeholder = { Text(stringResource(R.string.models_search_hint)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Search, contentDescription = null)
-                            },
-                            trailingIcon = if (modelSearchQuery.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { modelSearchQuery = "" }) {
-                                        Icon(
-                                            Icons.Rounded.Clear,
-                                            contentDescription =
-                                                stringResource(R.string.models_clear_search),
-                                        )
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                disabledBorderColor = Color.Transparent,
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-
-            if (autoFetchedModelGroups.isEmpty()) {
-                item(key = "auto_empty") {
-                    CardSurface(shape = BottomRounded, addTopGap = true) {
-                        SettingsItem(
-                            headlineContent = {
-                                Text(
-                                    stringResource(
-                                        if (normalizedSearchQuery.isEmpty()) {
-                                            R.string.models_auto_empty
-                                        } else {
-                                            R.string.models_search_empty
-                                        }
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                )
-                            },
-                            modifier = Modifier.heightIn(min = 64.dp),
-                        )
-                    }
-                }
-            } else {
-                modelProviderGroups(
-                    keyPrefix = "auto",
-                    groups = autoFetchedModelGroups,
-                    firstHeaderStartsSection = false,
-                    lastGroupClosesSection = true,
-                    allowSpatialTransitions = allowSpatialTransitions,
-                    searchActive = searchActive,
-                    enabledModels = enabledModels,
-                    modelAliases = modelAliases,
-                    customProviders = customProviders,
-                    expandedProviders = expandedProviders,
-                    modelBlockHeights = modelBlockHeights,
-                    onAliasClick = { showModelAliasDialog = it },
-                    onDetailsClick = null,
-                    onEnabledChange = { model, enabled ->
-                        viewModel.settings.setEnabledModels(
-                            if (enabled) enabledModels + model else enabledModels - model
-                        )
-                    },
-                )
-            }
-
-            if (showDocFab) {
-                item(key = "doc_spacer") { Spacer(modifier = Modifier.height(80.dp)) }
-            }
-    }
-
-    // ── Active Model Dialog ──
-    if (showActiveModelDialog) {
-        AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = { showActiveModelDialog = false },
-            title = { Text(stringResource(R.string.models_select_default), fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    items(enabledModels.toList(), key = { it }) { model ->
-                        val parsed = com.newoether.agora.model.ModelId.parse(model)
-                        val displayName = modelAliasDisplayName(
-                            model,
-                            modelAliases,
-                            customProviders,
-                        )
-                        val providerName = providerDisplayName(
-                            parsed.providerName,
-                            customProviders,
-                        )
-
-                        SettingsItem(
-                            headlineContent = {
-                                Text(displayName, fontWeight = if (model == selectedModel) FontWeight.Bold else FontWeight.Normal)
-                            },
-                            supportingContent = {
-                                Text(
-                                    providerName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            },
-                            leadingContent = {
-                                RadioButton(
-                                    selected = model == selectedModel,
-                                    onClick = {
-                                        viewModel.settings.setSelectedModel(model)
-                                        showActiveModelDialog = false
-                                    }
-                                )
-                            },
-                            modifier = Modifier.optionClickable {
-                                viewModel.settings.setSelectedModel(model)
-                                showActiveModelDialog = false
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showActiveModelDialog = false }) { Text(stringResource(R.string.provider_close)) } }
-        )
-    }
-
-    // ── Add / edit Custom Model Dialog ──
-    if (showCustomModelDialog) {
-        val originalModelId = editingCustomModel
-        val normalizedProvider = customModelProvider.trim()
-        val normalizedModelId = customModelId.trim()
-        val normalizedAlias = customModelAlias.trim()
-        val unchangedDisplayAlias = originalModelId?.let { model ->
-            modelAliasDisplayName(model, modelAliases, customProviders)
-        }.orEmpty()
-        var showProviderNameChoice by remember(originalModelId) {
-            mutableStateOf(originalModelId?.let { modelProviderNames[it] })
         }
-        val aliasToPersist = if (originalModelId != null) {
-            modelAliasToPersist(
-                rawAlias = customModelRawAlias,
-                initialDisplayAlias = unchangedDisplayAlias,
-                editedAlias = customModelAlias,
-            )
-        } else {
-            normalizedAlias
-        }
-        val pendingModelId = if (
-            normalizedProvider.isNotEmpty() &&
-            normalizedModelId.isNotEmpty()
-        ) {
-            ModelId(normalizedProvider, normalizedModelId).prefixed
-        } else {
-            ""
-        }
-        // Until the owner touches the switch it follows the Provider picked in this dialog.
-        val showProviderName = showProviderNameChoice
-            ?: pendingModelId.takeIf(String::isNotEmpty)?.let(::providerNameShownByDefault)
-            ?: false
-        val modelAlreadyExists =
-            pendingModelId in customModels && pendingModelId != originalModelId
-        val canSaveModel = pendingModelId.isNotEmpty() && !modelAlreadyExists
-
-        AlertDialog(
-            modifier = Modifier.clearFocusOnTap(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = {
-                customModelProviderMenuExpanded = false
-                showCustomModelDialog = false
-            },
-            title = {
-                Text(
-                    stringResource(
-                        if (originalModelId == null) {
-                            R.string.models_add_custom
-                        } else {
-                            R.string.models_edit_custom
-                        }
-                    ),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    CustomModelProviderPicker(
-                        customModelProvider = customModelProvider,
-                        customModelProviderMenuExpanded = customModelProviderMenuExpanded,
-                        providerChoices = providerChoices,
-                        onExpandedChange = { customModelProviderMenuExpanded = it },
-                        onProviderChange = { customModelProvider = it },
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Box(modifier = Modifier.noOpBringIntoView()) {
-                        OutlinedTextField(
-                            value = customModelId,
-                            onValueChange = { customModelId = it },
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.model_id_label)) },
-                            leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null) },
-                            isError = modelAlreadyExists,
-                            supportingText = if (modelAlreadyExists) {
-                                { Text(stringResource(R.string.models_custom_exists)) }
-                            } else {
-                                null
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Box(modifier = Modifier.noOpBringIntoView()) {
-                        OutlinedTextField(
-                            value = customModelAlias,
-                            onValueChange = { customModelAlias = it },
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.models_alias_hint)) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    ModelProviderNameSwitch(showProviderName) { showProviderNameChoice = it }
-                }
-            },
-            confirmButton = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (originalModelId != null) {
-                        TextButton(
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            ),
-                            onClick = {
-                                customModelProviderMenuExpanded = false
-                                showCustomModelDialog = false
-                                deletingCustomModel = originalModelId
-                            },
-                        ) {
-                            Text(stringResource(R.string.delete))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    TextButton(
-                        onClick = {
-                            customModelProviderMenuExpanded = false
-                            showCustomModelDialog = false
-                        }
-                    ) {
-                        Text(stringResource(R.string.provider_cancel))
-                    }
-
-                    TextButton(
-                        enabled = canSaveModel,
-                        onClick = {
-                            if (originalModelId == null) {
-                                viewModel.settings.addCustomModel(
-                                    provider = normalizedProvider,
-                                    modelName = normalizedModelId,
-                                    alias = aliasToPersist,
-                                    showProviderName = showProviderName,
-                                )
-                            } else {
-                                viewModel.customModelConfiguration.updateModel(
-                                    oldModelId = originalModelId,
-                                    provider = normalizedProvider,
-                                    modelId = normalizedModelId,
-                                    alias = aliasToPersist,
-                                    showProviderName = showProviderName,
-                                )
-                            }
-                            customModelProviderMenuExpanded = false
-                            showCustomModelDialog = false
-                        },
-                    ) {
-                        Text(
-                            stringResource(
-                                if (originalModelId == null) {
-                                    R.string.add
-                                } else {
-                                    R.string.save
-                                }
-                            )
-                        )
-                    }
-                }
-            },
-        )
     }
+    if (creating || serverEditor != null) OwuModelEditor(serverEditor, models, viewModel, onChanged = {
+        viewModel.openWebUi.refreshWorkspaceModels()
+        val client = checkNotNull(viewModel.openWebUi.api); val loaded = client.workspaceModels()
+        check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; records = loaded
+    }) { creating = false; serverEditor = null }
+    deleting?.let { record -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(error ?: record.name) },
+        confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch { loading = true; try {
+            val client = checkNotNull(viewModel.openWebUi.api); client.deleteWorkspaceModel(record.id)
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; viewModel.openWebUi.forgetWorkspaceModel(record.id); deleting = null; records = records.filterNot { it.id == record.id }
+            viewModel.openWebUi.refreshWorkspaceModels()
+        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message } finally { loading = false } } }) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } }) }
+    editing?.let { id -> OwuModelAliasDialog(id, aliases[id].orEmpty(), viewModel) { editing = null } }
+}
 
-    deletingCustomModel?.let { model ->
-        val displayName = modelAliasDisplayName(model, modelAliases, customProviders)
-        AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = { deletingCustomModel = null },
-            title = {
-                Text(
-                    stringResource(R.string.models_delete_custom_title),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.models_delete_custom_text,
-                        displayName,
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    onClick = {
-                        viewModel.customModelConfiguration.deleteModel(model)
-                        deletingCustomModel = null
-                    },
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingCustomModel = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
+@Composable
+private fun OwuModelAliasDialog(id: String, initial: String, viewModel: ChatViewModel, onDismiss: () -> Unit) {
+    val account by viewModel.openWebUi.account.collectAsState()
+    var text by remember(id) { mutableStateOf(initial) }
+    var submitted by remember(id) { mutableStateOf(initial) }
+    fun commit() {
+        if (text == submitted || account?.id != viewModel.openWebUi.account.value?.id || account?.server != viewModel.openWebUi.account.value?.server) return
+        val value = text; submitted = value
+        viewModel.openWebUi.autosave.submit(null, "alias:$id", { viewModel.emitSnackbar(it) }) { viewModel.settings.updateStoredModelAlias(id, value) }
     }
-
-    // ── Model Alias Dialog ──
-    showModelAliasDialog?.let { model ->
-        val rawAlias = modelAliases[model].orEmpty()
-        val displayAlias = modelAliasDisplayName(model, modelAliases, customProviders)
-        val aliasState = rememberTextFieldState(displayAlias)
-        var showProviderName by remember(model) { mutableStateOf(modelProviderNameShown(model, modelProviderNames)) }
-
-        AlertDialog(
-            modifier = Modifier.clearFocusOnTap(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = { showModelAliasDialog = null },
-            title = { Text(stringResource(R.string.models_rename), fontWeight = FontWeight.Bold) },
-            text = {
-                val displayApiModelName = modelApiDisplayName(model, customProviders)
-                Column(Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.models_rename_current, displayApiModelName), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(modifier = Modifier.noOpBringIntoView()) {
-                        OutlinedTextField(
-                            state = aliasState,
-                            label = { Text(stringResource(R.string.models_alias_hint)) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(displayApiModelName) }
-                        )
-                    }
-                    ModelProviderNameSwitch(showProviderName) { showProviderName = it }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val editedAlias = aliasState.text.toString()
-                    viewModel.settings.updateModelAlias(
-                        model,
-                        modelAliasToPersist(
-                            rawAlias = rawAlias,
-                            initialDisplayAlias = displayAlias,
-                            editedAlias = editedAlias,
-                        ),
-                        showProviderName = showProviderName,
-                    )
-                    showModelAliasDialog = null
-                }) { Text(stringResource(R.string.provider_save)) }
-            },
-            dismissButton = { TextButton(onClick = { showModelAliasDialog = null }) { Text(stringResource(R.string.provider_cancel)) } }
-        )
-    }
+    val latestCommit by rememberUpdatedState(::commit)
+    LaunchedEffect(text) { kotlinx.coroutines.delay(350); commit() }
+    DisposableEffect(id) { onDispose { latestCommit() } }
+    AlertDialog(onDismissRequest = { commit(); onDismiss() }, title = { Text(stringResource(R.string.provider_edit)) },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { commit(); onDismiss() }) { Text(stringResource(R.string.owu_close)) } })
 }

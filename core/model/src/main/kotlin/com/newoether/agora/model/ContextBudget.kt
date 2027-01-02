@@ -4,7 +4,8 @@ package com.newoether.agora.model
 object ContextBudget {
     const val DEFAULT_TOKENS = 262_144
     const val MIN_TOKENS = 4_096
-    const val MAX_TOKENS = 1_048_576
+    // Numeric representation limit, not a model or product context limit.
+    const val MAX_TOKENS = Int.MAX_VALUE
 
     val PRESETS = intArrayOf(
         4_096,
@@ -16,6 +17,8 @@ object ContextBudget {
         262_144,
         524_288,
         1_048_576,
+        2_097_152,
+        4_194_304,
     )
 
     /**
@@ -28,6 +31,17 @@ object ContextBudget {
         val migrated = if (value <= 100) value * 1_024 else value
         return migrated.coerceIn(MIN_TOKENS, MAX_TOKENS)
     }
+
+    /** Explicit token input never uses the legacy message-window migration. */
+    fun parse(input: String): Int? {
+        val match = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*([kKmM]?)").matchEntire(input.trim()) ?: return null
+        val unit = when (match.groupValues[2].uppercase()) { "K" -> 1_024L; "M" -> 1_048_576L; else -> 1L }
+        val tokens = runCatching { java.math.BigDecimal(match.groupValues[1]).multiply(java.math.BigDecimal(unit)).longValueExact() }.getOrNull() ?: return null
+        return tokens.takeIf { it in MIN_TOKENS.toLong()..MAX_TOKENS.toLong() }?.toInt()
+    }
+
+    fun threshold(tokens: Int, percent: Int): Int =
+        (tokens.toLong() * percent.coerceIn(1, 100) / 100).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 
     fun compactLabel(tokens: Int): String {
         // This formats both configured budgets and live occupancy. Live estimates can legally be

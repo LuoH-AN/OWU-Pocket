@@ -76,7 +76,7 @@ fun SettingsMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         }
         memoryLoaded = true
     }
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     CollapsingSettingsScaffold(
         title = stringResource(R.string.memory_title),

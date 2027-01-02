@@ -4,6 +4,11 @@ import com.newoether.agora.presentation.advancedMaxTokensPresets
 import com.newoether.agora.presentation.validGenerationParameters
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.Icons
+import com.newoether.agora.ui.components.SmoothBottomSheet
+import com.newoether.agora.ui.components.smoothSheetBottomPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -23,10 +28,14 @@ import java.util.Locale
 fun AdvancedSettingsDialog(
     overrides: ConversationSettings,
     globalDefaults: ConversationSettings,
+    saving: Boolean = false,
+    saveError: String? = null,
     onSave: (ConversationSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
     var contextWindow by remember { mutableStateOf(overrides.contextWindow?.let(ContextBudget::normalize)) }
+    var contextFollowServer by remember { mutableStateOf(overrides.contextFollowServer ?: overrides.contextWindow?.let { false }) }
+    var contextInput by remember { mutableStateOf(overrides.contextWindow?.toString().orEmpty()) }
     var temperature by remember { mutableStateOf(overrides.temperature) }
     var maxTokens by remember { mutableStateOf(overrides.maxTokens) }
     var topP by remember { mutableStateOf(overrides.topP) }
@@ -35,6 +44,7 @@ fun AdvancedSettingsDialog(
 
     fun currentSettings() = overrides.copy(
         contextWindow = contextWindow,
+        contextFollowServer = contextFollowServer,
         temperature = temperature,
         maxTokens = maxTokens,
         topP = topP,
@@ -42,27 +52,75 @@ fun AdvancedSettingsDialog(
         presencePenalty = presencePenalty
     )
 
-    AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.advanced_generation_title), fontWeight = FontWeight.Bold) },
-        text = {
+    var submitted by remember { mutableStateOf(currentSettings()) }
+    fun commit() {
+        val values = currentSettings()
+        if ((contextFollowServer != false || contextInput.isBlank() || ContextBudget.parse(contextInput) != null) &&
+            validGenerationParameters(values) && values != submitted) {
+            submitted = values
+            onSave(values)
+        }
+    }
+    val latestCommit by rememberUpdatedState(::commit)
+    LaunchedEffect(currentSettings(), contextInput) {
+        kotlinx.coroutines.delay(350)
+        commit()
+    }
+    DisposableEffect(Unit) { onDispose { latestCommit() } }
+    val scroll = rememberScrollState()
+    SmoothBottomSheet(onDismissRequest = { commit(); onDismiss() }, contentAtTop = { scroll.value == 0 }, header = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.advanced_generation_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = {
+                contextWindow = null; contextInput = ""; contextFollowServer = null; temperature = null; maxTokens = null
+                topP = null; frequencyPenalty = null; presencePenalty = null
+                commit()
+            }) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.gen_reset)) }
+
+        }
+    }, content = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState())
+                modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding())
             ) {
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                saveError?.let { message -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { submitted = overrides; commit() }) { Text(stringResource(R.string.retry)) }
+                } }
                 val fmt2: (Float) -> String = { v -> String.format(Locale.US, "%.2f", v) }
                 val gDefaults = globalDefaults
 
-                // Context Window
+                com.newoether.agora.ui.settings.SettingsChoiceItem(
+                    titleRes = R.string.owu_context_mode, descRes = R.string.owu_context_mode_desc,
+                    icon = androidx.compose.material.icons.Icons.Rounded.Memory,
+                    selected = contextFollowServer?.let { if (it) "server" else "custom" } ?: "global",
+                    choices = listOf("global" to R.string.owu_follow_global, "server" to R.string.owu_follow_server, "custom" to R.string.owu_custom),
+                    onSelect = {
+                        contextFollowServer = when (it) { "server" -> true; "custom" -> false; else -> null }
+                        if (it == "global") { contextWindow = null; contextInput = "" }
+                        if (it == "custom" && contextInput.isBlank()) { contextWindow = gDefaults.contextWindow ?: ContextBudget.DEFAULT_TOKENS; contextInput = contextWindow.toString() }
+                        commit()
+                    },
+                )
+                if (contextFollowServer == false) {
+                OutlinedTextField(
+                    value = contextInput, onValueChange = { contextInput = it; contextWindow = ContextBudget.parse(it); if (contextWindow != null) contextFollowServer = false },
+                    label = { Text(stringResource(R.string.owu_context_custom)) },
+                    placeholder = { Text(gDefaults.contextWindow?.toString().orEmpty()) },
+                    isError = contextInput.isNotBlank() && ContextBudget.parse(contextInput) == null,
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                )
+                // The existing slider supplies shortcuts; the text input preserves exact values.
                 AdvancedParamRow(
                     label = stringResource(R.string.context_window),
                     value = contextWindow?.let(ContextBudget::normalize),
                     defaultVal = gDefaults.contextWindow?.let(ContextBudget::normalize),
                     presets = ContextBudget.PRESETS,
                     format = ContextBudget::compactLabel,
-                    onChange = { contextWindow = it },
-                    onReset = { contextWindow = null }
+                    onChange = { contextWindow = it; contextInput = it.toString(); contextFollowServer = false },
+                    onReset = { contextWindow = null; contextInput = ""; contextFollowServer = null }
                 )
+                }
                 // Temperature
                 AdvancedParamRow(
                     label = stringResource(R.string.gen_temperature),
@@ -114,25 +172,7 @@ fun AdvancedSettingsDialog(
                     onReset = { presencePenalty = null }
                 )
             }
-        },
-        confirmButton = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = {
-                    contextWindow = null; temperature = null; maxTokens = null
-                    topP = null; frequencyPenalty = null; presencePenalty = null
-                }) { Text(stringResource(R.string.gen_reset)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.provider_cancel))
-                    }
-                    TextButton(enabled = validGenerationParameters(currentSettings()), onClick = { onSave(currentSettings()) }) {
-                        Text(stringResource(R.string.provider_save))
-                    }
-                }
-            }
-        },
-        dismissButton = null
-    )
+    })
 }
 
 /**

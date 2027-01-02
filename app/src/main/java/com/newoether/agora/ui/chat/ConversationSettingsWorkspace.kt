@@ -35,13 +35,14 @@ internal fun effectiveConversationControls(
     val globalWebSearch by viewModel.settings.webSearchEnabled.collectAsState()
     val globalShell by viewModel.settings.shellEnabled.collectAsState()
     val maxContextWindow by viewModel.settings.maxContextWindow.collectAsState()
+    val contextFollowServer by viewModel.settings.contextFollowServer.collectAsState()
     val selectedProviderName = viewModel.getProviderForModel(selectedModel)
     val globalTierEnabled by viewModel.settings.openAiServiceTierEnabled.collectAsState()
     val globalTier by viewModel.settings.openAiServiceTier.collectAsState()
     return resolveEffectiveConversationControls(
         settingsOwnerId, conversationOverride,
         ConversationSettings(
-            contextWindow = maxContextWindow, codeExecutionEnabled = globalCodeExecution,
+            contextWindow = maxContextWindow, contextFollowServer = contextFollowServer, codeExecutionEnabled = globalCodeExecution,
             googleSearchEnabled = globalGoogleSearch, thinkingEnabled = globalThinkingEnabled,
             thinkingLevel = globalThinkingLevel, thinkingBudgetEnabled = globalThinkingBudgetEnabled,
             thinkingBudgetTokens = globalThinkingBudgetTokens, webSearchEnabled = globalWebSearch,

@@ -2,345 +2,123 @@ package com.newoether.agora.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
-import com.newoether.agora.data.modelAliasDisplayName
-import com.newoether.agora.data.modelDisplayName
-import com.newoether.agora.data.modelProviderNameShown
-import com.newoether.agora.data.providerDisplayName
-import com.newoether.agora.model.ModelId
 import com.newoether.agora.model.ContextBudget
-import com.newoether.agora.ui.common.PersistedSliderFeedbackGate
+import com.newoether.agora.owu.*
 import com.newoether.agora.ui.components.optionClickable
 import com.newoether.agora.viewmodel.ChatViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsContextPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val window by viewModel.settings.maxContextWindow.collectAsState()
+    val followServer by viewModel.settings.contextFollowServer.collectAsState()
+    val percent by viewModel.settings.contextCompactThresholdPercent.collectAsState()
     val visualize by viewModel.settings.visualizeContextRollout.collectAsState()
-    val compact by viewModel.settings.contextCompactEnabled.collectAsState()
-    val thresholdPercent by
-        viewModel.settings.contextCompactThresholdPercent.collectAsState()
-    val compactModel by viewModel.settings.contextCompactModel.collectAsState()
-    val compactPrompt by viewModel.settings.contextCompactPrompt.collectAsState()
-    val preserveSystemPrompt by viewModel.settings.contextCompactPreserveSystemPrompt.collectAsState()
-    val retainCount by viewModel.settings.contextCompactRetainCount.collectAsState()
-    val enabledModels by viewModel.settings.enabledModels.collectAsState()
-    val aliases by viewModel.settings.modelAliases.collectAsState()
-    val modelProviderNames by viewModel.settings.modelProviderNames.collectAsState()
-    val customProviders by viewModel.settings.customProviders.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
-    var modelDialog by remember { mutableStateOf(false) }
-    var promptDialog by remember { mutableStateOf(false) }
-
-    CollapsingSettingsScaffold(
-        title = stringResource(R.string.context_title),
-        onBack = onBack,
-        floatingActionButton = { if (showDocFab) DocumentationFab("context.md") }
-    ) {
-        SettingsGroupColumn {
-            SettingsGroup(
-                title = stringResource(R.string.context_window_default),
-                items = listOf(
-                    {
-                        val presets = ContextBudget.PRESETS
-                        fun nearestIndex(value: Int): Int = presets.indices.minByOrNull {
-                            kotlin.math.abs(presets[it] - value)
-                        } ?: 3
-                        val sliderGate = remember {
-                            PersistedSliderFeedbackGate(
-                                initialPersisted = window,
-                                toDisplay = { value ->
-                                nearestIndex(value).toFloat()
-                                },
-                            )
-                        }
-                        LaunchedEffect(window) { sliderGate.reconcile(window) }
-                        val draftIndex = sliderGate.displayed
-                        val draft = presets[draftIndex.toInt().coerceIn(0, presets.lastIndex)]
-                        ContextSliderItem(
-                            icon = Icons.Rounded.Memory,
-                            label = stringResource(R.string.context_window),
-                            description = stringResource(R.string.context_window_desc),
-                            displayValue = ContextBudget.compactLabel(draft),
-                            sliderValue = draftIndex,
-                            valueRange = 0f..presets.lastIndex.toFloat(),
-                            steps = presets.size - 2,
-                            onValueChange = sliderGate::updateFromGesture,
-                            onValueChangeFinished = {
-                                if (draft != window) {
-                                    sliderGate.expectPersisted(draft, draftIndex)
-                                    viewModel.settings.setMaxContextWindow(draft)
-                                } else {
-                                    sliderGate.settleWithoutWrite(window, draftIndex)
-                                }
-                            },
-                        )
-                    },
-                    {
-                        SettingsItem(
-                            headlineContent = { Text(stringResource(R.string.context_visualize)) },
-                            supportingContent = { Text(stringResource(R.string.context_visualize_desc)) },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Visibility,
-                                    null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = visualize,
-                                    onCheckedChange = viewModel.settings::setVisualizeContextRollout,
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                viewModel.settings.setVisualizeContextRollout(!visualize)
-                            },
-                        )
-                    },
-                ),
-            )
-            SettingsGroup(
-                title = stringResource(R.string.context_compact),
-                items = buildList {
-                    add {
-                        SettingsItem(
-                            headlineContent = { Text(stringResource(R.string.context_compact_model)) },
-                            supportingContent = {
-                                Text(
-                                    if (preserveSystemPrompt) {
-                                        stringResource(R.string.context_compact_model_preserved)
-                                    } else compactModel?.let {
-                                        modelDisplayName(it, aliases, customProviders, modelProviderNameShown(it, modelProviderNames))
-                                    } ?: stringResource(R.string.title_gen_current_model)
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Layers,
-                                    null,
-                                    tint = if (preserveSystemPrompt) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                            },
-                            // Preserve Context fixes the model to the conversation's own one, so
-                            // this row only documents the choice until the toggle is switched off.
-                            modifier = if (preserveSystemPrompt) {
-                                Modifier.alpha(0.6f)
-                            } else {
-                                Modifier.clickable { modelDialog = true }
-                            },
-                        )
-                    }
-                    add {
-                        SettingsItem(
-                            headlineContent = { Text(stringResource(R.string.context_compact_auto)) },
-                            supportingContent = { Text(stringResource(R.string.context_compact_auto_desc)) },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Compress,
-                                    null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = compact,
-                                    onCheckedChange = viewModel.settings::setContextCompactEnabled,
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                viewModel.settings.setContextCompactEnabled(!compact)
-                            },
-                        )
-                    }
-                    if (compact) {
-                        add {
-                            val sliderGate = remember {
-                                PersistedSliderFeedbackGate(
-                                    initialPersisted = thresholdPercent,
-                                    toDisplay = { it.toFloat() },
-                                )
-                            }
-                            LaunchedEffect(thresholdPercent) {
-                                sliderGate.reconcile(thresholdPercent)
-                            }
-                            val draft = sliderGate.displayed
-                            ContextSliderItem(
-                                icon = Icons.Rounded.Compress,
-                                label = stringResource(R.string.context_compact_threshold),
-                                description = stringResource(
-                                    R.string.context_compact_threshold_desc,
-                                ),
-                                displayValue = "${draft.toInt()}%",
-                                sliderValue = draft,
-                                valueRange = 50f..100f,
-                                steps = 0,
-                                onValueChange = { sliderGate.updateFromGesture(kotlin.math.round(it)) },
-                                onValueChangeFinished = {
-                                    val committed = draft.toInt().coerceIn(50, 100)
-                                    if (committed != thresholdPercent) {
-                                        sliderGate.expectPersisted(
-                                            committed,
-                                            committed.toFloat(),
-                                        )
-                                        viewModel.settings
-                                            .setContextCompactThresholdPercent(committed)
-                                    } else {
-                                        sliderGate.settleWithoutWrite(
-                                            thresholdPercent,
-                                            committed.toFloat(),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    add {
-                        val sliderGate = remember {
-                            PersistedSliderFeedbackGate(
-                                initialPersisted = retainCount,
-                                toDisplay = { it.toFloat() },
-                            )
-                        }
-                        LaunchedEffect(retainCount) { sliderGate.reconcile(retainCount) }
-                        val draft = sliderGate.displayed
-                        ContextSliderItem(
-                            icon = Icons.Rounded.Memory,
-                            label = stringResource(R.string.context_compact_retain),
-                            description = stringResource(R.string.context_compact_retain_desc),
-                            displayValue = draft.toInt().toString(),
-                            sliderValue = draft,
-                            valueRange = 0f..20f,
-                            steps = 19,
-                            onValueChange = sliderGate::updateFromGesture,
-                            onValueChangeFinished = {
-                                val committed = draft.toInt()
-                                if (committed != retainCount) {
-                                    sliderGate.expectPersisted(committed, committed.toFloat())
-                                    viewModel.settings.setContextCompactRetainCount(committed)
-                                } else {
-                                    sliderGate.settleWithoutWrite(retainCount, committed.toFloat())
-                                }
-                            },
-                        )
-                    }
-                    add {
-                        SettingsItem(
-                            headlineContent = {
-                                Text(stringResource(R.string.context_compact_preserve_system))
-                            },
-                            supportingContent = {
-                                Text(stringResource(R.string.context_compact_preserve_system_desc))
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Compress,
-                                    null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = preserveSystemPrompt,
-                                    onCheckedChange = viewModel.settings::setContextCompactPreserveSystemPrompt,
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                viewModel.settings
-                                    .setContextCompactPreserveSystemPrompt(!preserveSystemPrompt)
-                            },
-                        )
-                    }
-                    add {
-                        PromptSettingItem(
-                            title = stringResource(R.string.context_compact_prompt),
-                            description = stringResource(R.string.context_compact_prompt_desc),
-                            prompt = compactPrompt,
-                            onClick = { promptDialog = true },
-                        )
-                    }
-                },
-            )
+    val account by viewModel.openWebUi.account.collectAsState()
+    val scope = rememberCoroutineScope()
+    var config by remember(account?.server, account?.id) { mutableStateOf<JsonObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    val admin = account?.role == "admin"
+    fun update(patch: JsonObject) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { config = checkNotNull(viewModel.openWebUi.api).updateChatConfig(patch); error = null }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message }
+            finally { busy = false }
         }
-        if (showDocFab) { Spacer(modifier = Modifier.height(80.dp)) }
     }
+    LaunchedEffect(account?.server, account?.id) {
+        try { config = viewModel.openWebUi.api?.chatConfig() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message }
+    }
+    CollapsingSettingsScaffold(title = stringResource(R.string.context_title), onBack = onBack) {
+        SettingsGroupColumn {
+            SettingsGroup(title = stringResource(R.string.context_window_default), items = listOf({
+                SettingsChoiceItem(R.string.owu_context_mode, R.string.owu_context_mode_desc, Icons.Rounded.Memory,
+                    if (followServer) "server" else "custom",
+                    listOf("server" to R.string.owu_follow_server, "custom" to R.string.owu_custom),
+                    onSelect = { viewModel.settings.setContextFollowServer(it == "server") })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_context_custom)) },
+                    supportingContent = { Text("${ContextBudget.compactLabel(window)} · $window tokens") },
+                    leadingContent = { Icon(Icons.Rounded.Edit, null) },
+                    modifier = Modifier.clickable { editing = "budget" })
+            }, {
+                val presets = ContextBudget.PRESETS
+                var index by remember(window) { mutableFloatStateOf(presets.indices.minBy { kotlin.math.abs(presets[it].toLong() - window) }.toFloat()) }
+                ContextSliderItem(Icons.Rounded.Memory, stringResource(R.string.context_window), "",
+                    ContextBudget.compactLabel(presets[index.toInt().coerceIn(0, presets.lastIndex)]), index,
+                    0f..presets.lastIndex.toFloat(), presets.size - 2,
+                    { index = kotlin.math.round(it) }, {
+                        viewModel.settings.setMaxContextWindow(presets[index.toInt()]); viewModel.settings.setContextFollowServer(false)
+                    })
+            }, {
+                var draft by remember(percent) { mutableFloatStateOf(percent.toFloat()) }
+                ContextSliderItem(Icons.Rounded.Compress, stringResource(R.string.context_compact_threshold), "",
+                    "${draft.toInt()}%", draft, 50f..100f, 49, { draft = it }, { viewModel.settings.setContextCompactThresholdPercent(draft.toInt()) })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.context_visualize)) },
+                    trailingContent = { Switch(visualize, viewModel.settings::setVisualizeContextRollout) })
+            }))
+            SettingsGroup(title = stringResource(R.string.owu_context_server), items = buildList {
+                add {
+                    SettingsItem(headlineContent = { Text(stringResource(R.string.owu_context_server_cap)) },
+                        supportingContent = { Text(config?.get("CONTEXT_COMPACTION_TOKEN_CAP")?.toString() ?: "—") },
+                        modifier = Modifier.clickable(enabled = admin && !busy) { editing = "CONTEXT_COMPACTION_TOKEN_CAP" })
+                }
+                add {
+                    SettingsItem(headlineContent = { Text(stringResource(R.string.context_compact_auto)) },
+                        trailingContent = { Switch(config?.flag("ENABLE_CONTEXT_COMPACTION") == true,
+                            { update(jsonObject("ENABLE_CONTEXT_COMPACTION" to JsonPrimitive(it))) }, enabled = admin && config != null && !busy) })
+                }
+                for ((key, label) in listOf("CONTEXT_COMPACTION_TOKEN_THRESHOLD" to R.string.context_compact_threshold,
+                    "CONTEXT_COMPACTION_MODEL" to R.string.context_compact_model,
+                    "CONTEXT_COMPACTION_RETENTION_PERCENTAGE" to R.string.owu_context_retention)) add {
+                    SettingsItem(headlineContent = { Text(stringResource(label)) },
+                        supportingContent = { Text(config?.get(key)?.jsonPrimitive?.contentOrNull.orEmpty()) },
+                        modifier = Modifier.clickable(enabled = admin && config != null && !busy) { editing = key })
+                }
+                add {
+                    PromptSettingItem(stringResource(R.string.context_compact_prompt), stringResource(R.string.owu_context_server_desc),
+                        config?.string("CONTEXT_COMPACTION_PROMPT_TEMPLATE").orEmpty(),
+                        onClick = { if (admin && config != null && !busy) editing = "CONTEXT_COMPACTION_PROMPT_TEMPLATE" })
+                }
 
-    if (modelDialog) {
-        AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = { modelDialog = false },
-            title = {
-                Text(
-                    stringResource(R.string.context_compact_select_model),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        CompactModelItem(
-                            label = stringResource(R.string.title_gen_current_model),
-                            provider = null,
-                            selected = compactModel == null,
-                            onClick = {
-                                viewModel.settings.setContextCompactModel(null)
-                                modelDialog = false
-                            },
-                        )
-                    }
-                    items(enabledModels.toList(), key = { it }) { model ->
-                        val parsed = ModelId.parse(model)
-                        CompactModelItem(
-                            label = modelAliasDisplayName(
-                                model,
-                                aliases,
-                                customProviders,
-                            ),
-                            provider = providerDisplayName(parsed.providerName, customProviders),
-                            selected = compactModel == model,
-                            onClick = {
-                                viewModel.settings.setContextCompactModel(model)
-                                modelDialog = false
-                            },
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { modelDialog = false }) {
-                    Text(stringResource(R.string.provider_cancel))
-                }
-            },
-        )
+            })
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
     }
-    if (promptDialog) {
-        PromptEditDialog(
-            title = stringResource(R.string.context_compact_prompt),
-            initialPrompt = compactPrompt,
-            onDismiss = { promptDialog = false },
-            onSave = viewModel.settings::setContextCompactPrompt,
-        )
+    editing?.let { key ->
+        val numeric = key == "budget" || key.endsWith("TOKEN_CAP") || key.endsWith("TOKEN_THRESHOLD")
+        val retention = key.endsWith("RETENTION_PERCENTAGE")
+        PromptEditDialog(title = stringResource(if (key == "budget") R.string.owu_context_custom else R.string.owu_context_server),
+            initialPrompt = if (key == "budget") window.toString() else config?.get(key)?.jsonPrimitive?.contentOrNull.orEmpty(),
+            onDismiss = { editing = null },
+            validate = { when { numeric -> ContextBudget.parse(it) != null; retention -> it.toIntOrNull() in 10..50; else -> true } },
+            singleLine = !key.endsWith("PROMPT_TEMPLATE"),
+            hint = if (numeric) stringResource(R.string.owu_context_input_hint) else null,
+            onSave = { value ->
+                if (key == "budget") { viewModel.settings.setMaxContextWindow(ContextBudget.parse(value)!!); viewModel.settings.setContextFollowServer(false) }
+                else update(jsonObject(key to when { numeric -> JsonPrimitive(ContextBudget.parse(value)!!); retention -> JsonPrimitive(value.toInt()); else -> value.j() }))
+            })
     }
 }
 
@@ -413,12 +191,6 @@ private fun ContextSliderItem(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
                 Slider(
                     value = sliderValue,
                     onValueChange = onValueChange,

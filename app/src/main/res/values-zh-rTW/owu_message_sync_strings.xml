@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_temporary_chat">臨時聊天</string>
+    <string name="owu_answer_models">回答模型</string>
+    <string name="owu_compare_answers">比較回答</string>
+    <string name="owu_no_answers">暫無回答</string>
+    <string name="owu_good_answer">回答有幫助</string>
+    <string name="owu_bad_answer">回答無幫助</string>
+    <string name="owu_answer_feedback">回答回饋</string>
+    <string name="owu_feedback_comment">補充說明（可選）</string>
+    <string name="owu_mark_unread">標為未讀</string>
+    <string name="owu_agent_single_only">同一會話裡的 Agent 只能單選。多個模型一起回答時，請選擇一般模型。</string>
+    <string name="owu_compare_question">問題 %1$d / %2$d</string>
+    <string name="owu_switch_answers">切換回答</string>
+    <string name="owu_compare_two">比較兩則回答</string>
+    <string name="owu_model_current">目前回答模型</string>
+    <string name="owu_model_enabled">已啟用</string>
+    <string name="owu_model_disabled">已停用</string>
+    <string name="owu_enable_model">啟用模型</string>
+    <string name="owu_disable_model">停用模型</string>
+    <string name="owu_close">關閉</string>
+</resources>

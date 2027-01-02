@@ -209,11 +209,12 @@ fun CollapsingSettingsScaffold(
     val fraction by remember(scrollState, titleTravelPx) {
         derivedStateOf { (scrollState.value / titleTravelPx).coerceIn(0f, 1f) }
     }
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val pageGutter = settingsPageGutter(minOf(maxWidth, SettingsContentMaxWidth))
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -224,7 +225,7 @@ fun CollapsingSettingsScaffold(
                 .imePadding()
                 .verticalScroll(scrollState)
                 .clearFocusOnTap()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = pageGutter)
         ) {
             Spacer(modifier = Modifier.height(statusBarTop + SettingsBarHeight + titleAreaHeight))
             content()
@@ -294,7 +295,7 @@ fun CollapsingSettingsLazyScaffold(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberSettingsLazyListState(),
-    contentHorizontalPadding: Dp = 24.dp,
+    contentHorizontalPadding: Dp? = null,
     contentBottomPadding: Dp = 32.dp,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
@@ -312,11 +313,12 @@ fun CollapsingSettingsLazyScaffold(
             else (listState.firstVisibleItemScrollOffset / titleTravelPx).coerceIn(0f, 1f)
         }
     }
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val pageGutter = contentHorizontalPadding ?: settingsPageGutter(minOf(maxWidth, SettingsContentMaxWidth))
         SettingsPullRefresh(refreshing, onRefresh, statusBarTop) {
             LazyColumn(
                 state = listState,
@@ -328,7 +330,7 @@ fun CollapsingSettingsLazyScaffold(
                     .navigationBarsPadding()
                     .imePadding()
                     .clearFocusOnTap()
-                    .padding(horizontal = contentHorizontalPadding),
+                    .padding(horizontal = pageGutter),
                 contentPadding = PaddingValues(top = statusBarTop + SettingsBarHeight)
             ) {
                 item { Spacer(modifier = Modifier.height(titleAreaHeight)) }
@@ -357,4 +359,11 @@ fun CollapsingSettingsLazyScaffold(
             }
         }
     }
+}
+
+/** Compact screens keep room for content; larger panes retain the original generous gutter. */
+internal fun settingsPageGutter(width: Dp): Dp = when {
+    width < 360.dp -> 12.dp
+    width < 600.dp -> 16.dp
+    else -> 24.dp
 }

@@ -58,7 +58,7 @@ internal fun SettingsSecondaryPane(content: @Composable () -> Unit) {
 @Composable
 fun SettingsGroupColumn(
     modifier: Modifier = Modifier,
-    spacing: Dp = 24.dp,
+    spacing: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     CompositionLocalProvider(LocalSettingsGroupSpacing provides true) {
@@ -74,7 +74,7 @@ fun SettingsGroupColumn(
 fun SettingsGroup(
     title: String,
     modifier: Modifier = Modifier,
-    bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
+    bottomPadding: androidx.compose.ui.unit.Dp = 16.dp,
     items: List<@Composable () -> Unit>
 ) {
     val effectiveBottom = if (LocalSettingsGroupSpacing.current) 0.dp else bottomPadding
@@ -102,11 +102,12 @@ internal fun SettingsGroupRow(index: Int, count: Int, content: @Composable () ->
 /** Group heading above a list of [SettingsGroup] rows. */
 @Composable
 internal fun SettingsGroupLabel(title: String) {
+    if (title.isBlank()) return
     Text(
         text = title,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
@@ -150,12 +151,12 @@ fun SettingsItem(
     supportingContent: (@Composable () -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
-    leadingSpacing: Dp = 16.dp,
+    leadingSpacing: Dp = 12.dp,
     startPadding: Dp = 16.dp,
     endPadding: Dp = 16.dp,
     bottomPadding: Dp? = null,
 ) {
-    val verticalPadding = if (supportingContent == null) 12.dp else 16.dp
+    val verticalPadding = 12.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -263,29 +264,33 @@ internal val baseSettingsGroups = listOf(
     SettingsGroupData(titleRes = R.string.settings_group_responses, items = listOf(
         SettingsCategory("prompts", R.string.settings_prompts, R.string.settings_prompts_desc, Icons.Rounded.Psychology),
         SettingsCategory("generation", R.string.settings_generation, R.string.settings_generation_desc, Icons.Rounded.Tune),
-        SettingsCategory("context", R.string.context_title, R.string.context_desc, Icons.Rounded.Memory),
-        SettingsCategory("titlegen", R.string.settings_title_gen, R.string.settings_title_gen_desc, Icons.Rounded.Edit),
+        SettingsCategory("context", R.string.context_title, R.string.context_desc, Icons.Rounded.History),
+        SettingsCategory("chatprefs", R.string.owu_chat_preferences, R.string.owu_chat_preferences_desc, Icons.Rounded.Chat),
+        SettingsCategory("titlegen", R.string.settings_title_gen, R.string.settings_title_gen_desc, Icons.Rounded.Title),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_multimodal, items = listOf(
         SettingsCategory("transcription", R.string.settings_transcription, R.string.settings_transcription_desc, Icons.Rounded.ImageSearch),
-        SettingsCategory("imagegen", R.string.settings_image_gen, R.string.settings_image_gen_desc, Icons.Rounded.AddPhotoAlternate),
+        SettingsCategory("imagegen", R.string.owu_generated_media, null, Icons.Rounded.AddPhotoAlternate),
         SettingsCategory("voice", R.string.settings_voice, R.string.settings_voice_desc, VoiceWaveformIcon),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_tools, items = listOf(
+        SettingsCategory("machines", R.string.owu_machines, null, Icons.Rounded.Devices),
+        SettingsCategory("owutools", R.string.tools, R.string.owu_tools_desc, Icons.Rounded.Extension),
+        SettingsCategory("functions", R.string.owu_functions, R.string.owu_functions_desc, Icons.Rounded.Code),
         SettingsCategory("websearch", R.string.settings_web_search, R.string.settings_web_search_desc, Icons.Rounded.Language),
         SettingsCategory("search", R.string.search_title, R.string.search_desc, Icons.Rounded.Search),
         SettingsCategory("shell", R.string.shell_title, R.string.shell_desc, Icons.Rounded.Terminal),
         SettingsCategory(
             "mcp",
             R.string.mcp_title,
-            R.string.mcp_desc,
+            R.string.owu_connectors_desc,
             iconRes = R.drawable.ic_mcp,
         ),
         SettingsCategory("phoneuse", R.string.phone_title, R.string.phone_description, PhoneUseIcon),
         SettingsCategory("automation", R.string.settings_automation, R.string.settings_automation_desc, Icons.Rounded.Repeat),
         SettingsCategory("todo", R.string.settings_todo, R.string.settings_todo_desc, Icons.Rounded.Checklist),
         SettingsCategory("subagents", R.string.settings_subagents, R.string.settings_subagents_desc, Icons.Rounded.AccountTree),
-        SettingsCategory("interaction", R.string.settings_interaction, R.string.settings_interaction_desc, Icons.Rounded.QuestionAnswer),
+        SettingsCategory("interaction", R.string.settings_interaction, R.string.owu_interaction_desc, Icons.Rounded.QuestionAnswer),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_network, items = listOf(
         SettingsCategory("proxy", R.string.settings_proxy, R.string.settings_proxy_desc, Icons.Rounded.Lan),
@@ -295,9 +300,10 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory("sync", R.string.peer_title, R.string.peer_desc, SyncDesktopIcon),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_memory_data, items = listOf(
-        SettingsCategory("memory", R.string.settings_memory, R.string.settings_memory_desc, Icons.Rounded.Description),
-        SettingsCategory("diagnostics", R.string.owu_diagnostics, R.string.owu_diagnostics_description, Icons.Rounded.BugReport),
-        SettingsCategory("skills", R.string.settings_skills, R.string.settings_skills_desc, Icons.Rounded.Extension),
+        SettingsCategory("collaboration", R.string.owu_collaboration, null, Icons.Rounded.Groups),
+        SettingsCategory("knowledge", R.string.owu_knowledge, R.string.owu_knowledge_scope_desc, Icons.Rounded.MenuBook),
+        SettingsCategory("memory", R.string.settings_memory, R.string.settings_memory_desc, Icons.Rounded.Bookmarks),
+        SettingsCategory("skills", R.string.settings_skills, R.string.settings_skills_desc, Icons.Rounded.AutoAwesome),
         SettingsCategory("datacontrol", R.string.settings_data_control, R.string.settings_data_control_desc, Icons.Rounded.Storage),
         SettingsCategory("usage", R.string.settings_usage, R.string.settings_usage_desc, Icons.Rounded.BarChart),
     )),

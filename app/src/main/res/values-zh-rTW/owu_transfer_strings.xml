@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_models_selection_hint">Agent 單獨使用。</string>
+    <string name="owu_import_chats">导入 OpenWebUI 聊天</string>
+    <string name="owu_import_preview">聊天导入预览</string>
+    <string name="owu_import_references_notice">附件需在目標伺服器上可存取。</string>
+    <string name="owu_import_progress">已确认 %1$d / %2$d 个会话</string>
+    <string name="owu_import_chat_summary">%1$d 則訊息 · %2$d 個分支 · %3$d 組引用</string>
+    <string name="owu_import_chat_done">已匯入</string>
+    <string name="owu_import_selected">导入所选（%1$d）</string>
+    <string name="owu_export_chat">导出会话</string>
+    <string name="owu_export_chat_json">JSON</string>
+    <string name="owu_export_chat_markdown">Markdown</string>
+    <string name="owu_export_chat_pdf">PDF</string>
+    <string name="owu_export_references_notice">附件以連結保留，開啟可能需要登入。</string>
+    <string name="owu_usage_export">导出统计</string>
+    <string name="owu_usage_export_range">导出所选日期用量（JSON）</string>
+    <string name="owu_usage_export_stats_all">导出全部聊天统计（NDJSON）</string>
+    <string name="owu_usage_reset_range">恢复预设时段</string>
+    <string name="owu_usage_custom_range">自定义：%1$s 至 %2$s · %3$s</string>
+    <string name="owu_usage_range">%1$s 至 %2$s · %3$s</string>
+    <string name="owu_usage_calls_detail">所选时段 %1$s 次工具调用</string>
+    <string name="owu_usage_model_detail">%1$s 条消息 · 输入 %2$s Token · 输出 %3$s Token</string>
+    <string name="owu_usage_history_notice">明細包含歷史分支。</string>
+    <string name="owu_usage_detail_count">显示 %1$d / %2$d 条匹配历史消息（最多显示 2000 条）</string>
+    <string name="owu_selected_models_unavailable">部分已選模型已停用或在目前終端不可用，請重新選擇可用模型。</string>
+</resources>

@@ -35,7 +35,7 @@ fun SettingsProxyPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val username by viewModel.settings.proxyUsername.collectAsState()
     val password by viewModel.settings.proxyPassword.collectAsState()
     val bypass by viewModel.settings.proxyBypass.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
 
     val proxyTypes = listOf("http" to "HTTP", "https" to "HTTPS", "socks5" to "SOCKS5")
 

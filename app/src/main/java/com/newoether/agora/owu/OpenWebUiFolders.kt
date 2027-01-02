@@ -66,7 +66,7 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
     suspend fun create(client: OwuApi, name: String, parentId: String?, current: () -> Boolean) {
         require(name.trim().isNotEmpty())
         val folder = client.createFolder(name.trim(), parentId)
-        check(current()) { "OWU 连接已切换，请重新操作" }
+        check(current()) { "OpenWebUI 连接已切换，请重新操作" }
         revision.incrementAndGet()
         mutableState.update { previous -> previous.copy(
             folders = previous.folders.filterNot { it.id == folder.id } + folder.copy(writable = true),
@@ -78,7 +78,7 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
     suspend fun rename(client: OwuApi, id: String, name: String, current: () -> Boolean) {
         require(name.trim().isNotEmpty())
         client.renameFolder(id, name.trim())
-        check(current()) { "OWU 连接已切换，请重新操作" }
+        check(current()) { "OpenWebUI 连接已切换，请重新操作" }
         revision.incrementAndGet()
         mutableState.update { previous -> previous.copy(folders = previous.folders.map {
             if (it.id == id) it.copy(name = name.trim()) else it
@@ -87,7 +87,7 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
     }
 
     suspend fun expand(client: OwuApi, id: String, expanded: Boolean, current: () -> Boolean) {
-        check(current()) { "OWU 连接已切换，请重新操作" }
+        check(current()) { "OpenWebUI 连接已切换，请重新操作" }
         revision.incrementAndGet()
         mutableState.update { it.copy(expandedOverrides = it.expandedOverrides + (id to expanded)) }
         save()
@@ -102,13 +102,13 @@ internal class OpenWebUiFolders(private val preferences: SharedPreferences) {
     }
 
     suspend fun persistExpanded(client: OwuApi, id: String, expanded: Boolean, current: () -> Boolean) {
-        check(current()) { "OWU 连接已切换，请重新操作" }
+        check(current()) { "OpenWebUI 连接已切换，请重新操作" }
         client.expandFolder(id, expanded)
     }
 
     suspend fun delete(client: OwuApi, id: String, current: () -> Boolean) {
         client.deleteFolder(id)
-        check(current()) { "OWU 连接已切换，请重新操作" }
+        check(current()) { "OpenWebUI 连接已切换，请重新操作" }
         revision.incrementAndGet()
         mutableState.update { previous ->
             val removed = mutableSetOf(id)

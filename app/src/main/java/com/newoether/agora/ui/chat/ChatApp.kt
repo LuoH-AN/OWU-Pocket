@@ -1,5 +1,7 @@
 package com.newoether.agora.ui.chat
 
+import com.newoether.agora.owu.obj
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -120,6 +122,9 @@ fun ChatApp(
     val generationSnapshot by viewModel.generationSnapshot.collectAsState()
     val selectedConversationGenerationSnapshot by viewModel.selectedConversationGenerationSnapshot.collectAsState()
     val selectedModel by viewModel.currentActiveModel.collectAsState()
+    val answerModels by viewModel.selectedAnswerModels.collectAsState()
+    val modelSaves by viewModel.openWebUi.autosave.pending.collectAsState()
+    val modelErrors by viewModel.openWebUi.autosave.errors.collectAsState()
     val localToolIncapableModels by viewModel.settings.localToolIncapableModels.collectAsState()
     // A local model whose template dropped tools gets its composer tool switches greyed (#218).
     val selectedModelToolIncapable = remember(selectedModel, localToolIncapableModels) {
@@ -190,7 +195,10 @@ fun ChatApp(
         viewModel.requestConversationContext(currentConversationId, currentConversation?.selectedBranchesJson, selectedModel, conversationControls.contextWindow)
     }
     val contextProjectionReady = contextProjection.completed && !contextProjection.loading && !contextProjection.failed && contextProjection.conversationId == currentConversationId && contextProjection.selectedBranchesJson == currentConversation?.selectedBranchesJson
-    val contextUsage = contextProjection.usage ?: com.newoether.agora.api.util.ContextWindowUsage(0, conversationControls.contextWindow, 0, false)
+    val serverContextMessages by viewModel.openWebUi.contextMessages.collectAsState()
+    val serverContextUsages by viewModel.openWebUi.contextUsage.collectAsState()
+    val localContextUsage = contextProjection.usage ?: com.newoether.agora.api.util.ContextWindowUsage(0, conversationControls.contextWindow, 0, false)
+    val contextUsage = serverContextUsages[currentConversationId]?.projection(localContextUsage) ?: localContextUsage
     val blurEffectsEnabled by viewModel.settings.blurEffectsEnabled.collectAsState()
     val stickToBottom by viewModel.settings.stickToBottom.collectAsState()
     val reduceMotion = motionPolicy.reduceMotion
@@ -373,8 +381,22 @@ fun ChatApp(
         haptics = haptics,
     )
 
+    val owuSettings by viewModel.openWebUi.accountSettings.collectAsState()
     val sidebarWidthDp by viewModel.settings.sidebarWidthDp.collectAsState()
-    CompositionLocalProvider(LocalAgoraHaptics provides haptics) {
+    CompositionLocalProvider(LocalAgoraHaptics provides haptics,
+        LocalOwuUiPreferences provides owuSettings.obj("ui"),
+        com.newoether.agora.ui.chat.message.LocalOwuAppCards provides { message ->
+            currentConversationId?.let { local ->
+                com.newoether.agora.ui.chat.message.OwuMcpAppCards(viewModel, local, message)
+                OwuFollowUpPrompts(viewModel, local, message) { prompt, insert ->
+                    if (!viewModel.conversationComposerSubmission.snapshot(composerOwnerId).isFrozen && !isSwitching) {
+                        textFieldState.edit { replace(0, length, prompt) }
+                        if (insert) inputFocusRequester.requestFocus() else viewModel.conversationComposerSubmission.submit(
+                            ownerId = composerOwnerId, text = prompt, attachmentIds = composerSnapshot.attachments.map { it.localId })
+                    }
+                }
+            }
+        }) {
     ChatDrawerHost(
         state = drawerState,
         preferredWidth = sidebarWidthDp.dp,
@@ -496,6 +518,7 @@ fun ChatApp(
                             )
                             Box(modifier = Modifier.fillMaxSize()) {
                             MessageList(
+                                owuSync = viewModel.openWebUi.messageSync,
                                 messages = StableMessageList(renderMessagesState.value),
                                 authoritativeMessages = StableMessageList(displayMessagesState.value),
                                 allMessages = StableMessageList(allMessagesState.value),
@@ -532,13 +555,13 @@ fun ChatApp(
                                 regenerationTransition = regenerationTransition,
                                 onRegenerationFadeOutFinished =
                                     viewModel.regenerationTransitions::acknowledgeFade,
-                                visualizeContextRollout = visualizeContextRollout && contextProjectionReady,
+                                visualizeContextRollout = visualizeContextRollout && (serverContextMessages[currentConversationId] != null || contextProjectionReady),
                                 toolCallDisplayMode = toolCallDisplayMode,
                                 thinkingSegmentDisplayMode = thinkingSegmentDisplayMode,
                                 autoExpandActiveGroup = autoExpandActiveGroup,
                                 parseInlineDollarMath = parseInlineDollarMath,
                                 autoWrapCodeBlocks = autoWrapCodeBlocks,
-                                contextRetainedMessageIds = contextProjection.retainedMessageIds.orEmpty(),
+                                contextRetainedMessageIds = serverContextMessages[currentConversationId] ?: contextProjection.retainedMessageIds.orEmpty(),
                                 modelAliases = StableModelAliases(modelAliases, modelProviderNames),
                                 customProviders = customProviders,
                                 bottomBarHeight = bottomBarHeight + shareSelectionBarSpace + messageToolsInset,
@@ -703,6 +726,10 @@ fun ChatApp(
                         isSwitching = isSwitching,
                         enabledModels = chatEnabledModels,
                         selectedModel = selectedModel,
+                        selectedAnswerModels = answerModels,
+                        multipleModelSelection = selectedModel.startsWith("${com.newoether.agora.data.OPEN_WEB_UI_ID}:"),
+                        modelSelectionBusy = viewModel.openWebUi.autosave.key(currentConversationId.takeUnless { isNewChatMode }, "models") in modelSaves,
+                        modelSelectionError = modelErrors[viewModel.openWebUi.autosave.key(currentConversationId.takeUnless { isNewChatMode }, "models")],
                         modelAliases = chatModelAliases,
                         modelProviderNames = modelProviderNames,
                         customProviders = customProviders,
@@ -740,7 +767,10 @@ fun ChatApp(
                         },
                         // The model row owns its selection tick. Repeating it here produced the
                         // previous double buzz for one physical tap.
-                        onModelSelect = { viewModel.setActiveModel(it) },
+                        onModelSelect = { model ->
+                            if (model.startsWith("${com.newoether.agora.data.OPEN_WEB_UI_ID}:")) viewModel.toggleAnswerModel(currentConversationId.takeUnless { isNewChatMode }, model)
+                            else viewModel.setActiveModel(model)
+                        },
                         onAllMediaClick = { urls, idx -> onMediaClick(urls, idx) },
                         onFileContentClick = { name, content -> viewModel.mediaPreview.showFile(name, content) },
                         modifier = Modifier,
@@ -766,9 +796,11 @@ fun ChatApp(
                         compactDefaultPrompt = compactPrompt,
                         compactDefaultRetainCount = compactRetainCount,
                         contextEstimatedTokens = contextUsage.estimatedTokenCount,
+                        contextEstimated = serverContextUsages[currentConversationId]?.estimated ?: true,
+                        contextShowBreakdown = serverContextUsages[currentConversationId] == null,
                         contextTokenBudget = contextUsage.tokenBudget,
-                        contextCompactThresholdPercent = compactThresholdPercent,
-                        contextCompactEnabled = compactEnabled,
+                        contextCompactThresholdPercent = if (serverContextUsages[currentConversationId] != null) 100 else compactThresholdPercent,
+                        contextCompactEnabled = if (serverContextUsages[currentConversationId] != null) true else compactEnabled,
                         contextSystemPromptTokens = contextUsage.systemPromptTokens,
                         contextToolTokens = contextUsage.toolTokens,
                         canCompact = currentConversationId != null && !isLoading && !isSwitching && !isStopping,

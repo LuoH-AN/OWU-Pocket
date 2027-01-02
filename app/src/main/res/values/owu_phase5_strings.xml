@@ -1,0 +1,33 @@
+<resources>
+    <string name="owu_global_valves">Global Valves</string>
+    <string name="owu_user_valves">My Valves</string>
+    <string name="owu_no_valves">This resource has no configurable parameters.</string>
+    <string name="owu_versions">Version history</string>
+    <string name="owu_current_version">Current</string>
+    <string name="owu_compare_to">Compare to</string>
+    <string name="owu_use_version">Use this version</string>
+    <string name="owu_binary_file">Binary file; upload a file to replace it.</string>
+    <string name="owu_file_path">Relative file path</string>
+    <string name="owu_upload_file">Upload file</string>
+    <string name="owu_rename_file">Rename / move</string>
+    <string name="owu_package_import">Import package</string>
+    <string name="owu_package_export">Export package</string>
+    <string name="owu_install_url">Install from URL</string>
+    <string name="owu_load_resource">Load</string>
+    <string name="owu_skip_resource">Skip</string>
+    <string name="owu_replace_resource">Replace</string>
+    <string name="owu_import_conflict">Already exists. Choose replace or change the ID and name.</string>
+    <string name="owu_import_saved">Saved</string>
+    <string name="owu_global_function">Apply globally</string>
+    <string name="owu_connectors">MCP and OpenAPI connections</string>
+    <string name="owu_connection_tools">List tools</string>
+    <string name="owu_connection_path">OpenAPI schema path</string>
+    <string name="owu_auth_type">Authentication type</string>
+    <string name="owu_connection_options">Headers, permissions and options (JSON)</string>
+    <string name="owu_check_connection">Check connection</string>
+    <string name="owu_open_app">Open App</string>
+    <string name="owu_app_open_link">Open link</string>
+    <string name="owu_app_message">Message from App</string>
+    <string name="owu_app_fill_input">Add to input</string>
+    <string name="owu_connectors_desc">Server tools and connections</string>
+</resources>

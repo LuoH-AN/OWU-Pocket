@@ -6,7 +6,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Add
+import com.newoether.agora.owu.OwuSavedAccount
+import androidx.compose.foundation.clickable
+import android.util.Base64
 import androidx.compose.material3.*
 import com.newoether.agora.ui.motion.MotionAwareCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.runtime.*
@@ -45,7 +56,18 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
     val scope = rememberCoroutineScope()
     val token = viewModel.openWebUi.api?.token
     val message = error ?: connectionError
-    val actionLabel = stringResource(if (account == null) R.string.owu_browser_login else R.string.owu_refresh)
+    var editingAddress by remember { mutableStateOf(false) }
+    var nativeLogin by remember { mutableStateOf(false) }
+    var securityOpen by remember { mutableStateOf(false) }
+    var logout by remember { mutableStateOf(false) }
+    var remove by remember { mutableStateOf<OwuSavedAccount?>(null) }
+    val savedAccounts by viewModel.openWebUi.savedAccounts.collectAsState()
+    fun run(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = null
+        scope.launch { try { action() } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message } finally { busy = false } }
+    }
     val action: () -> Unit = {
         busy = true
         error = null
@@ -60,67 +82,79 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
             finally { busy = false }
         }
     }
+    if (editingAddress) PromptEditDialog(title = stringResource(R.string.owu_connection_address),
+        initialPrompt = address, singleLine = true, onDismiss = { editingAddress = false }, onSave = {
+            address = it.trim()
+        })
     CollapsingSettingsScaffold(title = "OpenWebUI", onBack = onBack) {
         SettingsGroupColumn {
-            SettingsGroup(title = stringResource(R.string.owu_connection_address), items = listOf {
-                SettingsIconContent(Icons.Rounded.Link) {
-                    OutlinedTextField(
-                        address,
-                        { address = it; error = null },
-                        enabled = !busy,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.owu_connection_address)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    message?.takeIf(String::isNotBlank)?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(enabled = !busy && address.isNotBlank(), onClick = action) {
-                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Text(actionLabel)
-                        }
-                    }
-                }
+            SettingsGroup(title = "", items = listOf {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_connection_address)) },
+                    supportingContent = { Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { Icon(Icons.Rounded.Link, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingContent = { IconButton(enabled = !busy, onClick = { editingAddress = true }) {
+                        Icon(Icons.Rounded.Edit, stringResource(R.string.provider_edit))
+                    } }, modifier = Modifier.clickable(enabled = !busy) { editingAddress = true })
             })
-            SettingsGroup(title = stringResource(R.string.owu_profile), items = listOf {
-                if (account == null) {
-                    SettingsItem(
-                        headlineContent = { Text(stringResource(R.string.provider_account_signed_out)) },
-                        leadingContent = { OwuAvatar(null, null, 64.dp) },
-                    )
-                } else {
-                    account?.let { profile -> OwuProfileCard(profile, token) }
-                }
-            })
-            account?.let { profile ->
-                SettingsGroup(title = stringResource(R.string.provider_account_info), items = listOf(
-                    {
-                        OwuInfoItem(stringResource(R.string.owu_server), profile.server, Icons.Rounded.Link)
-                    },
-                    {
-                        OwuInfoItem(stringResource(R.string.owu_connection_status), stringResource(R.string.owu_connected), Icons.Rounded.AccountCircle)
-                    },
-                    {
-                        OwuInfoItem(stringResource(R.string.owu_role), roleLabel(profile.role), Icons.Rounded.AccountCircle)
-                    },
-                    {
-                        OwuInfoItem(stringResource(R.string.owu_status), statusText(profile), Icons.Rounded.AccountCircle)
-                    },
-                    {
-                        OwuInfoItem(stringResource(R.string.owu_bio), profile.bio, Icons.Rounded.AccountCircle)
-                    },
-                ))
-            }
+            val profile = account
+            SettingsGroup(title = stringResource(R.string.owu_sign_in), items = listOf({
+                SettingsItem(headlineContent = { Text(stringResource(if (profile == null) R.string.owu_sign_in else R.string.owu_add_account)) },
+                    leadingContent = { Icon(Icons.Rounded.Login, null) }, modifier = Modifier.clickable(enabled = !busy) { nativeLogin = true })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_browser_login)) },
+                    leadingContent = { Icon(Icons.Rounded.Link, null) }, modifier = Modifier.clickable(enabled = !busy, onClick = action))
+            }))
+            if (profile != null) OwuAccountActions(viewModel, profileContent = { OwuProfileCard(profile, token) })
+            if (profile != null) SettingsGroup(title = stringResource(R.string.owu_account_security), items = listOf({
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_account_security)) },
+                    leadingContent = { Icon(Icons.Rounded.Security, null) }, modifier = Modifier.clickable(enabled = !busy) { securityOpen = true })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_sign_out)) },
+                    leadingContent = { Icon(Icons.Rounded.Logout, null) }, modifier = Modifier.clickable(enabled = !busy) { logout = true })
+            }))
+            if (savedAccounts.isNotEmpty()) SettingsGroup(title = stringResource(R.string.owu_saved_accounts), items = savedAccounts.map { saved -> {
+                val current = saved.id == profile?.id && saved.server == profile?.server
+                SettingsItem(headlineContent = { Text(saved.name.ifBlank { saved.email }) },
+                    supportingContent = { Text(listOf(saved.email, saved.server).filter { it.isNotBlank() }.joinToString("\n"), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { RadioButton(current, null) }, trailingContent = {
+                        IconButton(enabled = !busy, onClick = { remove = saved }) { Icon(Icons.Rounded.Delete, stringResource(R.string.owu_forget_account)) }
+                    }, modifier = Modifier.clickable(enabled = !busy && !current) { run { viewModel.openWebUi.selectAccount(saved); address = saved.server; onConnected?.invoke() } })
+            } })
+            if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            message?.takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
+    if (nativeLogin) OwuNativeLogin(viewModel, address, dismiss = { nativeLogin = false }, connected = {
+        nativeLogin = false; onConnected?.invoke()
+    })
+    if (securityOpen) OwuAccountSecurity(viewModel) { securityOpen = false }
+    if (logout || remove != null) AlertDialog(onDismissRequest = { if (!busy) { logout = false; remove = null } },
+        title = { Text(stringResource(if (logout) R.string.owu_sign_out else R.string.owu_forget_account)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.owu_logout_help))
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } }, confirmButton = { TextButton(enabled = !busy, onClick = { run {
+            val saved = remove
+            try { if (saved != null) viewModel.openWebUi.forgetAccount(saved) else viewModel.openWebUi.logoutAccount() }
+            finally { logout = false; remove = null }
+        } }) { Text(stringResource(if (logout) R.string.owu_sign_out else R.string.owu_forget_account)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { logout = false; remove = null }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
 private fun OwuProfileCard(account: OwuAccount, token: String?) {
     Column(Modifier.fillMaxWidth()) {
+        val banner = account.profile["profile_banner_image_url"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty().takeIf { it != "null" }
+        if (!banner.isNullOrBlank()) {
+            val context = LocalContext.current
+            val source = if (banner.startsWith("http")) banner else account.server.trimEnd('/') + "/" + banner.trimStart('/')
+            val request = remember(source, token) { ImageRequest.Builder(context).data(source).apply {
+                if (!token.isNullOrBlank() && isServerImage(account, source)) addHeader("Authorization", "Bearer $token")
+            }.build() }
+            SubcomposeAsyncImage(request, contentDescription = stringResource(R.string.owu_account_banner),
+                modifier = Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Crop)
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -145,6 +179,10 @@ private fun OwuProfileCard(account: OwuAccount, token: String?) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                statusText(account).takeIf(String::isNotBlank)?.let { status ->
+                    Text(status, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
@@ -158,29 +196,11 @@ private fun OwuProfileCard(account: OwuAccount, token: String?) {
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
-                    val status = statusText(account)
-                    if (status != "—") {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            status,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+
                 }
             }
         }
-        if (account.bio.isNotBlank()) {
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Text(
-                account.bio,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+
     }
 }
 
@@ -203,18 +223,21 @@ private fun OwuInfoItem(label: String, value: String, icon: androidx.compose.ui.
 @Composable
 private fun OwuAvatar(account: OwuAccount?, token: String?, size: Dp) {
     val context = LocalContext.current
+    var useProfileImage by remember(account?.id, account?.avatar) { mutableStateOf(false) }
     val initial = account?.name?.trim()?.firstOrNull()?.uppercaseChar()?.toString()
     Box(
         modifier = Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        if (account == null || account.avatar.isBlank()) {
+        if (account == null) {
             OwuAvatarFallback(initial)
             return@Box
         }
-        val source = remember(account.server, account.avatar) { resolveAvatarUrl(account) }
+        val profileImage = OwuEndpoint.parse(account.server).url("api/v1/users/${account.id}/profile/image")
+        val source = remember(account.server, account.avatar, useProfileImage) { if (useProfileImage) profileImage else resolveAvatarUrl(account) }
         val request = remember(account, token, source) {
-            ImageRequest.Builder(context).data(source).apply {
+            ImageRequest.Builder(context).data(if (source.startsWith("data:"))
+                runCatching { Base64.decode(source.substringAfter(","), Base64.DEFAULT) }.getOrNull() ?: source else source).apply {
                 if (!token.isNullOrBlank() && isServerImage(account, source)) {
                     addHeader("Authorization", "Bearer $token")
                 }
@@ -226,7 +249,10 @@ private fun OwuAvatar(account: OwuAccount?, token: String?, size: Dp) {
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
             loading = { OwuAvatarFallback(initial) },
-            error = { OwuAvatarFallback(initial) },
+            error = {
+                LaunchedEffect(source) { if (!useProfileImage && source != profileImage) useProfileImage = true }
+                OwuAvatarFallback(initial)
+            },
         )
     }
 }
@@ -252,7 +278,8 @@ private fun OwuAvatarFallback(initial: String?) {
 
 private fun resolveAvatarUrl(account: OwuAccount): String {
     val avatar = account.avatar.trim()
-    if (avatar.isEmpty()) return ""
+    if (avatar.isEmpty() || avatar == "/user.png" || avatar == "user.png")
+        return OwuEndpoint.parse(account.server).url("api/v1/users/${account.id}/profile/image")
     if (avatar.startsWith("http://", true) || avatar.startsWith("https://", true) || avatar.startsWith("data:", true)) {
         return avatar
     }
@@ -277,4 +304,4 @@ private fun roleLabel(role: String): String = when (role.trim().lowercase()) {
 
 @Composable
 private fun statusText(account: OwuAccount): String =
-    listOf(account.statusEmoji, account.statusMessage).filter { it.isNotBlank() }.joinToString("").ifBlank { "—" }
+    listOf(account.statusEmoji, account.statusMessage).filter { it.isNotBlank() }.joinToString(" ")

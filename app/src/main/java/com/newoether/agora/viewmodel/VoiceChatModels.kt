@@ -54,6 +54,8 @@ data class VoiceChatUiState(
     val screenPreview: Bitmap? = null,
     val boundOwnerId: String? = null,
     val turnDetail: VoiceTurnDetail? = null,
+    val subtitle: String = "",
+    val subtitleFromUser: Boolean = false,
 ) {
     val isConnecting: Boolean get() = phase == VoiceChatPhase.CONNECTING
     val isActive: Boolean get() = phase != VoiceChatPhase.IDLE && phase != VoiceChatPhase.CONNECTING
@@ -191,6 +193,7 @@ internal suspend fun transcribeVoiceUtterance(
     pcm16Le: ByteArray,
     floatSamples: FloatArray,
 ): String = when (sttConfig.type) {
+    SpeechEngineType.OPENWEBUI -> speechInput.openWebUiAudio.transcribe(sttConfig, encodeWav(pcm16Le))
     SpeechEngineType.CLOUD -> {
         val wav = withContext(Dispatchers.Default) { encodeWav(pcm16Le) }
         CloudSpeechTranscriber.transcribe(sttConfig, wav).trim()

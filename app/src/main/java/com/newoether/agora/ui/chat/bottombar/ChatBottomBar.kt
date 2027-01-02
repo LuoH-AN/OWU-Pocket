@@ -1,6 +1,7 @@
 package com.newoether.agora.ui.chat.bottombar
 
 import android.net.Uri
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
@@ -92,6 +93,10 @@ internal fun ChatBottomBar(
     isSwitching: Boolean = false,
     enabledModels: Set<String>,
     selectedModel: String,
+    selectedAnswerModels: List<String> = listOf(selectedModel),
+    multipleModelSelection: Boolean = false,
+    modelSelectionBusy: Boolean = false,
+    modelSelectionError: String? = null,
     modelAliases: Map<String, String> = emptyMap(),
     modelProviderNames: Map<String, Boolean> = emptyMap(),
     customProviders: List<CustomProviderConfig> = emptyList(),
@@ -152,6 +157,8 @@ internal fun ChatBottomBar(
     compactDefaultPrompt: String = "",
     compactDefaultRetainCount: Int = 6,
     contextEstimatedTokens: Int = 0,
+    contextEstimated: Boolean = true,
+    contextShowBreakdown: Boolean = true,
     contextTokenBudget: Int = ContextBudget.DEFAULT_TOKENS,
     contextCompactThresholdPercent: Int = 90,
     contextCompactEnabled: Boolean = true,
@@ -227,7 +234,10 @@ internal fun ChatBottomBar(
     fun importUris(ownerId: String, uris: List<Uri>, forcedType: String? = null, emitSuccessHaptic: Boolean = true) {
         ingress.importUris(ownerId, uris, forcedType, emitSuccessHaptic)
     }
-    val clipboardImageReceiver = remember(context, composerOwnerId, composer) {
+    val owuPreferences = com.newoether.agora.ui.chat.LocalOwuUiPreferences.current
+    val largeTextAsFile = com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "largeTextAsFile", false)
+    val queueAllowed = com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "enableMessageQueue", true)
+    val clipboardImageReceiver = remember(context, composerOwnerId, composer, largeTextAsFile) {
         object : ReceiveContentListener {
             override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
                 val imageUris = mutableListOf<Uri>()
@@ -236,7 +246,7 @@ internal fun ChatBottomBar(
                 val advertisesImages = transferableContent.hasMediaType(MediaType.Image)
                 val remaining = transferableContent.consume { item ->
                     val text = item.text?.toString()
-                    if (sandboxPaste && text != null &&
+                    if ((sandboxPaste || largeTextAsFile) && text != null &&
                         text.length >= com.newoether.agora.util.SANDBOX_PASTE_MIN_CHARS
                     ) {
                         pastedTexts += text
@@ -308,9 +318,35 @@ internal fun ChatBottomBar(
         onExpand = onExpand,
         onCollapse = onCollapse,
         modifier = modifier,
-        inputModifier = Modifier.contentReceiver(clipboardImageReceiver),
+        inputModifier = Modifier.contentReceiver(clipboardImageReceiver).onPreviewKeyEvent { event ->
+            if (event.key != Key.Enter || event.isShiftPressed || event.type != KeyEventType.KeyDown) false
+            else {
+                val ctrl = com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "ctrlEnterToSend", false)
+                if (event.isCtrlPressed != ctrl) false else {
+                    if (composerSnapshot.loaded && isModelValid && deliveryReady && !isSwitching && !isStopping &&
+                        !submission.isFrozen && (!isLoading || queueAllowed) && textFieldState.text.isNotBlank())
+                        submissionController.submit(ownerId = composerOwnerId, text = textFieldState.text.toString(),
+                            attachmentIds = composerSnapshot.attachments.map { it.localId })
+                    true
+                }
+            }
+        },
         scrollState = scrollState,
         statusContent = {
+            if (com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "showFormattingToolbar", false))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("B" to "**", "I" to "*", "</>" to "`").forEach { (label, marker) ->
+                        TextButton(enabled = !submission.isFrozen && !isSwitching, onClick = {
+                            textFieldState.edit {
+                                val start = selection.min; val end = selection.max
+                                val chosen = toString().substring(start, end)
+                                replace(start, end, marker + chosen + marker)
+                                selection = androidx.compose.ui.text.TextRange(start + marker.length, end + marker.length)
+                            }
+                            focusRequester.requestFocus()
+                        }) { Text(label) }
+                    }
+                }
             ComposerStatusColumn(
                 queuedSends = queuedSends,
                 onRemoveQueuedSend = onRemoveQueuedSend,
@@ -353,6 +389,8 @@ internal fun ChatBottomBar(
                 )
                 val capabilityControlsEnabled = !lowContextModeEnabled
                 val displayText = when {
+                    multipleModelSelection && selectedAnswerModels.isNotEmpty() -> modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames)) +
+                        if (selectedAnswerModels.size > 1) " +${selectedAnswerModels.size - 1}" else ""
                     isModelValid -> modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames))
                     enabledModels.isNotEmpty() -> stringResource(R.string.select_model)
                     else -> stringResource(R.string.no_model_selected)
@@ -374,6 +412,13 @@ internal fun ChatBottomBar(
                         }
                     },
                 ) {
+                    if (multipleModelSelection) {
+                        if (selectedAnswerModels.any { it !in enabledModels }) Text(stringResource(R.string.owu_selected_models_unavailable),
+                            color = MaterialTheme.colorScheme.error, modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp))
+                        if (modelSelectionBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        modelSelectionError?.let { Text(it, color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp)) }
+                    }
                     if (enabledModels.isEmpty()) {
                         AgoraDropdownMenuItem(
                             text = { Text(stringResource(R.string.models_no_models)) },
@@ -412,12 +457,16 @@ internal fun ChatBottomBar(
                         sortedModels.forEach { model ->
                             ComposerModelMenuItem(
                                 displayText = modelDisplayName(model, modelAliases, customProviders, modelProviderNameShown(model, modelProviderNames)),
-                                selected = model == selectedModel,
+                                selected = if (multipleModelSelection) model in selectedAnswerModels else model == selectedModel,
+                                multiple = multipleModelSelection,
+                                enabled = !modelSelectionBusy && (!multipleModelSelection || !isLoading),
                                 onClick = {
                                     haptics.selection()
                                     onModelSelect(model)
-                                    activeMenu = null
-                                    lastModelDismissTime = 0L
+                                    if (!multipleModelSelection) {
+                                        activeMenu = null
+                                        lastModelDismissTime = 0L
+                                    }
                                 }
                             )
                         }
@@ -426,6 +475,8 @@ internal fun ChatBottomBar(
 
                 ComposerContextIndicator(
                     estimatedTokens = contextEstimatedTokens,
+                    estimated = contextEstimated,
+                    showBreakdown = contextShowBreakdown,
                     tokenBudget = contextTokenBudget,
                     compactThresholdPercent = contextCompactThresholdPercent,
                     compactEnabled = contextCompactEnabled,
@@ -528,6 +579,7 @@ internal fun ChatBottomBar(
                 isSwitching = isSwitching,
                 isStopping = isStopping,
                 isModelValid = isModelValid && deliveryReady,
+                queueAllowed = queueAllowed,
                 hasQueuedSends = queuedSends.isNotEmpty(),
                 onSendQueued = onSendQueuedNow,
                 onStopGeneration = onStopGeneration,

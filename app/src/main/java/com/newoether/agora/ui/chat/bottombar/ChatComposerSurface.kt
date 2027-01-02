@@ -45,6 +45,7 @@ internal fun ChatComposerSurface(
     voiceChatTrailing: @Composable () -> Unit = {},
     voiceChatCapsule: @Composable () -> Unit = {},
     voiceChatDebugLabel: String? = null,
+    voiceChatSubtitle: String? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -195,18 +196,21 @@ internal fun ChatComposerSurface(
                         }
                     }
 
-                    // Gated by BuildConfig.VOICE_DEBUG_LABEL: show the live VoiceChatPhase just
-                    // above the capsule so state-machine transitions can be followed by eye.
-                    if (!voiceChatDebugLabel.isNullOrBlank()) {
-                        Text(
-                            text = voiceChatDebugLabel,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .offset(y = -(capsuleHeight + 2.dp))
-                                .zIndex(3f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (!voiceChatSubtitle.isNullOrBlank() || !voiceChatDebugLabel.isNullOrBlank()) {
+                        Column(Modifier.align(Alignment.BottomCenter).offset(y = -(capsuleHeight + 8.dp))
+                            .padding(horizontal = 24.dp).widthIn(max = 480.dp).zIndex(3f),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (!voiceChatDebugLabel.isNullOrBlank()) Text(voiceChatDebugLabel,
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!voiceChatSubtitle.isNullOrBlank()) Surface(
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Text(voiceChatSubtitle, Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium, maxLines = 3,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                        }
                     }
 
                     Surface(

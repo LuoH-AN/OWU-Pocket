@@ -307,6 +307,7 @@ internal fun ChatAdvancedSettingsDialog(
     val conversationSettings by viewModel.settings.conversationSettings.collectAsState()
     val pendingConversationSettings by viewModel.pendingConversationSettings.collectAsState()
     val maxContextWindow by viewModel.settings.maxContextWindow.collectAsState()
+    val contextFollowServer by viewModel.settings.contextFollowServer.collectAsState()
     val defaultTemperature by viewModel.settings.defaultTemperature.collectAsState()
     val defaultMaxTokens by viewModel.settings.defaultMaxTokens.collectAsState()
     val defaultTopP by viewModel.settings.defaultTopP.collectAsState()
@@ -320,24 +321,35 @@ internal fun ChatAdvancedSettingsDialog(
         currentId?.let(conversationSettings::get) ?: ConversationSettings()
     }
     val defaults = ConversationSettings(
-        contextWindow = maxContextWindow,
+        contextWindow = maxContextWindow, contextFollowServer = contextFollowServer,
         temperature = defaultTemperature,
         maxTokens = defaultMaxTokens,
         topP = defaultTopP,
         frequencyPenalty = defaultFrequencyPenalty,
         presencePenalty = defaultPresencePenalty
     )
+    val account by viewModel.openWebUi.account.collectAsState()
+    val pending by viewModel.openWebUi.autosave.pending.collectAsState()
+    val errors by viewModel.openWebUi.autosave.errors.collectAsState()
+    val percent by viewModel.settings.contextCompactThresholdPercent.collectAsState()
+    val saveKey = viewModel.openWebUi.autosave.key(currentId, "generation")
+    androidx.compose.runtime.key(currentId, account?.id, account?.server) {
     AdvancedSettingsDialog(
         overrides = overrides,
+        saving = saveKey in pending,
+        saveError = errors[saveKey],
         globalDefaults = defaults,
         onSave = { settings ->
-            if (validGenerationParameters(settings)) {
-                viewModel.updateConversationSettings(currentId) { it.withGenerationParameters(settings) }
-                onDismiss()
+            if (validGenerationParameters(settings) && account?.id == viewModel.openWebUi.account.value?.id && account?.server == viewModel.openWebUi.account.value?.server) {
+                viewModel.openWebUi.autosave.submit(currentId, "generation", { viewModel.emitSnackbar(it) }) {
+                    viewModel.openWebUi.autosave.generation(currentId, settings, defaults, percent)
+                    viewModel.updateConversationSettings(currentId) { it.withGenerationParameters(settings) }
+                }
             }
         },
         onDismiss = onDismiss
     )
+    }
 }
 
 /**

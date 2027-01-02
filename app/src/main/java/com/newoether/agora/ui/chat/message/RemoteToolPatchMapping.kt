@@ -50,11 +50,9 @@ internal fun remotePatchBody(patch: String): ToolDetailBody.Edit? {
 internal fun remoteFileChanges(changes: JsonArray): ToolDetailBody.Edit? {
     val files = changes.map { value ->
         val change = value as? JsonObject ?: return null
-        if (change.keys.any { it !in setOf("path", "kind", "diff", "move_path") }) return null
         val path = change.remoteString("path")?.takeIf(String::isNotBlank) ?: return null
         val nativeKind = change["kind"]
         val kindObject = nativeKind as? JsonObject
-        if (kindObject?.keys?.any { it !in setOf("type", "move_path") } == true) return null
         val operation = when (kindObject?.remoteString("type")
             ?: (nativeKind as? JsonPrimitive)?.takeIf { it.isString }?.content) {
             "add" -> ToolDetailEditOperation.ADD

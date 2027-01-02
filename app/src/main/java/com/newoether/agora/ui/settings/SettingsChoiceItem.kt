@@ -36,7 +36,7 @@ internal fun SettingsChoiceItem(
     var expanded by remember { mutableStateOf(false) }
     SettingsItem(
         headlineContent = { Text(stringResource(titleRes)) },
-        supportingContent = { Text(supporting ?: stringResource(descRes)) },
+        supportingContent = supporting?.let { value -> { Text(value) } },
         leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
         trailingContent = {
             Box {

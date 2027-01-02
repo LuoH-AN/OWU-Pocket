@@ -59,7 +59,9 @@ internal fun ToolSummaryText(
     presentation: ToolPresentation,
     streaming: Boolean,
 ) {
-    val summary = toolSummary(presentation)
+    val status = currentResources().remoteEventStatus(presentation)
+    val subject = presentation.subject?.takeIf(String::isNotBlank)
+    val summary = subject?.let { "$it · $status" } ?: toolSummary(presentation)
     val transition = updateTransition(
         targetState = presentation.state,
         label = "toolSummaryState",

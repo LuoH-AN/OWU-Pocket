@@ -7,7 +7,7 @@ import com.newoether.agora.model.MessageSegment
 /** Localization and fallback stay at the shared presentation boundary, after pure format parsing. */
 internal fun Resources.remoteToolDetailPresentation(segment: MessageSegment): ToolDetailPresentation {
     val native = ToolPresentationResolver.resolve(segment)
-    val mapped = mapRemoteToolDetail(segment.remoteToolSource, segment.toolName, segment.toolArgs,
+    val mapped = mapRemoteToolDetail(segment.remoteToolSource, normalizedRemoteToolName(segment.toolName.orEmpty()), segment.toolArgs,
         segment.toolResult ?: segment.toolProgress, segment.toolState)
     val body = mapped?.body
     val localized = when (body) {
@@ -24,9 +24,12 @@ internal fun Resources.remoteToolDetailPresentation(segment: MessageSegment): To
             })) },
         )
         is ToolDetailBody.Shell -> body.copy(
-            status = body.status.toIntOrNull()?.let { getString(R.string.tool_shell_detail_returned_code, it) }
-                ?: shellExecutionSummary(native),
-            device = segment.toolTarget?.takeIf(String::isNotBlank) ?: getString(R.string.local_title),
+            status = if (remoteToolEventKind(remoteToolEventName(segment.toolName, segment.toolArgs)) != null) remoteEventStatus(native)
+                else body.status.toIntOrNull()?.let { getString(R.string.tool_shell_detail_returned_code, it) }
+                    ?: shellExecutionSummary(native),
+            device = segment.toolTarget?.takeIf(String::isNotBlank)
+                ?: if (remoteToolEventKind(remoteToolEventName(segment.toolName, segment.toolArgs)) != null) "Codex"
+                else if (segment.remoteToolSource == "open_web_ui") "OpenWebUI" else getString(R.string.local_title),
             output = body.output ?: getString(R.string.tool_no_output).takeUnless { native.isActive },
         )
         is ToolDetailBody.Paths -> body.takeIf { it.values.isNotEmpty() }
@@ -38,10 +41,15 @@ internal fun Resources.remoteToolDetailPresentation(segment: MessageSegment): To
         else -> body
     }
     return if (mapped != null && localized != null) mapped.copy(body = localized,
-        argumentsLabel = getString(R.string.arguments_label), resultLabel = getString(R.string.result_label))
+        argumentsLabel = getString(if (remoteToolEventKind(remoteToolEventName(segment.toolName, segment.toolArgs)) == ToolKind.SHELL_EXECUTE)
+            R.string.owu_tool_command else R.string.arguments_label),
+        resultLabel = getString(if (remoteToolEventKind(remoteToolEventName(segment.toolName, segment.toolArgs)) == ToolKind.SHELL_EXECUTE)
+            R.string.owu_tool_output else R.string.result_label))
     else ToolDetailPresentation(ToolKind.UNKNOWN, segment.toolArgs,
         getString(R.string.arguments_label), getString(R.string.result_label), null,
-        (segment.toolResult ?: segment.toolProgress)?.let { ToolDetailBody.JsonContent(listOf(it)) }
+        (segment.toolResult ?: segment.toolProgress)?.takeIf {
+            remoteToolEventName(segment.toolName, segment.toolArgs) == null
+        }?.let { ToolDetailBody.JsonContent(listOf(it)) }
             ?: when (native.state) {
                 ToolPresentationState.FAILED -> ToolDetailBody.Failed(toolSummary(native), null)
                 ToolPresentationState.STOPPED -> ToolDetailBody.Stopped(stoppedToolSummary(native))

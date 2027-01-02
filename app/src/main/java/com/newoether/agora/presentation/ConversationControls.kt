@@ -41,6 +41,7 @@ internal val advancedMaxTokensPresets = intArrayOf(256, 512, 1024, 2048, 4096, 8
 /** Applies only the editor's six fields to the current settings, not its opening tool snapshot. */
 internal fun ConversationSettings.withGenerationParameters(draft: ConversationSettings) = copy(
     contextWindow = draft.contextWindow?.let(ContextBudget::normalize),
+    contextFollowServer = draft.contextFollowServer,
     temperature = draft.temperature,
     maxTokens = draft.maxTokens,
     topP = draft.topP,

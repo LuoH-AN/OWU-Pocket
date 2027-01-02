@@ -1,222 +1,122 @@
 package com.newoether.agora.ui.settings
 
-import com.newoether.agora.ui.components.DialogWindowEdgeToEdge
-
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
-import com.newoether.agora.data.DefaultSystemPrompt
-import com.newoether.agora.data.PromptTemplateItem
-import com.newoether.agora.data.SystemPromptEntry
-import com.newoether.agora.ui.motion.LocalAgoraMotionPolicy
-import com.newoether.agora.ui.motion.MotionAwareModalBottomSheet as ModalBottomSheet
-import com.newoether.agora.viewmodel.ChatViewModel
-import kotlinx.coroutines.launch
-import java.util.UUID
+import com.newoether.agora.data.*
+import com.newoether.agora.owu.*
 import com.newoether.agora.ui.components.AgoraDropdownMenu
 import com.newoether.agora.ui.components.AgoraDropdownMenuItem
-import com.newoether.agora.ui.components.sheetOptionClickable
+import com.newoether.agora.viewmodel.ChatViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
 
-private const val DUPLICATE_TITLE_TOKEN = "__AGORA_PROMPT_TITLE__"
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
-    val systemPrompts by viewModel.settings.systemPrompts.collectAsState()
-    val activeSystemPromptId by viewModel.settings.activeSystemPromptId.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
-    var editingEntry by remember { mutableStateOf<SystemPromptEntry?>(null) }
-    var showDeletePromptConfirm by remember { mutableStateOf<SystemPromptEntry?>(null) }
-    var showTemplatePicker by remember { mutableStateOf(false) }
-    var templateActionInFlight by remember { mutableStateOf(false) }
-    var templateActionGeneration by remember { mutableIntStateOf(0) }
+    val account by viewModel.openWebUi.account.collectAsState()
+    val prompts by viewModel.settings.systemPrompts.collectAsState()
+    val active by viewModel.settings.activeSystemPromptId.collectAsState()
+    val syncError by viewModel.openWebUi.libraryError.collectAsState()
     val context = LocalContext.current
+    var editor by remember(account) { mutableStateOf<SystemPromptEntry?>(null) }
+    var deletion by remember { mutableStateOf<SystemPromptEntry?>(null) }
+    var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val motionPolicy = LocalAgoraMotionPolicy.current
-    val templateSheetState = rememberModalBottomSheetState()
-    val duplicateTitleTemplate = stringResource(
-        R.string.prompts_duplicate_title,
-        DUPLICATE_TITLE_TOKEN,
-    )
-
-    // Start the destination transition and sheet dismissal from the same tap. Keep the sheet
-    // composed until its hide animation completes so neither surface pops out mid-transition.
-    val pickTemplate: (SystemPromptEntry) -> Unit = { entry ->
-        if (!templateActionInFlight) {
-            templateActionInFlight = true
-            val actionGeneration = ++templateActionGeneration
-            editingEntry = entry
-            if (motionPolicy.allowSpatialTransitions) {
-                scope.launch {
-                    try {
-                        templateSheetState.hide()
-                    } finally {
-                        if (templateActionGeneration == actionGeneration) {
-                            showTemplatePicker = false
-                            templateActionInFlight = false
-                        }
-                    }
-                }
-            } else {
-                showTemplatePicker = false
-                templateActionInFlight = false
-            }
+    val duplicateTitle = stringResource(R.string.prompts_duplicate_title, "__TITLE__")
+    fun run(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { action() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { viewModel.emitSnackbar(failure.message ?: failure.toString()) }
+            finally { busy = false }
         }
     }
-
-    BackHandler(enabled = editingEntry != null) {
-        editingEntry = null
+    val importedCommands = remember(account?.server, account?.id) { mutableSetOf<String>() }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) run {
+            val source = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(uri)).use {
+                val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
+                while (true) { val n = it.read(buffer); if (n < 0) break; require(output.size() + n <= 8 * 1024 * 1024) { "提示词文件不能超过 8 MiB" }; output.write(buffer, 0, n) }; val bytes = output.toByteArray(); require(bytes.size <= 8 * 1024 * 1024) { "提示词文件不能超过 8 MiB" }; String(bytes, Charsets.UTF_8)
+            } }
+            try { val count = viewModel.openWebUi.importPrompts(wireJson.parseToJsonElement(source), importedCommands); viewModel.emitSnackbar("已导入 $count 条提示词") }
+            finally { viewModel.openWebUi.refreshPrompts() }
+        }
     }
-
-    GuardedAnimatedContent(
-        targetState = editingEntry,
-        forward = editingEntry != null,
-        contentKey = { entry -> entry?.id },
-    ) { currentEntry ->
-        if (currentEntry != null) {
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) run {
+            val client = checkNotNull(viewModel.openWebUi.api); val rows = client.prompts()
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
+            withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(JsonArray(rows).toString().toByteArray(Charsets.UTF_8)) } }
+        }
+    }
+    LaunchedEffect(account?.server, account?.id) {
+        if (account != null) run { viewModel.openWebUi.refreshPrompts() }
+    }
+    LaunchedEffect(syncError) { syncError?.let { viewModel.emitSnackbar(it) } }
+    GuardedAnimatedContent(targetState = editor, forward = editor != null, contentKey = { it?.id }) { entry ->
+        if (entry != null) {
+            val raw = viewModel.openWebUi.promptRecords[entry.id]
+            var command by remember(entry.id) { mutableStateOf(raw?.string("command").orEmpty()) }
+            var tags by remember(entry.id) { mutableStateOf(raw?.array("tags")?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(", ").orEmpty()) }
+            var grants by remember(entry.id) { mutableStateOf(raw?.array("access_grants") ?: JsonArray(emptyList())) }
+            var variables by remember(entry.id) { mutableStateOf(raw?.obj("data")?.obj("agora_variables") ?: JsonObject(emptyMap())) }
+            var created by remember(entry.id) { mutableStateOf(raw != null) }
             SettingsSecondaryPane {
-                SystemPromptEditorPage(
-                    entry = currentEntry,
-                    onSave = { title, systemItems, userItems, assistantItems ->
-                        if (systemPrompts.any { it.id == currentEntry.id }) {
-                            viewModel.settings.updateSystemPrompt(
-                                currentEntry.id,
-                                title,
-                                systemItems,
-                                userItems,
-                                assistantItems,
-                            )
-                        } else {
-                            viewModel.settings.addSystemPrompt(
-                                title,
-                                systemItems,
-                                userItems,
-                                assistantItems,
-                            )
+                SystemPromptEditorPage(entry = entry, saveEnabled = !busy,
+                    onSave = { title, system, user, assistant ->
+                        val nextCommand = command; val nextTags = tags; val nextGrants = grants; val nextVariables = variables
+                        viewModel.openWebUi.autosave.submit(null, "prompt:${entry.id}", { viewModel.emitSnackbar(it) }) {
+                            viewModel.openWebUi.savePrompt(entry, title, system, user, assistant, nextCommand,
+                                nextTags.split(',', '，').map(String::trim).filter(String::isNotBlank), nextGrants, nextVariables)
+                            created = true
                         }
-                        editingEntry = null
-                    },
-                    onBack = { editingEntry = null },
-                    showDocFab = showDocFab,
-                )
+                    }, onBack = { editor = null }, showDocFab = false, directSave = created,
+                    changeKey = listOf(command, tags, grants, variables), extraContent = { content ->
+                        OwuSaveStatus(viewModel, "prompt:${entry.id}")
+                        OwuPromptMetadata(command, tags, grants, { command = it }, { tags = it }, { grants = it }, content, variables, { variables = it })
+                    })
             }
-        } else {
-            PromptList(
-                systemPrompts = systemPrompts,
-                activeSystemPromptId = activeSystemPromptId,
-                onSelectPrompt = { viewModel.settings.setActiveSystemPrompt(it) },
-                onEdit = { editingEntry = it },
-                onDuplicate = { entry ->
-                    val copyTitle = duplicateTitleTemplate.replace(
-                        DUPLICATE_TITLE_TOKEN,
-                        entry.title,
-                    )
-                    editingEntry = entry.duplicateAsDraft(copyTitle)
-                },
-                onAdd = {
-                    templateActionGeneration += 1
-                    templateActionInFlight = false
-                    showTemplatePicker = true
-                },
-                onDeleteRequest = { showDeletePromptConfirm = it },
-                onBack = onBack
-            )
-        }
+        } else PromptList(prompts, active,
+            onSelectPrompt = { viewModel.settings.setActiveSystemPrompt(it) },
+            onEdit = { if (!busy) editor = it },
+            onDuplicate = { if (!busy) editor = it.duplicateAsDraft(duplicateTitle.replace("__TITLE__", it.title)) },
+            onAdd = { if (!busy) editor = SystemPromptEntry(title = "") },
+            onDeleteRequest = { if (!busy) deletion = it }, onBack = onBack,
+            onRefresh = { run { viewModel.openWebUi.refreshPrompts() } },
+            onImport = { importer.launch("application/json") }, onExport = { exporter.launch("OpenWebUI-prompts.json") },
+            record = { viewModel.openWebUi.promptRecords[it.id] },
+            canEdit = viewModel.openWebUi::promptWritable)
     }
-
-    if (showTemplatePicker) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                templateActionGeneration += 1
-                templateActionInFlight = false
-                showTemplatePicker = false
-            },
-            sheetState = templateSheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ) {
-            DialogWindowEdgeToEdge()
-            Text(
-                text = stringResource(R.string.prompts_template_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            SettingsItem(
-                headlineContent = { Text(stringResource(R.string.prompts_template_blank), fontWeight = FontWeight.Medium) },
-                supportingContent = { Text(stringResource(R.string.prompts_template_blank_desc), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                leadingContent = {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                },
-                startPadding = SETTINGS_ITEM_SHEET_PADDING,
-                endPadding = SETTINGS_ITEM_SHEET_PADDING,
-                modifier = Modifier.fillMaxWidth().sheetOptionClickable(
-                    enabled = !templateActionInFlight,
-                ) {
-                    pickTemplate(SystemPromptEntry(title = ""))
-                }
-            )
-            SettingsItem(
-                headlineContent = { Text(stringResource(R.string.prompts_template_default), fontWeight = FontWeight.Medium) },
-                supportingContent = { Text(stringResource(R.string.prompts_template_default_desc), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                leadingContent = {
-                    Icon(Icons.Rounded.Psychology, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                },
-                startPadding = SETTINGS_ITEM_SHEET_PADDING,
-                endPadding = SETTINGS_ITEM_SHEET_PADDING,
-                modifier = Modifier.fillMaxWidth().sheetOptionClickable(
-                    enabled = !templateActionInFlight,
-                ) {
-                    pickTemplate(
-                        DefaultSystemPrompt.create(java.util.Locale.getDefault()).copy(title = ""),
-                    )
-                }
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-
-    showDeletePromptConfirm?.let { entry ->
-        AlertDialog(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            onDismissRequest = { showDeletePromptConfirm = null },
+    deletion?.let { entry ->
+        AlertDialog(containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            onDismissRequest = { if (!busy) deletion = null },
             title = { Text(stringResource(R.string.prompts_delete_title), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.prompts_delete_text, entry.title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.settings.deleteSystemPrompt(entry.id)
-                        showDeletePromptConfirm = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text(stringResource(R.string.provider_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { showDeletePromptConfirm = null }) { Text(stringResource(R.string.provider_cancel)) } }
-        )
+            confirmButton = { TextButton(enabled = !busy, onClick = { run {
+                viewModel.openWebUi.deletePrompt(entry); deletion = null
+            } }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.provider_delete)) } },
+            dismissButton = { TextButton(onClick = { deletion = null }, enabled = !busy) { Text(stringResource(R.string.provider_cancel)) } })
     }
 }
 
@@ -245,12 +145,31 @@ private fun PromptList(
     onDuplicate: (SystemPromptEntry) -> Unit,
     onAdd: () -> Unit,
     onDeleteRequest: (SystemPromptEntry) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    canEdit: (SystemPromptEntry) -> Boolean,
+    onImport: () -> Unit, onExport: () -> Unit,
+    record: (SystemPromptEntry) -> JsonObject?,
 ) {
     CollapsingSettingsScaffold(
         title = stringResource(R.string.prompts_title),
-        onBack = onBack
+        onBack = onBack,
+        actions = {
+            var menu by remember { mutableStateOf(false) }
+            IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, stringResource(R.string.prompts_add)) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                AgoraDropdownMenu(menu, { menu = false }) {
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_prompt_import)) }, onClick = { menu = false; onImport() })
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_prompt_export)) }, onClick = { menu = false; onExport() })
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.retry)) }, onClick = { menu = false; onRefresh() })
+                }
+            }
+        }
     ) {
+            var tag by remember { mutableStateOf<String?>(null) }
+            val allTags = systemPrompts.flatMap { record(it)?.array("tags").orEmpty().mapNotNull { (it as? JsonPrimitive)?.content } }.distinct()
+            if (allTags.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { allTags.forEach { item -> FilterChip(selected = tag == item, onClick = { tag = item.takeUnless { tag == item } }, label = { Text(item) }) } }
             val promptItems: List<@Composable () -> Unit> = buildList {
                 if (systemPrompts.isEmpty()) {
                     add {
@@ -262,7 +181,7 @@ private fun PromptList(
                         )
                     }
                 }
-                systemPrompts.forEach { entry ->
+                systemPrompts.filter { entry -> tag == null || record(entry)?.array("tags")?.contains(tag!!.j()) == true }.forEach { entry ->
                     add {
                         var showMenu by remember { mutableStateOf(false) }
                         SettingsItem(
@@ -272,7 +191,7 @@ private fun PromptList(
                                     .firstOrNull { it.value.isNotBlank() }
                                     ?.value
                                     ?: entry.content
-                                val text = preview.ifBlank { stringResource(R.string.prompts_empty_preview) }
+                                val text = record(entry)?.string("command")?.takeIf(String::isNotBlank)?.let { "/$it · $preview" } ?: preview.ifBlank { stringResource(R.string.prompts_empty_preview) }
                                 Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             leadingContent = {
@@ -280,18 +199,18 @@ private fun PromptList(
                             },
                             trailingContent = {
                                 Box {
-                                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(24.dp)) {
+                                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), modifier = Modifier.size(18.dp))
                                     }
                                     AgoraDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 16.dp) {
-                                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { showMenu = false; onEdit(entry) })
+                                        if (canEdit(entry)) AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { showMenu = false; onEdit(entry) })
                                         AgoraDropdownMenuItem(text = { Text(stringResource(R.string.prompts_duplicate)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.scale(0.9f)) }, onClick = { showMenu = false; onDuplicate(entry) })
-                                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_delete), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { showMenu = false; onDeleteRequest(entry) })
+                                        if (canEdit(entry)) AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_delete), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { showMenu = false; onDeleteRequest(entry) })
                                     }
                                 }
                             },
                             leadingSpacing = 16.dp,
-                            modifier = Modifier.clickable { onSelectPrompt(entry.id) }.padding(start = 8.dp)
+                            modifier = Modifier.clickable { onSelectPrompt(entry.id) }
                         )
                     }
                 }

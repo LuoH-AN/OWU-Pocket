@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?><resources>
     <string name="app_name">OpenWebUI</string>
-    <string name="agora_responded">Open Web UI đã phản hồi</string>
+    <string name="agora_responded">OpenWebUI đã phản hồi</string>
 
     <!-- General -->
     <string name="back">Quay lại</string>
@@ -14,9 +14,9 @@
     <string name="video_playback_failed">Không thể phát video này. Tệp có thể bị thiếu hoặc hỏng.</string>
     <string name="audio_playback_failed">Không thể phát âm thanh này. Tệp có thể bị thiếu hoặc hỏng.</string>
     <string name="total_tokens">Tổng cộng: %1$d token</string>
-    <string name="welcome_to_agora">Chào mừng đến với Open Web UI.</string>
+    <string name="welcome_to_agora">Chào mừng đến với OpenWebUI.</string>
     <string name="database_incompatible">Cơ sở dữ liệu không tương thích</string>
-    <string name="database_incompatible_desc">Cơ sở dữ liệu không tương thích với phiên bản Open Web UI này. Vui lòng xóa cơ sở dữ liệu và khởi động lại ứng dụng.</string>
+    <string name="database_incompatible_desc">Cơ sở dữ liệu không tương thích với phiên bản OpenWebUI này. Vui lòng xóa cơ sở dữ liệu và khởi động lại ứng dụng.</string>
     <string name="quit">Thoát</string>
     <string name="clear_database">Xóa cơ sở dữ liệu</string>
     <string name="generate_title">Tạo tiêu đề</string>
@@ -104,10 +104,10 @@
     <string name="about_update_available">Có bản cập nhật: v%1$s</string>
     <string name="about_up_to_date">Bạn đang dùng phiên bản mới nhất (v%1$s)</string>
     <string name="about_checking">Đang kiểm tra…</string>
-    <string name="about_available_body">Đã có phiên bản mới của Open Web UI trên GitHub.</string>
+    <string name="about_available_body">Đã có phiên bản mới của OpenWebUI trên GitHub.</string>
     <string name="about_view_release">Xem bản phát hành</string>
     <string name="about_later">Để sau</string>
-    <string name="rating_title">Đánh giá Open Web UI</string>
+    <string name="rating_title">Đánh giá OpenWebUI</string>
     <string name="rating_star">%1$d sao</string>
     <string name="rating_your_name">Tên của bạn (tùy chọn)</string>
     <string name="rating_your_email">Email của bạn (tùy chọn)</string>
@@ -139,7 +139,7 @@
     <string name="auto_backup_missing_resources">Đã sao lưu xong, nhưng không thể sử dụng %1$d tài nguyên.</string>
     <string name="export_failed">Xuất thất bại: %1$s</string>
     <string name="import_preview_title">Nhập dữ liệu</string>
-    <string name="import_from">Xuất ngày %1$s\nTừ Open Web UI v%2$s</string>
+    <string name="import_from">Xuất ngày %1$s\nTừ OpenWebUI v%2$s</string>
     <string name="import_unsupported_backup_version">Định dạng sao lưu v%1$d không được hỗ trợ. Ứng dụng này hỗ trợ đến v%2$d.</string>
     <string name="import_strategy_merge">Gộp</string>
     <string name="import_strategy_replace">Thay thế</string>
@@ -205,7 +205,7 @@
     <string name="file_unknown_type">Loại tệp không xác định</string>
     <string name="file_unsupported_type">Loại tệp không được hỗ trợ: %1$s</string>
     <string name="file_too_large">Tệp quá lớn (tối đa 100 MiB)</string>
-    <string name="file_sandbox_required">Hãy cài đặt và bật Local Sandbox để đính kèm tệp này.</string>
+    <string name="file_sandbox_required">Hãy cài đặt và bật hộp cát cục bộ để đính kèm tệp này.</string>
     <string name="attachment_copy_failed_image">Không thể tải hình ảnh</string>
     <string name="attachment_copy_failed_file">Không thể tải tệp</string>
     <string name="pdf_render_failed">Hiển thị PDF thất bại</string>
@@ -235,7 +235,7 @@
     <string name="show_documentation_links_desc">Hiển thị nút tài liệu hướng dẫn trên các trang cài đặt</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Chào mừng đến với Open Web UI</string>
+    <string name="onboarding_welcome_title">Chào mừng đến với OpenWebUI</string>
     <string name="onboarding_welcome_desc">Một ứng dụng BYOK (Tự mang khóa của bạn) giúp bạn giành lại chủ quyền dữ liệu.</string>
     <string name="onboarding_byok_title">Tự mang khóa của bạn (BYOK)</string>
     <string name="onboarding_byok_desc">Thiết lập khóa API của bạn hoặc nhập mô hình GGUF để mở khóa tính năng suy luận ngay trên thiết bị.</string>
@@ -324,7 +324,7 @@
     <string name="shell_confirm_setting_desc">Hỏi trước khi trợ lý chạy lệnh hoặc ghi tệp, kể cả trong hộp cát Linux cục bộ</string>
     <string name="shell_confirm_detail_truncated">Bản xem trước đã rút gọn; toàn bộ nội dung sẽ được ghi.</string>
     <string name="shell_confirm_notification_channel">Phê duyệt lệnh</string>
-    <string name="shell_confirm_notification_desc">Yêu cầu cho phép hoặc từ chối lệnh từ xa khi Open Web UI chạy ngầm</string>
+    <string name="shell_confirm_notification_desc">Yêu cầu cho phép hoặc từ chối lệnh từ xa khi OpenWebUI chạy ngầm</string>
 
     <string name="ask_user_title">Trợ lý đang hỏi</string>
     <string name="ask_user_send">Gửi</string>
@@ -335,11 +335,11 @@
     <string name="interaction_expand">Mở rộng</string>
     <string name="ask_user_custom_answer">Trả lời bằng lời của bạn</string>
     <string name="ask_user_skip">Bỏ qua</string>
-    <string name="ask_user_notification_channel">Câu hỏi từ Open Web UI</string>
+    <string name="ask_user_notification_channel">Câu hỏi từ OpenWebUI</string>
     <string name="ask_user_notification_desc">Yêu cầu bạn trả lời câu hỏi của trợ lý khi màn hình trò chuyện không mở</string>
 
     <!-- Crash reporting -->
-    <string name="crash_title">Open Web UI đã thoát đột ngột</string>
+    <string name="crash_title">OpenWebUI đã thoát đột ngột</string>
     <string name="crash_message">Gửi báo cáo để giúp khắc phục sự cố này?</string>
     <string name="crash_submit">Gửi báo cáo</string>
     <string name="crash_dismiss">Không gửi</string>
@@ -427,14 +427,15 @@
     <string name="thinking_segment_display_card">Thẻ</string>
     <string name="thinking_segment_display_bottom_sheet">Bảng dưới</string>
     <string name="thinking_segments_title">Phân đoạn suy luận</string>
-    <string name="context_usage_messages">~%1$s / %2$s token</string>
+    <string name="context_usage_messages">~%1$s / %2$s token</string>
+
     <string name="context_part_system">Lời nhắc hệ thống</string>
     <string name="context_part_tools">Công cụ</string>
     <string name="context_part_messages">Tin nhắn</string>
     <string name="context_part_free">Còn trống</string>
     <string name="context_part_reserved">Dự trữ</string>
     <string name="context_part_used">Đã dùng</string>
-    <string name="ask_agora_action">Hỏi Open Web UI</string>
+    <string name="ask_agora_action">Hỏi OpenWebUI</string>
     <string name="context_compact_streaming">Đang thu gọn ngữ cảnh…</string>
     <string name="context_compact_error">Lỗi thu gọn</string>
     <string name="context_compact_stopped">Đã dừng thu gọn</string>
@@ -492,7 +493,7 @@
     <string name="developer_options_disable_confirm">Tắt</string>
     <string name="developer_options_clear_diagnostics">Xóa phiên chẩn đoán?</string>
     <string name="developer_options_clear_diagnostics_action">Xóa phiên chẩn đoán</string>
-    <string name="developer_options_export_share_title">Chia sẻ gói chẩn đoán Open Web UI</string>
+    <string name="developer_options_export_share_title">Chia sẻ gói chẩn đoán OpenWebUI</string>
     <string name="developer_options_export_failed">Không thể tạo gói chẩn đoán.</string>
     <string name="responses_api">Responses API</string>
     <string name="responses_api_desc">Dùng điểm cuối /responses của nhà cung cấp thay cho Chat Completions.</string>
@@ -735,7 +736,7 @@
     <string name="auto_backup_channel_description">Trạng thái sao lưu tự động</string>
     <string name="auto_backup_failed_title">Sao lưu tự động thất bại</string>
     <string name="foreground_generation_channel_name">Đang tạo</string>
-    <string name="foreground_generation_channel_description">Thông báo đang chạy trong khi Open Web UI tạo</string>
+    <string name="foreground_generation_channel_description">Thông báo đang chạy trong khi OpenWebUI tạo</string>
     <string name="response_ready_channel_name">Câu trả lời đã sẵn sàng</string>
     <string name="response_ready_channel_description">Hiện khi câu trả lời tạo xong</string>
     <string name="automation_channel_name">Tự động hóa</string>
@@ -745,4 +746,5 @@
     <string name="opencode_sign_in_error">Không thể đăng nhập vào OpenCode Go. Hãy thử lại.</string>
     <string name="opencode_sign_in_expired">Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.</string>
     <string name="opencode_device_code">Nhập mã %1$s</string>
+    <string name="context_capacity_only">— / %1$s tokens</string>
 </resources>

@@ -71,7 +71,9 @@ fun SettingsTextToSpeechPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         if (!typeActionInFlight) {
             typeActionInFlight = true
             val generation = ++typeActionGeneration
-            editorRoute = TtsEditorRoute(newTtsConfig(type), isNew = true)
+            editorRoute = TtsEditorRoute(newTtsConfig(type).let { config ->
+                if (type == SpeechEngineType.OPENWEBUI) config.copy(baseUrl = viewModel.openWebUi.account.value?.server.orEmpty(), accountId = viewModel.openWebUi.account.value?.id.orEmpty()) else config
+            }, isNew = true)
             if (motionPolicy.allowSpatialTransitions) {
                 scope.launch {
                     try {
@@ -140,6 +142,7 @@ fun SettingsTextToSpeechPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             listOf(
+                Triple(SpeechEngineType.OPENWEBUI, R.string.owu_speech_source, R.string.owu_speech_source_desc),
                 Triple(SpeechEngineType.CLOUD, R.string.speech_type_cloud, R.string.tts_type_cloud_desc),
                 Triple(SpeechEngineType.LOCAL, R.string.speech_type_local, R.string.tts_type_local_desc),
                 Triple(SpeechEngineType.SYSTEM, R.string.tts_type_system, R.string.tts_type_system_desc),
@@ -205,6 +208,7 @@ internal fun newTtsConfig(type: SpeechEngineType): TextToSpeechConfig = when (ty
             voice = model.defaultVoiceId,
         )
     }
+    SpeechEngineType.OPENWEBUI -> TextToSpeechConfig(name = "OpenWebUI", type = type)
     SpeechEngineType.SYSTEM -> TextToSpeechConfig(name = "", type = type)
 }
 
@@ -330,6 +334,7 @@ private fun TextToSpeechList(
 
 @Composable
 private fun ttsConfigSummary(config: TextToSpeechConfig): String = when (config.type) {
+    SpeechEngineType.OPENWEBUI -> listOf("OpenWebUI", config.baseUrl, config.voice).filter { it.isNotBlank() }.joinToString(" · ")
     SpeechEngineType.CLOUD -> {
         val preset = TtsCloudPresets.byId(config.presetId)
         val vendor = if (preset.custom) stringResource(R.string.speech_preset_custom) else preset.displayName

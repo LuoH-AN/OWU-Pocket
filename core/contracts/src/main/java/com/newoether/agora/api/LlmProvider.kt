@@ -137,6 +137,8 @@ data class ProviderConfig(
     val conversationId: String? = null,
     val responseMessageId: String? = null,
     val remoteFeatures: JsonObject? = null,
+    val remoteContextBudget: Int? = null,
+    val remoteCompactPercent: Int = 90,
 )
 
 @Serializable

@@ -257,15 +257,6 @@ private fun SettingsNavigationItem(
                     fontWeight = FontWeight.Medium,
                     color = primaryContentColor,
                 )
-                category.descriptionRes?.let { descriptionRes ->
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(descriptionRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = supportingContentColor,
-                        maxLines = 1,
-                    )
-                }
             }
         }
     }
@@ -346,14 +337,6 @@ internal fun SettingsCategoryHome(
                                         fontWeight = FontWeight.Medium,
                                     ),
                                 )
-                                category.descriptionRes?.let { descriptionRes ->
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = stringResource(descriptionRes),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
                         }
                     }
@@ -388,22 +371,28 @@ internal fun SettingsDestination(
         "voice", "speechrecognition" -> SettingsVoicePage(viewModel, onBack)
         "phoneuse" -> SettingsPhoneUsePage(viewModel, onBack)
         "shell" -> SettingsShellPage(viewModel, onBack)
+        "machines" -> SettingsMachinesPage(viewModel, onBack)
+        "collaboration" -> OwuCollaborationPage(viewModel, onBack)
         "interaction" -> SettingsInteractionPage(viewModel, onBack)
         "todo" -> SettingsTodoPage(viewModel, onBack)
         "subagents" -> SettingsSubagentPage(viewModel, onBack)
-        "mcp" -> SettingsMcpPage(viewModel, onBack)
+        "mcp" -> OwuConnectorsPage(viewModel, onBack)
         "automation" -> SettingsAutomationPage(viewModel, onBack)
         "proxy" -> SettingsProxyPage(viewModel, onBack)
         "webui" -> SettingsWebUiPage(viewModel, onBack)
         "sync" -> PeerSyncPage(viewModel, onBack)
         "language" -> SettingsLanguagePage(viewModel, onBack)
+        "chatprefs" -> OwuChatPreferencesPage(viewModel, onBack)
         "titlegen" -> SettingsTitleGenPage(viewModel, onBack)
         "transcription" -> SettingsTranscriptionPage(viewModel, onBack)
         "search" -> SettingsSearchPage(viewModel, onBack)
         "memory" -> OwuMemoryPage(viewModel, onBack)
-        "skills" -> SettingsSkillsPage(viewModel, onBack)
-        "datacontrol" -> SettingsDataControlPage(viewModel, onBack)
-        "usage" -> SettingsUsagePage(viewModel, onBack)
+        "skills" -> OwuResourcesPage(viewModel, com.newoether.agora.owu.OwuResourceKind.SKILLS, onBack)
+        "owutools" -> OwuResourcesPage(viewModel, com.newoether.agora.owu.OwuResourceKind.TOOLS, onBack)
+        "functions" -> OwuResourcesPage(viewModel, com.newoether.agora.owu.OwuResourceKind.FUNCTIONS, onBack)
+        "knowledge" -> OwuKnowledgePage(viewModel, onBack)
+        "datacontrol" -> OwuDataControlPage(viewModel, onBack)
+        "usage" -> OwuUsagePage(viewModel, onBack)
         "appearance" -> SettingsAppearancePage(viewModel, onBack)
         "developer" -> SettingsDeveloperPage(viewModel, onBack, onDisabled = onBack)
         "about" -> SettingsAboutPage(viewModel, onBack)

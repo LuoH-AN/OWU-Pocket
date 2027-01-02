@@ -27,7 +27,7 @@ data class OwuDirectoryListing(val path: String, val directories: List<String>, 
     fun child(name: String): String = path.replace('\\', '/').trimEnd('/') + "/" + name
     companion object {
         fun parse(path: String, raw: JsonObject): OwuDirectoryListing {
-            val entries = checkNotNull(raw["entries"] as? JsonArray) { "OWU 未返回终端目录列表" }
+            val entries = checkNotNull(raw["entries"] as? JsonArray) { "OpenWebUI 未返回终端目录列表" }
             return OwuDirectoryListing(path, entries.mapNotNull { it as? JsonObject }
                 .filter { it.string("type") == "directory" }
                 .map { it.string("name").replace('\\', '/').trimEnd('/').substringAfterLast('/') }

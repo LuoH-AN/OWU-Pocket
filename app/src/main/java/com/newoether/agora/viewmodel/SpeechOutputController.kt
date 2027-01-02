@@ -56,6 +56,7 @@ class SpeechOutputController internal constructor(
     context: Context,
     private val store: TextToSpeechSettingsStore,
     private val scope: CoroutineScope,
+    internal val openWebUiAudio: com.newoether.agora.owu.OwuAudio,
     private val emitSnackbar: (String) -> Unit,
 ) {
     private val appContext = context.applicationContext
@@ -75,6 +76,7 @@ class SpeechOutputController internal constructor(
     ): Boolean {
         val active = currentSettings.takeIf { it.usable }?.active ?: return false
         return when (active.type) {
+            SpeechEngineType.OPENWEBUI -> openWebUiAudio.ready(active.baseUrl, active.accountId)
             SpeechEngineType.SYSTEM -> true
             SpeechEngineType.CLOUD -> active.baseUrl.isNotBlank()
             SpeechEngineType.LOCAL -> {
@@ -180,6 +182,10 @@ class SpeechOutputController internal constructor(
                     }
                 }
                 when (config.type) {
+                    SpeechEngineType.OPENWEBUI -> {
+                        openWebUiAudio.speak(config, chunks, player, aborted, onFirstAudio)
+                        if (!aborted.get()) player.finishAndRelease()
+                    }
                     SpeechEngineType.CLOUD -> {
                         CloudTtsClient.speak(config, chunks, player, aborted, onFirstAudio)
                         if (!aborted.get()) player.finishAndRelease()

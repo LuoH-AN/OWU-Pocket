@@ -139,8 +139,9 @@ data class ConversationSettings(
     val lowContextModeEnabled: Boolean? = null,
     /** Tool groups this conversation hides from the model. Null means every group stays on. */
     val disabledToolGroups: Set<String>? = null,
+    val contextFollowServer: Boolean? = null,
 ) {
-    fun isAllNull() = contextWindow == null && temperature == null && maxTokens == null && topP == null
+    fun isAllNull() = contextFollowServer == null && contextWindow == null && temperature == null && maxTokens == null && topP == null
         && frequencyPenalty == null && presencePenalty == null
         && codeExecutionEnabled == null && googleSearchEnabled == null
         && openAiWebSearchEnabled == null && thinkingEnabled == null

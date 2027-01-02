@@ -222,6 +222,7 @@ internal fun ChatAppDialogHost(
             customProviders = customProviders,
             isCompacting = isCompacting,
             preserveContext = preserveContext,
+            serverOwned = true,
             onCompact = { model, prompt, retainCount ->
                 state.dismissManualCompact()
                 viewModel.compactUi.startManual(model, prompt, retainCount)

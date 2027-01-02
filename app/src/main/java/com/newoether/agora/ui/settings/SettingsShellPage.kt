@@ -49,7 +49,7 @@ fun SettingsShellPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val sandboxEnabled by viewModel.settings.sandboxEnabled.collectAsState()
     val sandboxSharedStorageEnabled by viewModel.settings.sandboxSharedStorageEnabled.collectAsState()
     val sandboxMirror by viewModel.settings.sandboxMirror.collectAsState()
-    val showDocFab by viewModel.settings.showDocumentationFab.collectAsState()
+    val showDocFab = false
     var editorRoute by remember { mutableStateOf<ShellDeviceEditorRoute?>(null) }
     var deleteTarget by remember { mutableStateOf<ShellDeviceConfig?>(null) }
     var showSandboxMgmt by remember { mutableStateOf(false) }

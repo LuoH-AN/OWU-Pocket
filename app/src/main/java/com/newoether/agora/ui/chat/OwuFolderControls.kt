@@ -62,6 +62,7 @@ internal fun OwuDrawerFolder(
     viewModel: ChatViewModel,
     onEdit: (OwuFolderEditor) -> Unit,
     onDelete: (OwuFolder) -> Unit,
+    onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -115,6 +116,9 @@ internal fun OwuDrawerFolder(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                IconButton(onClick = onNewChat, enabled = enabled && folder.writable, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Add, stringResource(R.string.new_chat), Modifier.size(20.dp))
+                }
                 Icon(
                     Icons.Rounded.ChevronRight,
                     contentDescription = null,
@@ -126,6 +130,9 @@ internal fun OwuDrawerFolder(
             }
         }
         AgoraDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.new_chat)) },
+                leadingIcon = { Icon(Icons.Rounded.Add, null) }, enabled = folder.writable,
+                onClick = { menu = false; onNewChat() })
             AgoraDropdownMenuItem(
                 text = { Text(stringResource(R.string.owu_new_subfolder)) },
                 enabled = folder.writable,
@@ -219,7 +226,16 @@ internal fun OwuMoveChatDialog(local: String, state: OwuFolderState, viewModel: 
     var selected by remember(local) { mutableStateOf(state.chatFolders[local]) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val pending by viewModel.openWebUi.autosave.pending.collectAsState()
+    val errors by viewModel.openWebUi.autosave.errors.collectAsState()
+    val saveKey = viewModel.openWebUi.autosave.key(local, "folder")
+    fun choose(id: String?) {
+        selected = id
+        viewModel.openWebUi.autosave.submit(local, "folder", { viewModel.emitSnackbar(it) }) {
+            viewModel.openWebUi.moveChat(local, id)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { onDismiss() }
+        }
+    }
     val ungrouped = stringResource(R.string.owu_ungrouped)
     val choices = listOf(null to ungrouped) + state.tree().filter { it.first.writable }.map { (folder, _) ->
         folder.id to state.path(folder.id)
@@ -231,27 +247,16 @@ internal fun OwuMoveChatDialog(local: String, state: OwuFolderState, viewModel: 
             Column {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     choices.forEach { (id, label) ->
-                        Row(Modifier.fillMaxWidth().combinedClickable(enabled = !busy, onClick = { selected = id })
+                        Row(Modifier.fillMaxWidth().combinedClickable(enabled = saveKey !in pending, onClick = { choose(id) })
                             .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected == id, onClick = { selected = id }, enabled = !busy)
+                            RadioButton(selected == id, onClick = { choose(id) }, enabled = saveKey !in pending)
                             Text(label, Modifier.weight(1f))
                         }
                     }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                (errors[saveKey] ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = {
-            TextButton(enabled = !busy && selected != state.chatFolders[local] && choices.any { it.first == selected }, onClick = {
-                busy = true
-                scope.launch {
-                    try { viewModel.openWebUi.moveChat(local, selected); onDismiss() }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message }
-                    finally { busy = false }
-                }
-            }) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.owu_close)) } },
     )
 }
