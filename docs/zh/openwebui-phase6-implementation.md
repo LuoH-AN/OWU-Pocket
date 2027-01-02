@@ -14,4 +14,11 @@
 
 按用户要求仅执行必要 ARM64 Release 编译、编译修复、永久签名、Nightly 发布和资产确认。不运行测试、模拟器、额外验证工作流或子代理；未进行设备体验验收。只推送 owu，原未提交规划/交接文件和 stash 保留。
 
-发布信息待必要 Release 构建完成后记录。
+## 发布
+
+- 主体实现：`a72396fe2`；最终构建提交：`35a63e094421eb68c812fef648d01a8a9157851c`。
+- [Release 构建 53253931362](https://github.com/LuoH-AN/OWU-Pocket/actions/runs/53253931362) 成功。永久签名密钥恢复、ARM64 APK 编译、Nightly 发布均为 success；测试、验证构建和测试报告上传均为 skipped。
+- Nightly：[`nightly-20270102-53253931362-1`](https://github.com/LuoH-AN/OWU-Pocket/releases/tag/nightly-20270102-53253931362-1)。
+- [永久签名 ARM64 APK](https://github.com/LuoH-AN/OWU-Pocket/releases/download/nightly-20270102-53253931362-1/Open-Web-UI-nightly-20270102-53253931362-1-arm64-v8a.apk)，GitHub 资产为 uploaded，大小 71,013,332 字节。
+
+原未提交路线图、规划和交接文件及 `pre-upstream-20270101 local OWU planning docs` stash 保留；只推送 owu，未进行设备体验验收。
