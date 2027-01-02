@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,14 +88,15 @@ internal fun OwuChannelPage(owner: OwuCollaboration, initial: JsonObject, viewMo
                 "content_type" to file.second.j(), "url" to "/api/v1/files/${saved.string("id")}/content".j()))
         }
     }
-    CollapsingSettingsLazyScaffold(title = if (thread != null) "消息线程" else if (pinned) "置顶消息" else channel.workspaceTitle(),
+    Column(Modifier.fillMaxSize()) {
+    CollapsingSettingsLazyScaffold(modifier = Modifier.weight(1f), title = if (thread != null) "消息线程" else if (pinned) "置顶消息" else channel.workspaceTitle(),
         onBack = { if (thread != null || pinned) { thread = null; pinned = false; reply = null } else close() }, actions = {
             IconButton(enabled = !state.busy, onClick = { state.run { load() } }) { Icon(Icons.Rounded.Refresh, "刷新") }
             IconButton(onClick = { action = "channel" }) { Icon(Icons.Rounded.MoreVert, "频道操作") }
         }) {
         item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!connected) OwuStatusCard("实时连接已断开，消息可手动刷新")
-            OwuWorkspaceStatus(state)
+            if (pinned) OwuWorkspaceStatus(state)
             if (thread == null) OwuWorkspaceChips(listOf("messages" to "消息", "pins" to "置顶"), if (pinned) "pins" else "messages") { pinned = it == "pins" }
             thread?.let { OwuChannelMessage(it, user?.id.orEmpty(), false, { selected = it; action = "message" }, {}) }
         } }
@@ -106,9 +109,11 @@ internal fun OwuChannelPage(owner: OwuCollaboration, initial: JsonObject, viewMo
             })
         }
         if (more) item { TextButton(enabled = !state.busy, onClick = { state.run { load(true) } }) { Text("加载更多消息") } }
-        if (!pinned) item { Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    }
+        if (!pinned) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OwuWorkspaceStatus(state)
             reply?.let { row -> AssistChip(onClick = { reply = null }, label = { Text("回复：${row.string("content").take(60)} ×") }) }
-            files.workspaceRows().forEach { file -> InputChip(false, { files = JsonArray(files.filterNot { it == file }) }, label = { Text(file.string("name") + " ×") }) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { files.workspaceRows().forEach { file -> InputChip(false, { files = JsonArray(files.filterNot { it == file }) }, label = { Text(file.string("name") + " ×") }) } }
             OutlinedTextField(content, { content = it }, enabled = !state.busy && channel.flag("write_access"), placeholder = { Text("发送消息") }, minLines = 2,
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
             Row {
@@ -120,7 +125,7 @@ internal fun OwuChannelPage(owner: OwuCollaboration, initial: JsonObject, viewMo
                 }) { Text("发送") }
             }
             if (!channel.flag("write_access")) Text("此频道只读", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } }
+        }
     }
     val target = selected
     when (action) {

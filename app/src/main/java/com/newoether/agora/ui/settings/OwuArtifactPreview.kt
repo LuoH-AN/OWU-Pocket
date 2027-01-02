@@ -127,6 +127,6 @@ if(data.type==='preview'&&data.image){const reader=new FileReader();reader.onloa
 else if(['set','call','open'].includes(data.type))OwuArtifactHost.request(JSON.stringify(data))};
 event.source.postMessage({type:'artifact:connected',state:${state.toString().replace("<", "\\u003c")}},'*',[channel.port2]);
 if($writable)port.postMessage({type:'preview',width:640,height:400});});
-wrapper.srcdoc='<iframe id="artifact" sandbox="allow-scripts allow-forms allow-modals" style="border:0;width:100%;height:100%"></iframe>';
+wrapper.srcdoc='<style>html,body,iframe{margin:0;border:0;width:100%;height:100%}</style><iframe id="artifact" sandbox="allow-scripts allow-forms allow-modals" style="border:0;width:100%;height:100%"></iframe>';
 </script></body></html>"""
 }

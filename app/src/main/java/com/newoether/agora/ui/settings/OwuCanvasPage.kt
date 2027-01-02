@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -52,7 +53,7 @@ internal fun OwuCanvasPreview(data: JsonObject, modifier: Modifier, select: (Jso
     val ink = MaterialTheme.colorScheme.onSurface
     val fallback = MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surfaceContainer
-    Canvas(modifier.pointerInput(data, zoom, pan) { detectTapGestures { tap ->
+    Canvas(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).pointerInput(data, zoom, pan) { detectTapGestures { tap ->
         val viewport = canvasViewport(nodes, Size(size.width.toFloat(), size.height.toFloat()), zoom, pan)
         nodes.asReversed().firstOrNull { node ->
             val corner = viewport.point(node.number("x"), node.number("y"))
