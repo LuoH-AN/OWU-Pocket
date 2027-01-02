@@ -43,7 +43,7 @@ internal fun OwuArtifactPreview(owner: OwuCollaboration, artifact: JsonObject, p
                     JsonNull
                 }
                 "call" -> {
-                    val name = request.string("name"); val tool = checkNotNull(tools.firstOrNull { it.string("name") == name }) { "作品未获准使用此工具" }
+                    val name = request.string("name"); val tool = checkNotNull((view?.array("tools")?.workspaceRows() ?: tools).firstOrNull { it.string("name") == name }) { "作品未获准使用此工具" }
                     check(decision == null) { "请先处理上一个工具请求" }
                     if (!tool.flag("read_only")) {
                         val answer = CompletableDeferred<Boolean>(); decision = request to answer

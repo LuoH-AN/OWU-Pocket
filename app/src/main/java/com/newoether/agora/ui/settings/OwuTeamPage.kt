@@ -46,9 +46,9 @@ internal fun OwuTeamPage(owner: OwuCollaboration, initial: JsonObject, admin: Bo
             OwuWorkspaceStatus(state)
             if (team.string("role").isBlank()) Button(enabled = !state.busy, onClick = { state.run { mutate("/join") } }) { Text("加入团队") }
             if (manageTeam) OutlinedButton(onClick = { action = "edit" }) { Text("编辑团队") }
-            if (own) OwuToggleRow("私密团队", team.flag("is_private"), !state.busy) { private -> state.run {
+            if (own) OwuToggleRow("私密团队", team.flag("is_private"), !state.busy) { isPrivate -> state.run {
                 val fresh = owner.detail(OwuWorkspaceKind.TEAMS, id)
-                owner.update(OwuWorkspaceKind.TEAMS, id, jsonObject("name" to fresh.string("name").j(), "is_private" to JsonPrimitive(private))); load()
+                owner.update(OwuWorkspaceKind.TEAMS, id, jsonObject("name" to fresh.string("name").j(), "is_private" to JsonPrimitive(isPrivate))); load()
             } }
             if (own) OwuWorkspaceChips(listOf("manage_team" to "团队设置", "manage_members" to "成员管理", "manage_pins" to "团队置顶"), null) { action = it }
             OutlinedTextField(query, { query = it }, placeholder = { Text("搜索成员") }, singleLine = true, modifier = Modifier.fillMaxWidth())

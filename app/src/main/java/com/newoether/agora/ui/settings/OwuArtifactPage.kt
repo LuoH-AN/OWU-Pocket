@@ -152,8 +152,8 @@ private fun OwuArtifactHistory(owner: OwuCollaboration, initial: JsonObject, cha
             OwuWorkspaceStatus(state)
             selected?.let { version ->
                 OwuFormSection(version.string("commit_message").ifBlank { "版本 ${version.string("id").take(10)}" }) {
-                    version.obj("data").array("files").workspaceRows().forEach { Text(it.string("path")) }
-                    TextButton(onClick = { preview(JsonObject(artifact + ("version_id" to version["id"]!!) + ("data" to version.obj("data")))) }) { Text("预览此版本") }
+                    Text(version.string("created_at"), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { preview(JsonObject(artifact + ("version_id" to version["id"]!!))) }) { Text("预览此版本") }
                     if (artifact.flag("write_access")) Button(enabled = !state.busy && version.string("id") != artifact.string("version_id"), onClick = { state.run {
                         artifact = owner.request(owner.route(OwuWorkspaceKind.ARTIFACTS, id, "/update/version"), jsonObject("version_id" to version["id"], "expected_version_id" to artifact["version_id"])).jsonObject
                         changed(artifact)

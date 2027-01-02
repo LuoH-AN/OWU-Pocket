@@ -147,8 +147,9 @@ internal fun OwuCanvasPage(owner: OwuCollaboration, initial: JsonObject, viewMod
         items(canvasNodes(if (ready) data else canvas.obj("data")), key = { it.string("id") }) { node ->
             OwuValueRow(node.string("text").ifBlank { node.string("label") }.ifBlank { node.string("type") }, node.obj("ref").string("id"), true) { selected = node; action = "node" }
         }
-        item { if (refs.isNotEmpty()) OwuFormSection("关联内容状态") { refs.forEach { (kind, items) ->
-            items.workspaceRows().forEach { Text(it.workspaceTitle() + " · " + it.string("status")) }
+        item { if (refs.isNotEmpty()) OwuFormSection("关联内容状态") { refs.forEach { (node, raw) ->
+            val item = raw as? JsonObject
+            if (item != null) Text(item.workspaceTitle() + " · " + item.string("status")) else Text("$node · 不可用")
         } } }
     }
     val writable = canvas.flag("write_access") && ready

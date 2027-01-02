@@ -38,14 +38,14 @@ internal fun OwuChannelCreate(owner: OwuCollaboration, admin: Boolean, created: 
     var type by remember { mutableStateOf(if (admin) "channel" else "group") }
     var people by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var picker by remember { mutableStateOf(false) }
-    var private by remember { mutableStateOf(true) }
+    var isPrivate by remember { mutableStateOf(true) }
     val state = rememberWorkspaceState(owner)
     val scroll = rememberScrollState()
     SmoothBottomSheet(onDismissRequest = { if (!state.busy) dismiss() }, contentAtTop = { scroll.value == 0 }, header = { OwuSheetHeader("新建频道", dismiss, !state.busy) }, content = {
         Column(Modifier.verticalScroll(scroll).padding(16.dp).padding(bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             OwuWorkspaceChips(buildList { if (admin) add("channel" to "频道"); add("group" to "群组"); add("dm" to "私信") }, type, !state.busy) { type = it }
             if (type != "dm") OutlinedTextField(name, { name = it }, label = { Text("名称") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
-            if (type == "channel") OwuToggleRow("私密频道", private, !state.busy) { private = it }
+            if (type == "channel") OwuToggleRow("私密频道", isPrivate, !state.busy) { isPrivate = it }
             if (type != "channel") {
                 people.forEach { person -> InputChip(false, { people = people.filterNot { it == person } }, label = { Text(person.string("name") + " ×") }, enabled = !state.busy) }
                 OutlinedButton(enabled = !state.busy, onClick = { picker = true }) { Text("添加成员") }
@@ -53,7 +53,7 @@ internal fun OwuChannelCreate(owner: OwuCollaboration, admin: Boolean, created: 
             OwuWorkspaceStatus(state)
             Button(enabled = !state.busy && (type == "dm" && people.isNotEmpty() || type != "dm" && name.isNotBlank()), onClick = {
                 state.run { val result = owner.create(OwuWorkspaceKind.CHANNELS, jsonObject("name" to name.trim().j(),
-                    "type" to (if (type == "channel") JsonNull else type.j()), "is_private" to JsonPrimitive(private), "user_ids" to JsonArray(people.map { it.string("id").j() }))); created(result) }
+                    "type" to (if (type == "channel") JsonNull else type.j()), "is_private" to JsonPrimitive(isPrivate), "user_ids" to JsonArray(people.map { it.string("id").j() }))); created(result) }
             }, modifier = Modifier.fillMaxWidth()) { Text("创建") }
         }
     })
