@@ -529,6 +529,7 @@ class OpenWebUiBridge(
         try {
             if (revoke) client.json("api/v1/auths/signout", JsonObject(emptyMap()))
         } finally {
+            withContext(NonCancellable) {
             nativeAuth.forget(client)
             api = null; mutableAccount.value = null; userSettings = JsonObject(emptyMap())
             messageSync.accountChanged(); remoteChats.clear(); appContexts.clear(); promptRecords.clear()
@@ -540,6 +541,7 @@ class OpenWebUiBridge(
             mutableExecutionRevision.update { it + 1 }
             val name = settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME
             settings.clearOwuCredentials(name)
+            }
         }
     }
     fun executionSettings(local: String?): OwuExecutionSettings {
