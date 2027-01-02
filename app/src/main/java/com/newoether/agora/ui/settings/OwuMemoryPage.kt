@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.newoether.agora.R
-import com.newoether.agora.owu.OwuMemory
+import com.newoether.agora.owu.*
 import com.newoether.agora.viewmodel.ChatViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -38,7 +38,32 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var editor by remember(account?.server, account?.id) { mutableStateOf<OwuMemory?>(null) }
     var creating by remember(account?.server, account?.id) { mutableStateOf(false) }
     var deleting by remember(account?.server, account?.id) { mutableStateOf<OwuMemory?>(null) }
+    var query by remember(account, folderId) { mutableStateOf("") }
+    var path by remember(account, folderId) { mutableStateOf<String?>(null) }
+    var semantic by remember(account, folderId) { mutableStateOf(false) }
+    var matches by remember(account, folderId) { mutableStateOf<List<OwuMemory>?>(null) }
+    var paths by remember(account, folderId) { mutableStateOf<List<String>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var failure by remember(account, folderId) { mutableStateOf<String?>(null) }
+    var pathMenu by remember { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
+    LaunchedEffect(account, folderId, records, query, path, semantic) {
+        matches = null; failure = null
+        paths = records.map { it.path }.filter(String::isNotBlank).distinct().sorted()
+        searching = true
+        try {
+            kotlinx.coroutines.delay(300)
+            val client = checkNotNull(viewModel.openWebUi.api)
+            if (folderId == null) {
+                val loaded = client.memoryPaths(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; paths = loaded
+            }
+            if (query.isNotBlank() || path != null) {
+                val found = client.searchMemories(query, path, folderId, semantic && query.isNotBlank(), records)
+                check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; matches = found
+            }
+        } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { failure = e.message }
+        finally { searching = false }
+    }
     LaunchedEffect(account?.server, account?.id, folderId) { runCatching { viewModel.openWebUi.refreshMemories(folderId) } }
     if (creating || editor != null) OwuMemoryEditor(editor, folderId, viewModel) { creating = false; editor = null }
     deleting?.let { memory ->
@@ -73,9 +98,23 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.owu_memory_search)) }, modifier = Modifier.fillMaxWidth())
+            Row {
+                FilterChip(semantic, { semantic = !semantic }, label = { Text(stringResource(R.string.owu_semantic_search)) })
+                Box {
+                    TextButton(onClick = { pathMenu = true }) { Text(path ?: stringResource(R.string.owu_memory_all_paths)) }
+                    AgoraDropdownMenu(pathMenu, { pathMenu = false }) {
+                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_memory_all_paths)) }, onClick = { path = null; pathMenu = false })
+                        paths.flatMap { value -> value.split('/').indices.map { value.split('/').take(it + 1).joinToString("/") } }.distinct().sorted().forEach { value ->
+                            AgoraDropdownMenuItem(text = { Text(value) }, onClick = { path = value; pathMenu = false })
+                        }
+                    }
+                }
+            }
+            if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+            (failure ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        records.groupBy { it.type }.forEach { (type, entries) ->
+        (matches ?: records.takeUnless { query.isNotBlank() || path != null }.orEmpty()).groupBy { it.type }.forEach { (type, entries) ->
             item(key = "type:$type") {
                 Text(stringResource(if (type == "user") R.string.owu_memory_type_user else R.string.owu_memory_type_context),
                     Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
@@ -111,10 +150,13 @@ private fun OwuMemoryEditor(original: OwuMemory?, folderId: String?, viewModel: 
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
-    SmoothBottomSheet(onDismissRequest = { if (!busy) dismiss() }, contentAtTop = { scroll.value == 0 }, header = {
+    val commit = rememberOwuDirectSave(viewModel, "memory:${original?.id}", Triple(content, type, path), original != null && content.isNotBlank()) { (content, type, path) ->
+        viewModel.openWebUi.saveMemory(original, content, type, path, folderId)
+    }
+    SmoothBottomSheet(onDismissRequest = { if (!busy) { commit(); dismiss() } }, contentAtTop = { scroll.value == 0 }, header = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_memory), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(enabled = !busy && content.isNotBlank(), onClick = {
+            if (original == null) TextButton(enabled = !busy && content.isNotBlank(), onClick = {
                 busy = true
                 scope.launch {
                     try { viewModel.openWebUi.saveMemory(original, content, type, path, folderId); dismiss() }
@@ -122,7 +164,7 @@ private fun OwuMemoryEditor(original: OwuMemory?, folderId: String?, viewModel: 
                     catch (failure: Exception) { error = failure.message }
                     finally { busy = false }
                 }
-            }) { Text(stringResource(R.string.save)) }
+            }) { Text(stringResource(R.string.owu_create)) }
         }
     }, content = {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding()),

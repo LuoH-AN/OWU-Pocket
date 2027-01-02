@@ -70,7 +70,6 @@ internal fun OwuChatExportSheet(viewModel: ChatViewModel, owner: String, dismiss
                             clipData = android.content.ClipData.newRawUri(chat.title, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }, chat.title))
-                        viewModel.emitSnackbar(notice)
                     }
                     catch (cancelled: CancellationException) { file?.delete(); throw cancelled }
                     catch (failure: Exception) { file?.delete(); viewModel.emitSnackbar(failure.message ?: "导出失败") }

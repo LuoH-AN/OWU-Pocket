@@ -383,8 +383,6 @@ internal fun ChatBottomBar(
                     },
                 ) {
                     if (multipleModelSelection) {
-                        Text(stringResource(R.string.owu_models_selection_hint), style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp))
                         if (selectedAnswerModels.any { it !in enabledModels }) Text(stringResource(R.string.owu_selected_models_unavailable),
                             color = MaterialTheme.colorScheme.error, modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp))
                         if (modelSelectionBusy) LinearProgressIndicator(Modifier.fillMaxWidth())

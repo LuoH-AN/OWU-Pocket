@@ -47,6 +47,7 @@ class OpenWebUiBridge(
             server = client.endpoint.root,
             role = user.string("role"),
             timezone = user.string("timezone").ifBlank { "UTC" },
+            profile = user,
             permissions = user.obj("permissions"),
             bio = user.string("bio"),
             statusEmoji = user.string("status_emoji"),
@@ -253,6 +254,10 @@ class OpenWebUiBridge(
     private fun saveIndex() { indexPrefs.edit().putString(identity + ":chats", wireJson.encodeToString(chatIds.toMap()))
         .putString(identity + ":messages", wireJson.encodeToString(messageIds.toMap()))
         .putString(identity + ":libraries", wireJson.encodeToString(libraryNames.toMap())).apply() }
+    internal suspend fun refreshWorkspaceModels() {
+        val client = checkNotNull(api)
+        refreshModels(client, OPEN_WEB_UI_ID)
+    }
     private suspend fun refreshModels(client: OwuApi, provider: String) {
         val models = client.models().filter { it.availableForMachine("") }
         val availableMachines = runCatching { client.machines() }.getOrDefault(emptyList())
@@ -569,13 +574,14 @@ class OpenWebUiBridge(
             put("content", content.j()); put("type", type.j()); put("path", path.j())
             if (original == null && folderId != null) put("folder_id", folderId.j())
         })
-        client.json(if (original == null) "api/v1/memories/add" else "api/v1/memories/${original.id}/update", body)
+        val result = client.json(if (original == null) "api/v1/memories/add" else "api/v1/memories/${owuResourceId(original.id)}/update", body)
+        check(result is JsonObject && result.string("id").isNotBlank()) { "OpenWebUI 未确认记忆保存结果" }
         check(api === client) { "OpenWebUI 连接已切换" }
         refreshMemories(folderId)
     }
     suspend fun deleteMemory(memory: OwuMemory) {
         val client = checkNotNull(api) { "请先连接 OpenWebUI" }
-        client.json("api/v1/memories/${memory.id}", method = "DELETE")
+        check(client.json("api/v1/memories/${owuResourceId(memory.id)}", method = "DELETE") == JsonPrimitive(true)) { "OpenWebUI 未确认记忆删除结果" }
         check(api === client) { "OpenWebUI 连接已切换" }
         refreshMemories()
     }

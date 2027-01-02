@@ -20,7 +20,7 @@ class OwuHttpException(val status: Int, message: String, val detail: String = ""
 
 class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(12, TimeUnit.SECONDS).readTimeout(5, TimeUnit.MINUTES).retryOnConnectionFailure(false).build()) {
-    private fun request(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): Request {
+    private fun request(path: String, body: JsonElement? = null, method: String = if (body == null) "GET" else "POST"): Request {
         val builder = Request.Builder().url(endpoint.url(path)).header("Accept", "application/json")
             .header("User-Agent", "OpenWebUI-Android")
         if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
@@ -51,7 +51,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         throw httpError(response.code, responseError(response.body.string().take(4096)), response.request.url.encodedPath)
     }
 
-    suspend fun json(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement {
+    suspend fun json(path: String, body: JsonElement? = null, method: String = if (body == null) "GET" else "POST"): JsonElement {
         try { return jsonOnce(path, body, method) }
         catch (failure: IOException) {
             val interrupted = failure is java.io.EOFException || failure is java.net.SocketException ||
@@ -62,10 +62,10 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         }
     }
 
-    private suspend fun jsonOnce(path: String, body: JsonObject? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
+    private suspend fun jsonOnce(path: String, body: JsonElement? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
-        val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { body?.string(it)?.takeIf(String::isNotBlank) }
+        val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { (body as? JsonObject)?.string(it)?.takeIf(String::isNotBlank) }
         OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${body ?: ""}", secrets)
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
@@ -214,10 +214,10 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         }
     }
 
-    suspend fun upload(name: String, mime: String, bytes: ByteArray): JsonObject = withContext(Dispatchers.IO) {
+    suspend fun upload(name: String, mime: String, bytes: ByteArray, process: Boolean = true): JsonObject = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", name, bytes.toRequestBody(mime.toMediaType())).build()
-        val request = request("api/v1/files/?process_in_background=false").newBuilder().post(body).build()
+        val request = request("api/v1/files/?process_in_background=false&process=$process").newBuilder().post(body).build()
         client.newCall(request).execute().use { response -> requireSuccess(response); wireJson.parseToJsonElement(response.body.string()).jsonObject }
     }
 

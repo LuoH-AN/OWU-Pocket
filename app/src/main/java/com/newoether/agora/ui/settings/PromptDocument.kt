@@ -8,7 +8,7 @@ import com.newoether.agora.data.PromptTemplateItem
 
 /** Both views edit one source. Escape literal openers without changing unrelated backslashes. */
 internal class PromptDocument(private val original: List<PromptTemplateItem>, val message: Boolean) {
-    private val available = PredefinedVariables.ALL.filter { message || it !in PredefinedVariables.PER_MESSAGE_VARS }
+    private val available = (PredefinedVariables.ALL + com.newoether.agora.owu.owuPromptBuiltins).filter { message || it !in PredefinedVariables.PER_MESSAGE_VARS }
     val known = (available + original.filter { it.type == PromptItemType.PREDEFINED }.map { it.value } +
         (if (message) listOf(PredefinedVariables.PROMPT) else emptyList())).toSet()
     private val initial = original.joinToString("") {

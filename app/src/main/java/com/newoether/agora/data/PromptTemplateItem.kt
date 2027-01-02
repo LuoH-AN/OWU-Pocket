@@ -78,7 +78,7 @@ object PredefinedVariables {
             when (item.type) {
                 PromptItemType.CUSTOM -> item.value
                 PromptItemType.PREDEFINED -> if (item.value in RETIRED_TOOL_GUIDES) "" else
-                    runtimeValues[item.value] ?: exampleValues[item.value] ?: "{${item.value}}"
+                    runtimeValues[item.value] ?: exampleValues[item.value] ?: if (item.value.matches(Regex("[A-Z][A-Z0-9_]*"))) "{{${item.value}}}" else "{${item.value}}"
             }
         }
     }

@@ -112,7 +112,6 @@ internal fun OwuUsageDetailsSheet(viewModel: ChatViewModel, key: String, tool: B
                             Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy))
                         }
                     }
-                    Text("${row.chatId} / ${row.messageId}", style = MaterialTheme.typography.labelSmall)
                     if (tool) Text(row.calls.joinToString(), style = MaterialTheme.typography.bodySmall)
                     Text(row.text, Modifier.padding(vertical = 8.dp))
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))

@@ -47,6 +47,7 @@ internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
         scope.launch {
             try {
                 val client = checkNotNull(viewModel.openWebUi.api) { "请先连接 OpenWebUI" }
+                check(account == viewModel.openWebUi.account.value) { "OpenWebUI 连接已切换" }
                 action(client)
                 check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -58,32 +59,6 @@ internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
         try { viewModel.openWebUi.refreshKnowledge() }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
-    }
-    val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val owner = editing?.id?.takeIf(String::isNotBlank)
-        if (uri != null && owner != null) run { client ->
-            val payload = withContext(Dispatchers.IO) {
-                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                    if (it.moveToFirst()) it.getString(0) else null
-                } ?: "document"
-                val bytes = checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        require(output.size().toLong() + read <= 32L * 1024 * 1024) { "文件不能超过 32 MiB" }
-                        output.write(buffer, 0, read)
-                    }
-                    output.toByteArray()
-                }
-                Triple(name, context.contentResolver.getType(uri) ?: "application/octet-stream", bytes)
-            }
-            val file = client.upload(payload.first, payload.second, payload.third)
-            val updated = client.changeKnowledgeFile(owner, file.string("id"), true)
-            if (editing?.id == owner) editing = updated
-            viewModel.openWebUi.refreshKnowledge()
-        }
     }
     CollapsingSettingsLazyScaffold(title = stringResource(R.string.owu_knowledge), onBack = onBack, actions = {
         if (account != null && account?.role != "pending") IconButton(enabled = !busy, onClick = {
@@ -120,13 +95,18 @@ internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
         var description by remember(item.id) { mutableStateOf(item.raw.string("description")) }
         val writable = item.id.isBlank() || item.knowledgeWritable(account)
         val scroll = rememberScrollState()
-        SmoothBottomSheet(onDismissRequest = { if (!busy) { editing = null; error = null } }, contentAtTop = { scroll.value == 0 }, header = {
+        val commit = rememberOwuDirectSave(viewModel, "knowledge:${item.id}", name to description, writable && item.id.isNotBlank() && name.isNotBlank()) { (name, description) ->
+            val client = checkNotNull(viewModel.openWebUi.api); val saved = client.saveKnowledge(item, name, description)
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; editing = saved; viewModel.openWebUi.refreshKnowledge()
+        }
+        SmoothBottomSheet(onDismissRequest = { if (!busy) { commit(); editing = null; error = null } }, contentAtTop = { scroll.value == 0 }, header = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.owu_knowledge), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (writable) TextButton(enabled = !busy && name.isNotBlank(), onClick = { run { client ->
-                    client.saveKnowledge(item.takeIf { it.id.isNotBlank() }, name, description)
-                    viewModel.openWebUi.refreshKnowledge(); editing = null
-                } }) { Text(stringResource(R.string.save)) }
+                if (writable && item.id.isBlank()) TextButton(enabled = !busy && name.isNotBlank(), onClick = { run { client ->
+                    val saved = client.saveKnowledge(null, name, description)
+                    check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
+                    viewModel.openWebUi.refreshKnowledge(); editing = saved
+                } }) { Text(stringResource(R.string.owu_create)) }
             }
         }, content = {
             Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding()),
@@ -136,20 +116,9 @@ internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 OutlinedTextField(description, { description = it }, minLines = 2, maxLines = 3, readOnly = !writable, enabled = !busy,
                     label = { Text(stringResource(R.string.skills_description)) }, modifier = Modifier.fillMaxWidth())
                 if (item.id.isNotBlank()) {
-                    SettingsGroup(title = stringResource(R.string.owu_knowledge_files), items = buildList {
-                        if (writable) add { SettingsAddItem(label = stringResource(R.string.owu_knowledge_add_file), onClick = { if (!busy) upload.launch("*/*") }) }
-                        item.raw.array("files").mapNotNull { it as? JsonObject }.forEach { file -> add {
-                            val fileId = file.string("id")
-                            SettingsItem(headlineContent = { Text(file.string("filename").ifBlank { file.obj("meta").string("name") }.ifBlank { file.string("name") }.ifBlank { fileId },
-                                maxLines = 2, overflow = TextOverflow.Ellipsis) }, leadingContent = { Icon(Icons.Rounded.Description, null) },
-                                trailingContent = { if (writable) IconButton(enabled = !busy, onClick = { run { client ->
-                                    val updated = client.changeKnowledgeFile(item.id, fileId, false)
-                                    if (editing?.id == item.id) editing = updated
-                                    viewModel.openWebUi.refreshKnowledge()
-                                } }) { Icon(Icons.Rounded.Close, stringResource(R.string.delete)) } })
-                        } }
-                    })
+                    OwuKnowledgeBrowser(item, writable, viewModel)
                 }
+
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         })

@@ -57,7 +57,9 @@ class OpenWebUiProvider(
                 message.copy(text = plainOwuUserText(original))
             } else message
         }
-        val systemPrompt = resolved?.systemPrompt ?: config.systemPrompt
+        val promptId = config.conversationId?.let { bridge.conversations.getConversation(it)?.systemPromptId } ?: bridge.settings.activeSystemPromptId.value
+        val variables = promptId?.let { bridge.promptRecords[it] }?.obj("data")?.obj("agora_variables") ?: JsonObject(emptyMap())
+        val systemPrompt = (resolved?.systemPrompt ?: config.systemPrompt)?.let { renderOwuPrompt(it, bridge.account.value, variables) }
         val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
         val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
         val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OpenWebUI 请求需要用户消息")
@@ -155,7 +157,7 @@ class OpenWebUiProvider(
             }))
             put("messages", JsonArray(buildList {
                 systemPrompt?.takeIf(String::isNotBlank)?.let { add(jsonObject("role" to "system".j(), "content" to it.j())) }
-                addAll(input.map { msg -> jsonObject("role" to (if (msg.participant == Participant.USER) "user" else "assistant").j(), "content" to msg.text.j()) })
+                addAll(input.map { msg -> jsonObject("role" to (if (msg.participant == Participant.USER) "user" else "assistant").j(), "content" to renderOwuPrompt(msg.text, bridge.account.value, variables).j()) })
             }))
         })
         val done = CompletableDeferred<Unit>()

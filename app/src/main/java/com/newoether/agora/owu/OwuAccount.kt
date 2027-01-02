@@ -13,5 +13,6 @@ data class OwuAccount(
     val statusEmoji: String = "",
     val statusMessage: String = "",
     val timezone: String = "UTC",
+    val profile: JsonObject = JsonObject(emptyMap()),
     val permissions: JsonObject = JsonObject(emptyMap()),
 )

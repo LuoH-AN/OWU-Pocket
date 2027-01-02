@@ -21,6 +21,12 @@ import com.newoether.agora.viewmodel.ChatViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
 
 @Composable
 fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
@@ -28,7 +34,8 @@ fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val prompts by viewModel.settings.systemPrompts.collectAsState()
     val active by viewModel.settings.activeSystemPromptId.collectAsState()
     val syncError by viewModel.openWebUi.libraryError.collectAsState()
-    var editor by remember { mutableStateOf<SystemPromptEntry?>(null) }
+    val context = LocalContext.current
+    var editor by remember(account) { mutableStateOf<SystemPromptEntry?>(null) }
     var deletion by remember { mutableStateOf<SystemPromptEntry?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -43,18 +50,47 @@ fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             finally { busy = false }
         }
     }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) run {
+            val source = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(uri)).use {
+                val bytes = it.readNBytes(8 * 1024 * 1024 + 1); require(bytes.size <= 8 * 1024 * 1024) { "提示词文件不能超过 8 MiB" }; String(bytes, Charsets.UTF_8)
+            } }
+            try { val count = viewModel.openWebUi.importPrompts(wireJson.parseToJsonElement(source)); viewModel.emitSnackbar("已导入 $count 条提示词") }
+            finally { viewModel.openWebUi.refreshPrompts() }
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) run {
+            val client = checkNotNull(viewModel.openWebUi.api); val rows = client.prompts()
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
+            withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(JsonArray(rows).toString().toByteArray(Charsets.UTF_8)) } }
+        }
+    }
     LaunchedEffect(account?.server, account?.id) {
         if (account != null) run { viewModel.openWebUi.refreshPrompts() }
     }
     LaunchedEffect(syncError) { syncError?.let { viewModel.emitSnackbar(it) } }
     GuardedAnimatedContent(targetState = editor, forward = editor != null, contentKey = { it?.id }) { entry ->
         if (entry != null) {
+            val raw = viewModel.openWebUi.promptRecords[entry.id]
+            var command by remember(entry.id) { mutableStateOf(raw?.string("command").orEmpty()) }
+            var tags by remember(entry.id) { mutableStateOf(raw?.array("tags")?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(", ").orEmpty()) }
+            var grants by remember(entry.id) { mutableStateOf(raw?.array("access_grants") ?: JsonArray(emptyList())) }
+            var variables by remember(entry.id) { mutableStateOf(raw?.obj("data")?.obj("agora_variables") ?: JsonObject(emptyMap())) }
+            var created by remember(entry.id) { mutableStateOf(raw != null) }
             SettingsSecondaryPane {
                 SystemPromptEditorPage(entry = entry, saveEnabled = !busy,
-                    onSave = { title, system, user, assistant -> run {
-                        viewModel.openWebUi.savePrompt(entry, title, system, user, assistant)
-                        editor = null
-                    } }, onBack = { if (!busy) editor = null }, showDocFab = false)
+                    onSave = { title, system, user, assistant ->
+                        val nextCommand = command; val nextTags = tags; val nextGrants = grants; val nextVariables = variables
+                        viewModel.openWebUi.autosave.submit(null, "prompt:${entry.id}", { viewModel.emitSnackbar(it) }) {
+                            viewModel.openWebUi.savePrompt(entry, title, system, user, assistant, nextCommand,
+                                nextTags.split(',', '，').map(String::trim).filter(String::isNotBlank), nextGrants, nextVariables)
+                            created = true
+                        }
+                    }, onBack = { editor = null }, showDocFab = false, directSave = created,
+                    changeKey = listOf(command, tags, grants, variables), extraContent = { content ->
+                        OwuPromptMetadata(command, tags, grants, { command = it }, { tags = it }, { grants = it }, content, variables, { variables = it })
+                    })
             }
         } else PromptList(prompts, active,
             onSelectPrompt = { viewModel.settings.setActiveSystemPrompt(it) },
@@ -63,6 +99,8 @@ fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             onAdd = { if (!busy) editor = SystemPromptEntry(title = "") },
             onDeleteRequest = { if (!busy) deletion = it }, onBack = onBack,
             onRefresh = { run { viewModel.openWebUi.refreshPrompts() } },
+            onImport = { importer.launch("application/json") }, onExport = { exporter.launch("OpenWebUI-prompts.json") },
+            record = { viewModel.openWebUi.promptRecords[it.id] },
             canEdit = viewModel.openWebUi::promptWritable)
     }
     deletion?.let { entry ->
@@ -105,11 +143,21 @@ private fun PromptList(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     canEdit: (SystemPromptEntry) -> Boolean,
+    onImport: () -> Unit, onExport: () -> Unit,
+    record: (SystemPromptEntry) -> JsonObject?,
 ) {
     CollapsingSettingsScaffold(
         title = stringResource(R.string.prompts_title),
-        onBack = onBack
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = onImport) { Icon(Icons.Rounded.Upload, stringResource(R.string.owu_prompt_import)) }
+            IconButton(onClick = onExport) { Icon(Icons.Rounded.Download, stringResource(R.string.owu_prompt_export)) }
+            IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, stringResource(R.string.retry)) }
+        }
     ) {
+            var tag by remember { mutableStateOf<String?>(null) }
+            val allTags = systemPrompts.flatMap { record(it)?.array("tags").orEmpty().mapNotNull { (it as? JsonPrimitive)?.content } }.distinct()
+            if (allTags.isNotEmpty()) Row { allTags.forEach { item -> FilterChip(selected = tag == item, onClick = { tag = item.takeUnless { tag == item } }, label = { Text(item) }) } }
             val promptItems: List<@Composable () -> Unit> = buildList {
                 if (systemPrompts.isEmpty()) {
                     add {
@@ -121,7 +169,7 @@ private fun PromptList(
                         )
                     }
                 }
-                systemPrompts.forEach { entry ->
+                systemPrompts.filter { entry -> tag == null || record(entry)?.array("tags")?.contains(tag!!.j()) == true }.forEach { entry ->
                     add {
                         var showMenu by remember { mutableStateOf(false) }
                         SettingsItem(
@@ -131,7 +179,7 @@ private fun PromptList(
                                     .firstOrNull { it.value.isNotBlank() }
                                     ?.value
                                     ?: entry.content
-                                val text = preview.ifBlank { stringResource(R.string.prompts_empty_preview) }
+                                val text = record(entry)?.string("command")?.takeIf(String::isNotBlank)?.let { "/$it · $preview" } ?: preview.ifBlank { stringResource(R.string.prompts_empty_preview) }
                                 Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             leadingContent = {

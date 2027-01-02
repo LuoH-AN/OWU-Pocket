@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="owu_models_selection_hint">在此选择回答模型，点击即保存；Agent 单独使用。</string>
+    <string name="owu_models_selection_hint">Agent 单独使用。</string>
     <string name="owu_import_chats">导入 OpenWebUI 聊天</string>
     <string name="owu_import_preview">聊天导入预览</string>
-    <string name="owu_import_references_notice">保留消息 ID、分支、文件和来源元数据。文件只有引用，目标服务器仍需有文件和访问权限；模型、文件夹和工具可能需要重新选择。导入会创建新的会话 ID。</string>
+    <string name="owu_import_references_notice">附件需在目标服务器上可访问。</string>
     <string name="owu_import_progress">已确认 %1$d / %2$d 个会话</string>
-    <string name="owu_import_chat_summary">%1$d 条消息 · %2$d 个额外分支 · %3$d 组引用</string>
-    <string name="owu_import_chat_done">已导入：%1$s</string>
+    <string name="owu_import_chat_summary">%1$d 条消息 · %2$d 个分支 · %3$d 组引用</string>
+    <string name="owu_import_chat_done">已导入</string>
     <string name="owu_import_selected">导入所选（%1$d）</string>
     <string name="owu_export_chat">导出会话</string>
-    <string name="owu_export_chat_json">JSON · 完整原始消息图</string>
-    <string name="owu_export_chat_markdown">Markdown · 会话与分支</string>
-    <string name="owu_export_chat_pdf">PDF · 分页文本</string>
-    <string name="owu_export_references_notice">包含当前分支和其他历史。JSON 保留完整原始数据；Markdown 和 PDF 包含文本与引用元数据，PDF 使用原生分页文本样式。附件不嵌入文件，服务端链接可能需要登录。</string>
+    <string name="owu_export_chat_json">JSON</string>
+    <string name="owu_export_chat_markdown">Markdown</string>
+    <string name="owu_export_chat_pdf">PDF</string>
+    <string name="owu_export_references_notice">附件以链接保留，打开可能需要登录。</string>
     <string name="owu_usage_export">导出统计</string>
     <string name="owu_usage_export_range">导出所选日期用量（JSON）</string>
     <string name="owu_usage_export_stats_all">导出全部聊天统计（NDJSON）</string>
@@ -21,7 +21,7 @@
     <string name="owu_usage_range">%1$s 至 %2$s · %3$s</string>
     <string name="owu_usage_calls_detail">所选时段 %1$s 次工具调用</string>
     <string name="owu_usage_model_detail">%1$s 条消息 · 输入 %2$s Token · 输出 %3$s Token</string>
-    <string name="owu_usage_history_notice">汇总直接使用服务端数据，可能只返回使用最多的模型或工具。明细按所选日期扫描可访问的聊天历史，包含旧分支，并非计费用量流水；无名称的工具或无时间戳的消息无法匹配。</string>
+    <string name="owu_usage_history_notice">明细包含历史分支。</string>
     <string name="owu_usage_detail_count">显示 %1$d / %2$d 条匹配历史消息（最多显示 2000 条）</string>
     <string name="owu_selected_models_unavailable">部分已选模型已停用或在当前终端不可用，请重新选择可用模型。</string>
 </resources>
