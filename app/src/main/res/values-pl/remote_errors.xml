@@ -3,13 +3,13 @@
     <string name="remote_failed">Zdalny dostęp nie mógł ukończyć tej czynności. Zobacz szczegóły błędu.</string>
     <string name="remote_unknown">Nie udało się potwierdzić wysłania wiadomości.</string>
     <string name="remote_rejected">%1$s nie przyjmuje tej wiadomości. Przed ponowną próbą sprawdź szczegóły błędu.</string>
-    <string name="remote_storage_failed">Agora nie mogła uzyskać dostępu do lokalnej pamięci Zdalnego dostępu. Sprawdź dostępne miejsce.</string>
+    <string name="remote_storage_failed">OpenWebUI nie mogła uzyskać dostępu do lokalnej pamięci Zdalnego dostępu. Sprawdź dostępne miejsce.</string>
     <string name="remote_network_failed">Nie można połączyć się z Filo. Sprawdź komputer docelowy, adres usługi i sieć.</string>
     <string name="remote_auth_failed">Filo nie mogło uwierzytelnić tego zapytania. Nie musi to oznaczać, że token dostępu jest nieprawidłowy. Jeśli problem się utrzymuje, sprawdź token i zegar komputera docelowego.</string>
     <string name="remote_configuration_failed">Wprowadź prawidłowy adres URL usługi i 64-znakowy token dostępu.</string>
-    <string name="remote_protocol_failed">Agora nie mogła zweryfikować ani odczytać odpowiedzi Filo. Sprawdź, czy obie aplikacje są aktualne.</string>
+    <string name="remote_protocol_failed">OpenWebUI nie mogła zweryfikować ani odczytać odpowiedzi Filo. Sprawdź, czy obie aplikacje są aktualne.</string>
     <string name="remote_service_failed">Nie udało się zrealizować żądania w %1$s.</string>
-    <string name="remote_save_failed">Agora nie mogła zapisać tego urządzenia. Sprawdź dostępne miejsce i zapisz ponownie.</string>
+    <string name="remote_save_failed">OpenWebUI nie mogła zapisać tego urządzenia. Sprawdź dostępne miejsce i zapisz ponownie.</string>
     <string name="remote_session_busy">Rozmowa jest używana przez inny proces %1$s. Poczekaj, aż ją zwolni.</string>
     <string name="remote_response_too_large">Odpowiedź lub załącznik przekracza obsługiwany rozmiar.</string>
     <string name="remote_invalid_request">Filo nie mogło odczytać tego zapytania. Sprawdź podane wartości.</string>

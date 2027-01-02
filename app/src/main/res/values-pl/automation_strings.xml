@@ -64,7 +64,7 @@
     <string name="loop_next_in">Następne za %1$s</string>
     <string name="loop_cycle">Cykl %1$d/%2$d</string>
     <string name="loop_stop">Zatrzymaj pętlę</string>
-    <string name="automation_notification_channel_desc">Stałe powiadomienie podczas działania automatyzacji Agora</string>
+    <string name="automation_notification_channel_desc">Stałe powiadomienie podczas działania automatyzacji OpenWebUI</string>
 
     <string name="settings_automation">Automatyzacja</string>
     <string name="settings_automation_desc">Zadania, pętle i dokładność harmonogramu</string>

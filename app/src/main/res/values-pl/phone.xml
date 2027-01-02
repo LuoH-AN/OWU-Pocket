@@ -22,7 +22,7 @@
     <string name="phone_background">Ekran w tle</string>
     <string name="phone_background_description">Tylko Shizuku. Aplikacje działają na ukrytym wirtualnym wyświetlaczu, a pływający podgląd pokazuje AI przy pracy. Dotknij go, aby przejść na pełny ekran.</string>
     <string name="phone_app_access">Kontrola dostępu aplikacji</string>
-    <string name="phone_app_access_description">Ogranicz, które aplikacje rozmowy mogą obserwować i obsługiwać. Agora jest zawsze dozwolona.</string>
+    <string name="phone_app_access_description">Ogranicz, które aplikacje rozmowy mogą obserwować i obsługiwać. OpenWebUI jest zawsze dozwolona.</string>
     <string name="phone_access_off">Wył.</string>
     <string name="phone_blocklist">Lista blokowania</string>
     <string name="phone_allowlist">Lista dozwolonych</string>

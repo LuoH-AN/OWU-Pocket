@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Agora</string>
-    <string name="agora_responded">Agora odpowiedziała</string>
+    <string name="app_name">OpenWebUI</string>
+    <string name="agora_responded">OpenWebUI odpowiedziała</string>
 
     <!-- General -->
     <string name="back">Wstecz</string>
@@ -345,7 +345,7 @@
     <string name="shell_confirm_setting_desc">Pytaj, zanim asystent uruchomi polecenia lub zapisze pliki, także w lokalnej piaskownicy Linux</string>
     <string name="shell_confirm_detail_truncated">Podgląd skrócony; zapisana zostanie pełna treść.</string>
     <string name="shell_confirm_notification_channel">Zatwierdzanie poleceń</string>
-    <string name="shell_confirm_notification_desc">Prosi o zezwolenie na zdalne polecenie lub jego odrzucenie, gdy Agora działa w tle</string>
+    <string name="shell_confirm_notification_desc">Prosi o zezwolenie na zdalne polecenie lub jego odrzucenie, gdy OpenWebUI działa w tle</string>
 
     <string name="ask_user_title">Asystent pyta</string>
     <string name="ask_user_send">Wyślij</string>
@@ -360,7 +360,7 @@
     <string name="ask_user_notification_desc">Prosi o odpowiedź na pytanie asystenta, gdy ekran czatu nie jest otwarty</string>
 
     <!-- Crash reporting -->
-    <string name="crash_title">Agora zamknęła się niespodziewanie</string>
+    <string name="crash_title">OpenWebUI zamknęła się niespodziewanie</string>
     <string name="crash_message">Wysłać raport, aby pomóc naprawić tę awarię?</string>
     <string name="crash_submit">Wyślij raport</string>
     <string name="crash_dismiss">Nie wysyłaj</string>

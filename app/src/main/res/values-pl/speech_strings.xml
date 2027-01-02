@@ -105,10 +105,10 @@
     <string name="tts_test_playing">Odtwarzanie przykładu</string>
     <string name="tts_test_tap_to_stop">Dotknij, aby zatrzymać odtwarzanie</string>
     <string name="tts_test_no_config">Najpierw dodaj syntezator</string>
-    <string name="tts_test_sample">Witaj, tu Agora. Głos syntezy mowy jest gotowy do odczytywania odpowiedzi na głos.</string>
+    <string name="tts_test_sample">Witaj, tu OpenWebUI. Głos syntezy mowy jest gotowy do odczytywania odpowiedzi na głos.</string>
     <string name="voice_chat_screen_share_channel">Udostępnianie ekranu w rozmowie głosowej</string>
     <string name="voice_chat_screen_share_notification_title">Udostępnianie ekranu w rozmowie głosowej</string>
-    <string name="voice_chat_screen_share_notification_body">Agora przechwytuje bieżącą klatkę, gdy skończysz mówić</string>
+    <string name="voice_chat_screen_share_notification_body">OpenWebUI przechwytuje bieżącą klatkę, gdy skończysz mówić</string>
     <string name="voice_chat_start">Rozpocznij rozmowę głosową</string>
     <string name="voice_chat_muted">Mikrofon wyciszony</string>
     <string name="voice_chat_ai_speaking">Asystent mówi</string>
