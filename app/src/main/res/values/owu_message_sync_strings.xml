@@ -13,4 +13,10 @@
     <string name="owu_compare_question">Question %1$d / %2$d</string>
     <string name="owu_switch_answers">Switch answers</string>
     <string name="owu_compare_two">Compare two answers</string>
+    <string name="owu_model_current">Current answer model</string>
+    <string name="owu_model_enabled">Enabled</string>
+    <string name="owu_model_disabled">Disabled</string>
+    <string name="owu_enable_model">Enable model</string>
+    <string name="owu_disable_model">Disable model</string>
+    <string name="owu_close">Close</string>
 </resources>

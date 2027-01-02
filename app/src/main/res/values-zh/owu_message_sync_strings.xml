@@ -13,4 +13,10 @@
     <string name="owu_compare_question">问题 %1$d / %2$d</string>
     <string name="owu_switch_answers">切换回答</string>
     <string name="owu_compare_two">比较两条回答</string>
+    <string name="owu_model_current">当前回答模型</string>
+    <string name="owu_model_enabled">已启用</string>
+    <string name="owu_model_disabled">已停用</string>
+    <string name="owu_enable_model">启用模型</string>
+    <string name="owu_disable_model">停用模型</string>
+    <string name="owu_close">关闭</string>
 </resources>

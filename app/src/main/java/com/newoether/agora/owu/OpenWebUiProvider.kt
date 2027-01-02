@@ -67,8 +67,8 @@ class OpenWebUiProvider(
         val execution = chat?.let { OwuExecutionSettings.fromChat(it.raw.obj("chat"), bridge.userSettings.obj("ui")) }
             ?: bridge.executionSettings(local)
         val machine = execution.machineId
-        val requestModel = config.modelId
-        val requestModels = bridge.messageSync.requestModels(local, requestModel)
+        val requestModels = bridge.messageSync.requestModels(local, config.modelId)
+        val requestModel = requestModels.first()
         val availableModels = client.models(machine, chat?.id.takeUnless { temporary }, execution.directory.takeIf { chat == null }.orEmpty())
         check(requestModels.all { requested -> availableModels.any { it.id == requested && it.availableForMachine(machine) } }) { "此模型在当前终端和工作目录中不可用，请重新选择模型" }
         val initialParams = bridge.generationParams(local)

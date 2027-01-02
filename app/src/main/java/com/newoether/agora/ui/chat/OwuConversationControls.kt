@@ -49,12 +49,17 @@ internal fun OwuFeedbackActions(sync: OwuConversationSync, owner: String, messag
     if (raw == null || sync.isTemporary(owner) || !sync.ratingAllowed()) return
     var rating by remember(owner, message) { mutableStateOf<Int?>(null) }
     var comment by remember(owner, message) { mutableStateOf("") }
-    var busy by remember(owner, message) { mutableStateOf(false) }
+    val pending by sync.autosave.pending.collectAsState()
+    val errors by sync.autosave.errors.collectAsState()
+    val saveKey = sync.autosave.key(owner, "feedback:$message")
+    val busy = saveKey in pending
     var error by remember(owner, message) { mutableStateOf<String?>(null) }
     val saved = (raw.obj("annotation")["rating"] as? JsonPrimitive)?.intOrNull
     listOf(1, -1).forEach { value ->
         IconButton(enabled = enabled && !busy, onClick = {
-            rating = value; comment = raw.obj("annotation").string("comment"); error = null
+            comment = raw.obj("annotation").string("comment"); error = null
+            if (saved == value) rating = value
+            else sync.saveFeedback(owner, message, value, comment) { failure -> error = failure; rating = value }
         }, modifier = Modifier.size(32.dp)) {
             Icon(if (value == 1) Icons.Outlined.ThumbUp else Icons.Outlined.ThumbDown,
                 stringResource(if (value == 1) R.string.owu_good_answer else R.string.owu_bad_answer),
@@ -62,21 +67,12 @@ internal fun OwuFeedbackActions(sync: OwuConversationSync, owner: String, messag
                 modifier = Modifier.size(16.dp))
         }
     }
-    if (rating != null) AlertDialog(onDismissRequest = { if (!busy) rating = null }, title = { Text(stringResource(R.string.owu_answer_feedback)) },
+    fun commit() { rating?.takeIf { it != saved || comment != raw.obj("annotation").string("comment") }?.let { sync.saveFeedback(owner, message, it, comment) { failure -> error = failure } } }
+    LaunchedEffect(comment) { if (rating != null && comment != raw.obj("annotation").string("comment")) { kotlinx.coroutines.delay(350); commit() } }
+    if (rating != null) AlertDialog(onDismissRequest = { commit(); rating = null }, title = { Text(stringResource(R.string.owu_answer_feedback)) },
         text = { Column {
-            OutlinedTextField(value = comment, onValueChange = { comment = it }, label = { Text(stringResource(R.string.owu_feedback_comment)) }, enabled = !busy, minLines = 2, maxLines = 5)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            OutlinedTextField(value = comment, onValueChange = { comment = it }, label = { Text(stringResource(R.string.owu_feedback_comment)) }, minLines = 2, maxLines = 5)
+            (errors[saveKey] ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        } }, confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                val selected = rating ?: return@TextButton
-                busy = true
-                scope.launch {
-                    try { sync.feedback(owner, message, selected, comment); rating = null }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message }
-                    finally { busy = false }
-                }
-            }) { Text(stringResource(R.string.save)) }
-        }, dismissButton = { TextButton(enabled = !busy, onClick = { rating = null }) { Text(stringResource(R.string.cancel)) } })
+        } }, confirmButton = { TextButton(onClick = { commit(); rating = null }) { Text(stringResource(R.string.owu_close)) } })
 }

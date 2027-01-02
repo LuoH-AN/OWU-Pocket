@@ -32,6 +32,7 @@ class OpenWebUiBridge(
 ) {
     internal var api: OwuApi? = null
     val messageSync = OwuConversationSync(context, this)
+    val autosave = OwuSettingsAutosave(this)
     private val nativeAuth = OwuNativeAuth(context)
     private val mutableAccount = MutableStateFlow<OwuAccount?>(null)
     val account = mutableAccount.asStateFlow()
@@ -464,6 +465,10 @@ class OpenWebUiBridge(
         val client = checkNotNull(api) { "请先连接 OpenWebUI" }
         var saved = if (value.machineId.isBlank()) value.copy(directory = "") else value
         local?.let { owner -> remoteChat(owner)?.let { remote ->
+                if (messageSync.isTemporary(owner)) {
+                    remoteChats[owner]?.let { old -> rememberChat(owner, old.copy(raw = JsonObject(old.raw + ("chat" to JsonObject(old.raw.obj("chat") + saved.patch(old.raw.obj("chat").array("files"))))))) }
+                    return@let
+                }
                 if (saved.machineId.isNotBlank() && saved.directory.isNotBlank()) {
                     val location = client.setMachineDirectory(saved.machineId, saved.directory, remote)
                     check(location.cwd.isNotBlank()) { "OpenWebUI 未确认工作目录" }
@@ -505,6 +510,11 @@ class OpenWebUiBridge(
         val raw = indexPrefs.getString("$identity:params:${local ?: "new"}", null)
             ?: if (local != null && remoteChat(local) == null) indexPrefs.getString("$identity:params:new", null) else null
         return raw?.let { runCatching { wireJson.parseToJsonElement(it).jsonObject }.getOrNull() } ?: JsonObject(emptyMap())
+    }
+    internal fun saveDraftGenerationParams(local: String?, patch: JsonObject) {
+        val params = JsonObject(generationParams(local) + patch)
+        indexPrefs.edit().putString("$identity:params:${local ?: "new"}", params.toString()).apply()
+        mutableExecutionRevision.update { it + 1 }
     }
     suspend fun saveGenerationParam(local: String?, key: String, value: JsonElement) {
         val client = checkNotNull(api) { "请先连接 OpenWebUI" }

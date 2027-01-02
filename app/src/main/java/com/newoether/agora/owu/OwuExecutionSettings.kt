@@ -31,9 +31,15 @@ data class OwuExecutionSettings(val machineId: String = "", val directory: Strin
 /** OWU's model response includes ordinary models and only the selected machine's agents. */
 internal fun OwuChoice.availableForMachine(machine: String): Boolean {
     val agent = raw.obj("agent")
-    if (!id.startsWith("agent:") && agent.isEmpty()) return true
-    val owner = agent.string("machine_id").ifBlank {
-        runCatching { URLDecoder.decode(id.split(':').getOrNull(1).orEmpty(), "UTF-8") }.getOrDefault("")
+    val metadata = listOf(agent, raw, raw.obj("info").obj("meta"), raw.obj("meta"))
+    val explicitOwner = metadata.firstNotNullOfOrNull { item ->
+        item.string("machine_id").ifBlank { item.string("terminal_id") }.takeIf(String::isNotBlank)
+    }.orEmpty()
+    val attached = id.startsWith("agent:") || agent.isNotEmpty() || explicitOwner.isNotBlank() ||
+        raw.string("owned_by") in setOf("machine", "terminal")
+    if (!attached) return true
+    val owner = explicitOwner.ifBlank {
+        if (id.startsWith("agent:")) runCatching { URLDecoder.decode(id.split(':').getOrNull(1).orEmpty(), "UTF-8") }.getOrDefault("") else ""
     }
     return machine.isNotBlank() && owner == machine
 }

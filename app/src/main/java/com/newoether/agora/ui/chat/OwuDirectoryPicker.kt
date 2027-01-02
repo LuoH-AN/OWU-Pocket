@@ -40,6 +40,7 @@ internal fun OwuDirectoryPicker(machine: String, local: String?, initial: String
     var listing by remember(machine, local) { mutableStateOf<OwuDirectoryListing?>(null) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var selectedPath by remember(machine, local) { mutableStateOf(initial) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(machine, local, requestedPath, reload) {
         busy = true; error = null
@@ -49,19 +50,27 @@ internal fun OwuDirectoryPicker(machine: String, local: String?, initial: String
             check(current.contains(target)) { "请选择终端允许访问的工作目录" }
             val result = viewModel.openWebUi.machineDirectories(machine, target, local)
             path = target; listing = result
+            if (result.writable != false && target != selectedPath) { selectedPath = target; onSelect(target) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
         finally { busy = false }
     }
     fun browse(target: String) { path = target; requestedPath = target; reload++ }
+    LaunchedEffect(path) {
+        kotlinx.coroutines.delay(350)
+        if (!busy && path.isNotBlank() && path != listing?.path) browse(path)
+    }
+    fun close() {
+        if (path != selectedPath && path.isNotBlank() && location?.contains(path) == true && listing?.takeIf { it.path == path }?.writable != false) onSelect(path)
+        onDismiss()
+    }
     val listState = rememberLazyListState()
-    SmoothBottomSheet(onDismissRequest = onDismiss, contentAtTop = {
+    SmoothBottomSheet(onDismissRequest = ::close, contentAtTop = {
         listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
     }, header = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.owu_working_directory), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(enabled = !busy && error == null && listing?.path == path && listing?.writable != false && listing != null,
-                onClick = { onSelect(path) }) { Text(stringResource(R.string.save)) }
+
         }
     }, content = {
             Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding())) {

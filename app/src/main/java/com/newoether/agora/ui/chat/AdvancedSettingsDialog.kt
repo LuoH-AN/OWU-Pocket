@@ -28,6 +28,8 @@ import java.util.Locale
 fun AdvancedSettingsDialog(
     overrides: ConversationSettings,
     globalDefaults: ConversationSettings,
+    saving: Boolean = false,
+    saveError: String? = null,
     onSave: (ConversationSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -50,21 +52,41 @@ fun AdvancedSettingsDialog(
         presencePenalty = presencePenalty
     )
 
+    var submitted by remember { mutableStateOf(currentSettings()) }
+    fun commit() {
+        val values = currentSettings()
+        if ((contextFollowServer != false || contextInput.isBlank() || ContextBudget.parse(contextInput) != null) &&
+            validGenerationParameters(values) && values != submitted) {
+            submitted = values
+            onSave(values)
+        }
+    }
+    val latestCommit by rememberUpdatedState(::commit)
+    LaunchedEffect(currentSettings(), contextInput) {
+        kotlinx.coroutines.delay(350)
+        commit()
+    }
+    DisposableEffect(Unit) { onDispose { latestCommit() } }
     val scroll = rememberScrollState()
-    SmoothBottomSheet(onDismissRequest = onDismiss, contentAtTop = { scroll.value == 0 }, header = {
+    SmoothBottomSheet(onDismissRequest = { commit(); onDismiss() }, contentAtTop = { scroll.value == 0 }, header = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.advanced_generation_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             IconButton(onClick = {
                 contextWindow = null; contextInput = ""; contextFollowServer = null; temperature = null; maxTokens = null
                 topP = null; frequencyPenalty = null; presencePenalty = null
+                commit()
             }) { Icon(Icons.Rounded.RestartAlt, stringResource(R.string.gen_reset)) }
-            TextButton(enabled = (contextInput.isBlank() || ContextBudget.parse(contextInput) != null) && validGenerationParameters(currentSettings()),
-                onClick = { onSave(currentSettings()) }) { Text(stringResource(R.string.save)) }
+
         }
     }, content = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding())
             ) {
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                saveError?.let { message -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { submitted = overrides; commit() }) { Text(stringResource(R.string.retry)) }
+                } }
                 val fmt2: (Float) -> String = { v -> String.format(Locale.US, "%.2f", v) }
                 val gDefaults = globalDefaults
 
@@ -76,8 +98,11 @@ fun AdvancedSettingsDialog(
                     onSelect = {
                         contextFollowServer = when (it) { "server" -> true; "custom" -> false; else -> null }
                         if (it == "global") { contextWindow = null; contextInput = "" }
+                        if (it == "custom" && contextInput.isBlank()) { contextWindow = gDefaults.contextWindow ?: ContextBudget.DEFAULT_TOKENS; contextInput = contextWindow.toString() }
+                        commit()
                     },
                 )
+                if (contextFollowServer == false) {
                 OutlinedTextField(
                     value = contextInput, onValueChange = { contextInput = it; contextWindow = ContextBudget.parse(it); if (contextWindow != null) contextFollowServer = false },
                     label = { Text(stringResource(R.string.owu_context_custom)) },
@@ -95,6 +120,7 @@ fun AdvancedSettingsDialog(
                     onChange = { contextWindow = it; contextInput = it.toString(); contextFollowServer = false },
                     onReset = { contextWindow = null; contextInput = ""; contextFollowServer = null }
                 )
+                }
                 // Temperature
                 AdvancedParamRow(
                     label = stringResource(R.string.gen_temperature),

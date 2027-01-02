@@ -25,7 +25,7 @@ fun SettingsTitleGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val notifications by viewModel.settings.titleGenerationNotificationsEnabled.collectAsState()
     val aliases by viewModel.settings.modelAliases.collectAsState()
     val providers by viewModel.settings.customProviders.collectAsState()
-    val models by viewModel.settings.enabledModels.collectAsState()
+    val models by viewModel.openWebUiChatModels.collectAsState()
     var modelMenu by remember { mutableStateOf(false) }
     var editingPrompt by remember { mutableStateOf(false) }
     val titleGenEnabled = editor.checked("title", enabled)

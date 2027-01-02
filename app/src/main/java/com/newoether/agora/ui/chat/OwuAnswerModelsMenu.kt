@@ -33,51 +33,31 @@ internal fun OwuAnswerModelsMenu(viewModel: ChatViewModel, owner: String?, onBac
     val loading by viewModel.isLoading.collectAsState()
     val scope = rememberCoroutineScope()
     val haptics = LocalAgoraHaptics.current
-    var selected by remember(owner, account?.id, account?.server) {
-        mutableStateOf(viewModel.openWebUi.messageSync.selectedModels(owner).map { "$OPEN_WEB_UI_ID:$it" }
-            .ifEmpty { listOf(active).filter(String::isNotBlank) }.toSet())
+    val revision by viewModel.openWebUi.messageSync.revision.collectAsState()
+    val pending by viewModel.openWebUi.autosave.pending.collectAsState()
+    val errors by viewModel.openWebUi.autosave.errors.collectAsState()
+    val saveKey = viewModel.openWebUi.autosave.key(owner, "models")
+    val selected = remember(owner, account, revision, active) {
+        viewModel.openWebUi.messageSync.selectedModels(owner).map { "$OPEN_WEB_UI_ID:$it" }
+            .ifEmpty { listOf(active).filter(String::isNotBlank) }.toSet()
     }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val busy = saveKey in pending
+    val error = errors[saveKey]
     val agentRestriction = stringResource(R.string.owu_agent_single_only)
     fun label(id: String) = modelDisplayName(id, aliases, providers, modelProviderNameShown(id, providerNames))
     val models = remember(available, aliases, providers, providerNames) { available.sortedBy { label(it).lowercase() } }
-    val valid = selected.isNotEmpty() && selected.all { it in available } && owuModelSelectionCompatible(selected)
     AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_answer_models)) },
         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }, enabled = !busy, onClick = onBack)
     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     if (available.isEmpty()) AgoraDropdownMenuItem(text = { Text(stringResource(R.string.models_no_models)) }, enabled = false, onClick = {})
     models.forEach { model ->
         ComposerModelMenuItem(displayText = label(model), selected = model in selected, enabled = !busy && !loading, onClick = {
-            val next = if (model in selected) selected - model
-                else if (!viewModel.openWebUi.messageSync.multipleAllowed()) setOf(model) else selected + model
-            if (!owuModelSelectionCompatible(next)) error = agentRestriction
-            else { selected = next; error = null; haptics.selection() }
+            haptics.selection()
+            viewModel.toggleAnswerModel(owner, model)
         })
-    }
-    // A disabled legacy selection remains removable; it cannot be sent again unnoticed.
-    (selected - available).forEach { model ->
-        ComposerModelMenuItem(displayText = label(model), selected = true, enabled = !busy,
-            onClick = { selected = selected - model; error = null })
     }
     val notice = error ?: agentRestriction.takeIf { !owuModelSelectionCompatible(selected) }
     notice?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp)) }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.save)) }, leadingIcon = { Icon(Icons.Rounded.Check, null) },
-        enabled = valid && !busy && !loading, onClick = {
-            busy = true
-            scope.launch {
-                try {
-                    check(account == viewModel.openWebUi.account.value && viewModel.currentConversationId.value == owner) { "OpenWebUI 会话已切换" }
-                    viewModel.openWebUi.messageSync.saveModels(owner, selected.toList())
-                    viewModel.setActiveModel(selected.first())
-                    haptics.confirm()
-                    onDismiss()
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { error = failure.message }
-                finally { busy = false }
-            }
-        })
 }

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.clickable
 import com.newoether.agora.ui.settings.SettingsGroup
 import com.newoether.agora.ui.settings.SettingsGroupColumn
@@ -42,18 +43,24 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     val machines by viewModel.openWebUi.machines.collectAsState()
     val tools by viewModel.openWebUi.tools.collectAsState()
     val knowledge by viewModel.openWebUi.knowledge.collectAsState()
-    var options by remember(owner) { mutableStateOf(viewModel.openWebUi.executionSettings(owner)) }
+    val account by viewModel.openWebUi.account.collectAsState()
+    val revision by viewModel.openWebUi.executionRevision.collectAsState()
+    val pending by viewModel.openWebUi.autosave.pending.collectAsState()
+    val saveErrors by viewModel.openWebUi.autosave.errors.collectAsState()
+    val saveKey = viewModel.openWebUi.autosave.key(owner, "execution")
+    var options by remember(owner, account?.id, account?.server) { mutableStateOf(viewModel.openWebUi.executionSettings(owner)) }
     var toolMenu by remember { mutableStateOf(false) }
     var knowledgeMenu by remember { mutableStateOf(false) }
     var functionMenu by remember { mutableStateOf(false) }
     var functions by remember { mutableStateOf<List<OwuResource>>(emptyList()) }
     var machineMenu by remember { mutableStateOf(false) }
     var directoryPicker by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    val busy = loading || saveKey in pending
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(owner) {
-        busy = true
+    LaunchedEffect(owner, account?.id, account?.server) {
+        loading = true
         try {
             if (owner != null) viewModel.openWebUi.load(owner)
             options = viewModel.openWebUi.executionSettings(owner)
@@ -67,25 +74,21 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
-        finally { busy = false }
+        finally { loading = false }
+    }
+    LaunchedEffect(owner, revision) { options = viewModel.openWebUi.executionSettings(owner) }
+    fun update(change: (OwuExecutionSettings) -> OwuExecutionSettings) {
+        viewModel.openWebUi.autosave.execution(owner, { viewModel.emitSnackbar(it) }, change)
     }
     if (directoryPicker) OwuDirectoryPicker(options.machineId, owner, options.directory, viewModel,
-        onSelect = { options = options.copy(directory = it); directoryPicker = false },
+        onSelect = { path -> update { it.copy(directory = path) } },
         onDismiss = { directoryPicker = false })
     val scroll = rememberScrollState()
-    SmoothBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, contentAtTop = { scroll.value == 0 },
+    SmoothBottomSheet(onDismissRequest = onDismiss, contentAtTop = { scroll.value == 0 },
         header = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.tools), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try { viewModel.openWebUi.saveExecutionSettings(owner, options); onDismiss() }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = failure.message }
-                        finally { busy = false }
-                    }
-                }) { Text(stringResource(R.string.save)) }
+                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.owu_close)) }
             }
         }, content = {
             SettingsGroupColumn(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding())) {
@@ -99,11 +102,11 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                             AgoraDropdownMenu(expanded = machineMenu, onDismissRequest = { machineMenu = false }) {
                                 AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_terminal_disabled)) },
                                     leadingIcon = { if (options.machineId.isBlank()) Icon(Icons.Rounded.Check, null) }, onClick = {
-                                        options = options.copy(machineId = "", directory = ""); machineMenu = false
+                                        update { it.copy(machineId = "", directory = "") }; machineMenu = false
                                     })
                                 machines.forEach { machine ->
                                     AgoraDropdownMenuItem(text = { Text(machine.name) }, leadingIcon = { if (options.machineId == machine.id) Icon(Icons.Rounded.Check, null) }, onClick = {
-                                        if (options.machineId != machine.id) options = options.copy(machineId = machine.id, directory = "")
+                                        if (options.machineId != machine.id) update { it.copy(machineId = machine.id, directory = "") }
                                         machineMenu = false
                                     })
                                 }
@@ -126,9 +129,11 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                                 tools.forEach { tool ->
                                     val selected = tool.id in options.toolIds.orEmpty()
                                     AgoraDropdownMenuItem(text = { Text(tool.name) }, leadingIcon = { Checkbox(selected, null) }, onClick = {
-                                        val ids = options.toolIds.orEmpty().toMutableSet()
-                                        if (selected) ids -= tool.id else ids += tool.id
-                                        options = options.copy(toolIds = ids.toList())
+                                        update { current ->
+                                            val ids = current.toolIds.orEmpty().toMutableSet()
+                                            if (tool.id in ids) ids -= tool.id else ids += tool.id
+                                            current.copy(toolIds = ids.toList())
+                                        }
                                     })
                                 }
                             }
@@ -143,9 +148,11 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                                 functions.forEach { function ->
                                     val selected = function.id in options.filterIds.orEmpty()
                                     AgoraDropdownMenuItem(text = { Text(function.name) }, leadingIcon = { Checkbox(selected, null) }, onClick = {
-                                        val ids = options.filterIds.orEmpty().toMutableSet()
-                                        if (selected) ids -= function.id else ids += function.id
-                                        options = options.copy(filterIds = ids.toList())
+                                        update { current ->
+                                            val ids = current.filterIds.orEmpty().toMutableSet()
+                                            if (function.id in ids) ids -= function.id else ids += function.id
+                                            current.copy(filterIds = ids.toList())
+                                        }
                                     })
                                 }
                             }
@@ -160,16 +167,19 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                                 knowledge.forEach { item ->
                                     val selected = item.id in options.knowledgeIds.orEmpty()
                                     AgoraDropdownMenuItem(text = { Text(item.name) }, leadingIcon = { Checkbox(selected, null) }, onClick = {
-                                        val ids = options.knowledgeIds.orEmpty().toMutableSet()
-                                        if (selected) ids -= item.id else ids += item.id
-                                        options = options.copy(knowledgeIds = ids.toList())
+                                        update { current ->
+                                            val ids = current.knowledgeIds.orEmpty().toMutableSet()
+                                            if (item.id in ids) ids -= item.id else ids += item.id
+                                            current.copy(knowledgeIds = ids.toList())
+                                        }
                                     })
                                 }
                             }
                         }
                     }
                 })
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                (saveErrors[saveKey] ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         })
 }

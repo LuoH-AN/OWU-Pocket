@@ -24,6 +24,7 @@ import com.newoether.agora.data.repository.ConversationSettingsTransferCoordinat
 import com.newoether.agora.data.repository.SettingsRepository
 import com.newoether.agora.model.ChatConversation
 import com.newoether.agora.model.ChatMessage
+import com.newoether.agora.owu.availableForMachine
 import com.newoether.agora.model.Participant
 import com.newoether.agora.sandbox.SandboxManager
 import com.newoether.agora.sandbox.SandboxManagerFactory
@@ -295,6 +296,13 @@ class ChatViewModel(
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) { emitSnackbar(failure.message ?: "OWU 模型加载失败") }
         }.combine(settings.enabledModels) { available, enabled -> available.intersect(enabled) }
+            .combine(openWebUi.executionRevision) { available, _ ->
+                val owner = currentConversationId.value.takeUnless { isNewChatMode.value }
+                val machine = openWebUi.executionSettings(owner).machineId
+                available.filterTo(linkedSetOf()) { model ->
+                    openWebUi.modelDetails.value[model.removePrefix("${com.newoether.agora.data.OPEN_WEB_UI_ID}:")]?.availableForMachine(machine) == true
+                }
+            }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     }
     val currentActiveModel: StateFlow<String> by lazy {
@@ -780,7 +788,36 @@ class ChatViewModel(
     fun setConversationSystemPrompt(id: String, promptId: String?) =
         conversationWorkspaces.setSystemPrompt(id, promptId)
 
-    fun setActiveModel(model: String) = selectionController.setActiveModel(model)
+    fun setActiveModel(model: String) {
+        if (!model.startsWith("${com.newoether.agora.data.OPEN_WEB_UI_ID}:")) { selectionController.setActiveModel(model); return }
+        val owner = currentConversationId.value.takeUnless { isNewChatMode.value }
+        openWebUi.autosave.submit(owner, "models", { emitSnackbar(it) }) {
+            val allowed = openWebUi.chatModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:${it.id}" }
+            check(model in allowed) { "此模型在当前终端不可用" }
+            openWebUi.messageSync.saveModels(owner, listOf(model))
+            if (currentConversationId.value.takeUnless { isNewChatMode.value } == owner) selectionController.setActiveModel(model)
+        }
+    }
+
+    fun toggleAnswerModel(owner: String?, model: String) {
+        openWebUi.autosave.submit(owner, "models", { emitSnackbar(it) }) {
+            val prefix = "${com.newoether.agora.data.OPEN_WEB_UI_ID}:"
+            val available = openWebUi.chatModels(owner).map { "$prefix${it.id}" }.toSet()
+            check(model in available) { "此模型在当前终端不可用" }
+            val selected = openWebUi.messageSync.selectedModels(owner).map { "$prefix$it" }.filter { it in available }
+                .ifEmpty { listOf(currentActiveModel.value).filter { it in available } }
+            val agent = model.removePrefix(prefix).startsWith("agent:") || selected.any { it.removePrefix(prefix).startsWith("agent:") }
+            val next = when {
+                model in selected -> if (selected.size > 1) selected - model else selected
+                agent || !openWebUi.messageSync.multipleAllowed() -> listOf(model)
+                else -> selected + model
+            }
+            openWebUi.messageSync.saveModels(owner, next.ifEmpty { listOf(model) })
+            if (currentConversationId.value.takeUnless { isNewChatMode.value } == owner) {
+                selectionController.setActiveModel(currentActiveModel.value.takeIf { it in next } ?: next.firstOrNull() ?: model)
+            }
+        }
+    }
 
     fun deleteConversation(
         id: String,

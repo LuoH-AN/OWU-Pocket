@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 
@@ -96,9 +98,14 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
         prefs.edit().putString(key(local), JsonArray(models.map(String::j)).toString()).apply()
         changed()
     }
+    fun comparison(local: String): OwuComparisonSettings =
+        prefs.getString(key(local) + ":comparison", null)?.let { runCatching { wireJson.decodeFromString<OwuComparisonSettings>(it) }.getOrNull() } ?: OwuComparisonSettings()
+    fun saveComparison(local: String, value: OwuComparisonSettings) {
+        prefs.edit().putString(key(local) + ":comparison", wireJson.encodeToString(value)).apply()
+    }
     fun requestModels(local: String, primary: String): List<String> {
         val selected = selectedModels(local)
-        return (if (selected.size <= 1) listOf(primary) else listOf(primary) + selected.filter { it != primary }).distinct().also {
+        return (if (selected.size <= 1) listOf(primary) else if (primary in selected) listOf(primary) + selected.filter { it != primary } else selected).distinct().also {
             check(it.size == 1 || multipleAllowed()) { "此账户不允许多个模型同时回答" }
             require(owuModelSelectionCompatible(it)) { context.getString(R.string.owu_agent_single_only) }
         }
@@ -165,6 +172,10 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
         bridge.conversations.setConversationUnreadGeneration(local, true)
     }
     fun message(local: String, id: String) = (snapshots.value[local] ?: bridge.remoteChats[local])?.messages?.get(bridge.remoteMessage(local, id))
+    internal val autosave get() = bridge.autosave
+    fun saveFeedback(local: String, message: String, rating: Int, comment: String, report: (String) -> Unit) {
+        bridge.autosave.submit(local, "feedback:$message", report) { feedback(local, message, rating, comment) }
+    }
     suspend fun feedback(local: String, message: String, rating: Int, comment: String) = writes.getOrPut(local) { Mutex() }.withLock {
         check(ratingAllowed()) { "此账户不允许评价回答" }
         check(!isTemporary(local)) { "临时聊天不保存反馈" }
@@ -196,3 +207,6 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
 /** The deployed server only permits one agent entry, with no other models in that turn. */
 internal fun owuModelSelectionCompatible(models: Collection<String>): Boolean =
     models.size <= 1 || models.none { it.removePrefix("$OPEN_WEB_UI_ID:").startsWith("agent:") }
+
+@Serializable
+data class OwuComparisonSettings(val question: String? = null, val first: String? = null, val second: String? = null, val single: Boolean = false)
