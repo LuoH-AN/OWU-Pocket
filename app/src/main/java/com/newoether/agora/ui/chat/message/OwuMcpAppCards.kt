@@ -91,7 +91,7 @@ private fun OwuMcpAppBrowser(embed: JsonObject, viewModel: ChatViewModel, local:
     } }
     val bridge = remember { object { @JavascriptInterface fun request(value: String) { receive(value) } } }
     DisposableEffect(Unit) { onDispose { browser?.removeJavascriptInterface("OwuHost"); browser?.stopLoading(); browser?.destroy(); browser = null } }
-    SmoothBottomSheet(onDismissRequest = dismiss, header = { Text(embed.string("tool_name"), Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge) }, content = {
+    SmoothBottomSheet(onDismissRequest = dismiss, contentAtTop = { browser?.scrollY == null || browser?.scrollY == 0 }, header = { Text(embed.string("tool_name"), Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge) }, content = {
         Column(Modifier.fillMaxWidth()) {
             if (resource == null && failure == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             resource?.let { data ->

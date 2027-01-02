@@ -382,7 +382,7 @@ fun ChatApp(
     val sidebarWidthDp by viewModel.settings.sidebarWidthDp.collectAsState()
     CompositionLocalProvider(LocalAgoraHaptics provides haptics,
         com.newoether.agora.ui.chat.message.LocalOwuAppCards provides { message ->
-            com.newoether.agora.ui.chat.message.OwuMcpAppCards(viewModel, currentConversationId, message)
+            currentConversationId?.let { local -> com.newoether.agora.ui.chat.message.OwuMcpAppCards(viewModel, local, message) }
         }) {
     ChatDrawerHost(
         state = drawerState,

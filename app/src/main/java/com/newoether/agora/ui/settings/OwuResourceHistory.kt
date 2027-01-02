@@ -42,7 +42,7 @@ internal fun OwuResourceHistory(initial: OwuResource, viewModel: ChatViewModel, 
     }
     suspend fun load(client: OwuApi) { val next = client.resourceHistory(item, page + 1).map { it.jsonObject }; check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; rows = (rows + next).distinctBy { it.string("id") }; page++; more = next.isNotEmpty() }
     LaunchedEffect(Unit) { run { client -> item = client.resource(item); load(client) } }
-    LaunchedEffect(selected, target) {
+    LaunchedEffect(selected, target, item.raw.string("version_id")) {
         diff = null; fileDiff = null; entry = null
         selected?.let { version -> try {
             val client = checkNotNull(viewModel.openWebUi.api)
