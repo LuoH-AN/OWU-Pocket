@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TextFields
@@ -158,7 +159,7 @@ fun SystemPromptEditorPage(
                     )
                 },
             ) {
-                Icon(if (showDocFab) Icons.Rounded.Save else Icons.Rounded.Add, contentDescription = stringResource(R.string.provider_save))
+                Icon(if (showDocFab) Icons.Rounded.Save else Icons.Rounded.Add, contentDescription = stringResource(if (showDocFab) R.string.provider_save else R.string.owu_create))
             }
         },
         floatingActionButton = { if (showDocFab) DocumentationFab("system-prompts.md") }

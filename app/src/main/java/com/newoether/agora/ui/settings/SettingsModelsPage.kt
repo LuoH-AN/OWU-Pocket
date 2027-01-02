@@ -108,12 +108,12 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         val client = checkNotNull(viewModel.openWebUi.api); val loaded = client.workspaceModels()
         check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; records = loaded
     }) { creating = false; serverEditor = null }
-    deleting?.let { record -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(record.name) },
-        confirmButton = { TextButton(onClick = { scope.launch { try {
+    deleting?.let { record -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(error ?: record.name) },
+        confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch { loading = true; try {
             val client = checkNotNull(viewModel.openWebUi.api); client.deleteWorkspaceModel(record.id)
             check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; deleting = null; records = records.filterNot { it.id == record.id }
             viewModel.openWebUi.refreshWorkspaceModels()
-        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message } } }) { Text(stringResource(R.string.delete)) } },
+        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message } finally { loading = false } } }) { Text(stringResource(R.string.delete)) } },
         dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } }) }
     editing?.let { id -> OwuModelAliasDialog(id, aliases[id].orEmpty(), viewModel) { editing = null } }
 }

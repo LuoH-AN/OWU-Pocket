@@ -97,7 +97,7 @@ internal fun OwuKnowledgePage(viewModel: ChatViewModel, onBack: () -> Unit) {
         val scroll = rememberScrollState()
         val commit = rememberOwuDirectSave(viewModel, "knowledge:${item.id}", name to description, writable && item.id.isNotBlank() && name.isNotBlank()) { (name, description) ->
             val client = checkNotNull(viewModel.openWebUi.api); val saved = client.saveKnowledge(item, name, description)
-            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; editing = saved; viewModel.openWebUi.refreshKnowledge()
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; if (editing?.id == item.id) editing = saved; viewModel.openWebUi.refreshKnowledge()
         }
         SmoothBottomSheet(onDismissRequest = { if (!busy) { commit(); editing = null; error = null } }, contentAtTop = { scroll.value == 0 }, header = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

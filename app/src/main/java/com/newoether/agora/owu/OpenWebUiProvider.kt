@@ -57,10 +57,22 @@ class OpenWebUiProvider(
                 message.copy(text = plainOwuUserText(original))
             } else message
         }
-        val promptId = config.conversationId?.let { bridge.conversations.getConversation(it)?.systemPromptId } ?: bridge.settings.activeSystemPromptId.value
-        val variables = promptId?.let { bridge.promptRecords[it] }?.obj("data")?.obj("agora_variables") ?: JsonObject(emptyMap())
-        val systemPrompt = (resolved?.systemPrompt ?: config.systemPrompt)?.let { renderOwuPrompt(it, bridge.account.value, variables) }
         val local = config.conversationId ?: "owu-task-${UUID.randomUUID()}"
+        val promptId = config.conversationId?.let { bridge.conversations.getConversation(it)?.systemPromptId } ?: bridge.settings.activeSystemPromptId.value
+        var variables = promptId?.let { bridge.promptRecords[it] }?.obj("data")?.obj("agora_variables") ?: JsonObject(emptyMap())
+        val sourcePrompt = resolved?.systemPrompt ?: config.systemPrompt
+        val missing = sourcePrompt?.let(::owuPromptInputs).orEmpty().filter { it !in variables }
+        if (missing.isNotEmpty()) {
+            val set = if (missing.size > 1) bridge.askUser.newSetId() else null
+            val requests = missing.map { key -> bridge.askUser.open(local, "提示词变量：$key", emptyList(), false, true, set) }
+            try {
+                val answers = bridge.askUser.awaitAnswers(requests, 240000)
+                check(client === bridge.api) { "OpenWebUI 连接已切换" }
+                check(answers.size == missing.size && answers.all { it.answered }) { "提示词变量尚未填写" }
+                variables = JsonObject(variables + missing.mapIndexed { index, key -> key to answers[index].text.orEmpty().j() }.toMap())
+            } finally { requests.forEach { bridge.askUser.abandon(it.id) } }
+        }
+        val systemPrompt = sourcePrompt?.let { renderOwuPrompt(it, bridge.account.value, variables) }
         val responseId = config.responseMessageId ?: UUID.randomUUID().toString()
         val user = input.lastOrNull { it.participant == Participant.USER } ?: error("OpenWebUI 请求需要用户消息")
         val temporary = bridge.messageSync.isTemporary(local)
@@ -157,7 +169,7 @@ class OpenWebUiProvider(
             }))
             put("messages", JsonArray(buildList {
                 systemPrompt?.takeIf(String::isNotBlank)?.let { add(jsonObject("role" to "system".j(), "content" to it.j())) }
-                addAll(input.map { msg -> jsonObject("role" to (if (msg.participant == Participant.USER) "user" else "assistant").j(), "content" to renderOwuPrompt(msg.text, bridge.account.value, variables).j()) })
+                addAll(input.map { msg -> jsonObject("role" to (if (msg.participant == Participant.USER) "user" else "assistant").j(), "content" to msg.text.j()) })
             }))
         })
         val done = CompletableDeferred<Unit>()

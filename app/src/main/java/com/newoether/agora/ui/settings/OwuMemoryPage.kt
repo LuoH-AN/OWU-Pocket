@@ -30,10 +30,11 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val account by viewModel.openWebUi.account.collectAsState()
-    val records by viewModel.openWebUi.memories.collectAsState()
+    val allRecords by viewModel.openWebUi.memories.collectAsState()
     val error by viewModel.openWebUi.memoryError.collectAsState()
     val folders by viewModel.openWebUi.folders.collectAsState()
-    var folderId by remember { mutableStateOf<String?>(null) }
+    var folderId by remember(account?.server, account?.id) { mutableStateOf<String?>(null) }
+    val records = allRecords.filter { it.folderId == folderId }
     var scopeMenu by remember { mutableStateOf(false) }
     var editor by remember(account?.server, account?.id) { mutableStateOf<OwuMemory?>(null) }
     var creating by remember(account?.server, account?.id) { mutableStateOf(false) }
@@ -55,7 +56,7 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             kotlinx.coroutines.delay(300)
             val client = checkNotNull(viewModel.openWebUi.api)
             if (folderId == null) {
-                val loaded = client.memoryPaths(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; paths = loaded
+                val loaded = client.memoryPaths(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; paths = (loaded + paths).distinct().sorted()
             }
             if (query.isNotBlank() || path != null) {
                 val found = client.searchMemories(query, path, folderId, semantic && query.isNotBlank(), records)

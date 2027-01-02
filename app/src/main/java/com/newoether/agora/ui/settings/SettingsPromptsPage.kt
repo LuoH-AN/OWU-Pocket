@@ -50,12 +50,14 @@ fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             finally { busy = false }
         }
     }
+    val importedCommands = remember(account?.server, account?.id) { mutableSetOf<String>() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) run {
             val source = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(uri)).use {
-                val bytes = it.readNBytes(8 * 1024 * 1024 + 1); require(bytes.size <= 8 * 1024 * 1024) { "提示词文件不能超过 8 MiB" }; String(bytes, Charsets.UTF_8)
+                val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
+                while (true) { val n = it.read(buffer); if (n < 0) break; require(output.size() + n <= 8 * 1024 * 1024) { "提示词文件不能超过 8 MiB" }; output.write(buffer, 0, n) }; val bytes = output.toByteArray(); require(bytes.size <= 8 * 1024 * 1024) { "提示词文件不能超过 8 MiB" }; String(bytes, Charsets.UTF_8)
             } }
-            try { val count = viewModel.openWebUi.importPrompts(wireJson.parseToJsonElement(source)); viewModel.emitSnackbar("已导入 $count 条提示词") }
+            try { val count = viewModel.openWebUi.importPrompts(wireJson.parseToJsonElement(source), importedCommands); viewModel.emitSnackbar("已导入 $count 条提示词") }
             finally { viewModel.openWebUi.refreshPrompts() }
         }
     }

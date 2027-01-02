@@ -14,9 +14,9 @@ internal fun OwuAccessEditor(grants: JsonArray, enabled: Boolean, onChange: (Jso
     Text(stringResource(R.string.owu_access), style = MaterialTheme.typography.titleSmall)
     Row {
         Text(stringResource(R.string.owu_public_read), Modifier.weight(1f))
-        Switch(checked = grants.any { (it as? JsonObject)?.string("principal_id") == "*" && it.string("permission") == "read" },
+        Switch(checked = grants.any { (it as? JsonObject)?.let { grant -> grant.string("principal_id") == "*" && grant.string("permission") == "read" } == true },
             enabled = enabled, onCheckedChange = { public ->
-                onChange(JsonArray(grants.filterNot { (it as? JsonObject)?.string("principal_id") == "*" && it.string("permission") == "read" } +
+                onChange(JsonArray(grants.filterNot { (it as? JsonObject)?.let { grant -> grant.string("principal_id") == "*" && grant.string("permission") == "read" } == true } +
                     if (public) listOf(jsonObject("principal_type" to "user".j(), "principal_id" to "*".j(), "permission" to "read".j())) else emptyList()))
             })
     }

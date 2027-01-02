@@ -95,7 +95,7 @@ internal suspend fun OpenWebUiBridge.deletePrompt(entry: SystemPromptEntry) = pr
     settings.replaceSystemPromptsAndAwait(settings.systemPrompts.value.filterNot { it.id == entry.id })
 }
 
-internal suspend fun OpenWebUiBridge.importPrompts(value: JsonElement): Int = promptWrites.withLock {
+internal suspend fun OpenWebUiBridge.importPrompts(value: JsonElement, confirmedCommands: MutableSet<String> = mutableSetOf()): Int = promptWrites.withLock {
     val client = checkNotNull(api) { "请先连接 OpenWebUI" }
     val rows = when (value) {
         is JsonArray -> value
@@ -106,10 +106,13 @@ internal suspend fun OpenWebUiBridge.importPrompts(value: JsonElement): Int = pr
     for (item in rows) {
         val raw = item as? JsonObject ?: error("提示词记录格式无效（已导入 $count 条）")
         require(raw.string("command").isNotBlank() && raw.string("name").isNotBlank()) { "提示词缺少命令名或名称（已导入 $count 条）" }
+        if (raw.string("command") in confirmedCommands) continue
         check(client === api) { "OpenWebUI 连接已切换" }
         try {
             val result = client.json("api/v1/prompts/create", raw)
             check(result is JsonObject && result.string("id").isNotBlank()) { "OpenWebUI 未确认导入结果" }
+            check(client === api) { "OpenWebUI 连接已切换" }
+            confirmedCommands += raw.string("command")
             count++
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (failure: Exception) { throw IllegalStateException("${raw.string("command")}: ${failure.message}（已导入 $count 条）", failure) }
