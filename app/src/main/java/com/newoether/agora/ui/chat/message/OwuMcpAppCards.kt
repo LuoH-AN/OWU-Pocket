@@ -61,6 +61,7 @@ private fun OwuMcpAppBrowser(embed: JsonObject, viewModel: ChatViewModel, local:
                     "hostCapabilities" to jsonObject("serverTools" to jsonObject("listChanged" to JsonPrimitive(false)), "serverResources" to JsonObject(emptyMap()), "openLinks" to JsonObject(emptyMap()), "message" to JsonObject(emptyMap()), "updateModelContext" to JsonObject(emptyMap())),
                     "hostContext" to jsonObject("theme" to "light".j(), "locale" to java.util.Locale.getDefault().toLanguageTag().j(), "displayMode" to "inline".j()))
                 "tools/call", "resources/read", "resources/list" -> client.mcpAppRpc(embed, method, params)
+                "tools/list" -> jsonObject("tools" to JsonArray(listOfNotNull(resource?.get("tool"))))
                 "ping" -> JsonObject(emptyMap())
                 "ui/update-model-context" -> {
                     viewModel.openWebUi.appContexts.compute(local) { _, old -> old.orEmpty() + (embed.string("binding") to params) }; JsonObject(emptyMap())

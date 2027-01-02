@@ -73,7 +73,7 @@ internal fun OwuConnectorsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         var extra by remember { mutableStateOf(JsonObject(original.orEmpty() - setOf("url", "path", "key", "auth_type", "type", "info")).toString()) }
         var failure by remember { mutableStateOf<String?>(null) }
         val parsed = runCatching { wireJson.parseToJsonElement(extra).jsonObject }.getOrNull()
-        val value = JsonObject(parsed.orEmpty() + mapOf("url" to url.j(), "path" to path.j(), "key" to key.j(), "auth_type" to auth.j(), "type" to (if (mcp) "mcp" else "openapi").j(), "info" to JsonObject(original?.obj("info").orEmpty() + mapOf("id" to id.j(), "name" to name.j()))))
+        val value = JsonObject(parsed.orEmpty() + mapOf("url" to url.j(), "path" to path.j(), "key" to key.j(), "config" to (parsed?.get("config") ?: JsonObject(emptyMap())), "auth_type" to auth.j(), "type" to (if (mcp) "mcp" else "openapi").j(), "info" to JsonObject(original?.obj("info").orEmpty() + mapOf("id" to id.j(), "name" to name.j()))))
         val valid = id.isNotBlank() && url.isNotBlank() && parsed != null
         suspend fun save(next: JsonObject) {
             val client = checkNotNull(viewModel.openWebUi.api)
