@@ -98,8 +98,7 @@ internal fun OwuUsagePage(viewModel: ChatViewModel, onBack: () -> Unit) {
         tools = report?.tools, error = error, onRetry = { attempt++ },
         customPeriodLabel = stringResource(if (custom) R.string.owu_usage_custom_range else R.string.owu_usage_range, start.toString(), end.toString(), zone.id),
         periodControls = { OwuUsageControls(viewModel, start, end, custom, busy, raw,
-            onStart = { selected -> from = selected.toString(); until = maxOf(end, selected).toString() },
-            onEnd = { selected -> until = selected.toString(); from = minOf(start, selected).toString() },
+            onRange = { first, last -> from = first.toString(); until = last.toString() },
             onReset = { from = null; until = null }, onError = { error = it }) },
         onModelDetails = { detail = it to false }, onToolDetails = { detail = it to true })
     detail?.let { (key, tool) -> raw?.let { OwuUsageDetailsSheet(viewModel, key, tool, it) { detail = null } } }

@@ -260,12 +260,13 @@ internal fun RowScope.ComposerModelSelector(
 }
 
 @Composable
-internal fun ComposerModelMenuItem(displayText: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ComposerModelMenuItem(displayText: String, selected: Boolean, enabled: Boolean = true, multiple: Boolean = false, onClick: () -> Unit) {
     AgoraDropdownMenuItem(
         enabled = enabled,
-        text = { Text(displayText) },
+        text = { Text(displayText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(min = 180.dp, max = 300.dp)) },
         leadingIcon = {
-            if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(CHAT_DROPDOWN_MENU_ICON_SIZE_DP.dp))
+            if (multiple) androidx.compose.material3.Checkbox(selected, null, enabled = enabled)
+            else if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(CHAT_DROPDOWN_MENU_ICON_SIZE_DP.dp))
             else Spacer(Modifier.size(CHAT_DROPDOWN_MENU_ICON_SIZE_DP.dp))
         },
         onClick = onClick,

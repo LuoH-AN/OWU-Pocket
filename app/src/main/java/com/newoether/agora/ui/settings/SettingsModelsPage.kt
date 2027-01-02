@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import com.newoether.agora.R
 import com.newoether.agora.data.OPEN_WEB_UI_ID
 import com.newoether.agora.data.modelAliasDisplayName
@@ -45,13 +46,14 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     } }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
     val owner = current.takeUnless { newChat }
     val execution = remember(owner, revision) { viewModel.openWebUi.executionSettings(owner) }
     val busy = loading || viewModel.openWebUi.autosave.key(owner, "models") in pending
-    LaunchedEffect(account?.server, account?.id, owner, revision) {
-        models = emptyList(); loading = true
+    LaunchedEffect(account?.server, account?.id, owner, revision, attempt) {
+        loading = true
         try { models = viewModel.openWebUi.chatModels(owner); val client = checkNotNull(viewModel.openWebUi.api); val loaded = client.workspaceModels(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; records = loaded; error = null }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
@@ -75,16 +77,17 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
         }
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+        error?.let { message -> item { OwuStatusCard(message, true) { attempt++ }; Spacer(Modifier.height(16.dp)) } }
+        if (!busy && filtered.isEmpty() && error == null) item { OwuStatusCard(stringResource(R.string.owu_ui_no_results)) }
         filtered.forEachIndexed { index, model ->
             val id = "$OPEN_WEB_UI_ID:${model.id}"
             item(key = id) {
                 var menu by remember { mutableStateOf(false) }
                 SettingsGroupRow(index, filtered.size) {
-                    SettingsItem(headlineContent = { Text(name(model)) },
+                    SettingsItem(headlineContent = { Text(name(model), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(stringResource(when { selected == id -> R.string.owu_model_current; id in enabled -> R.string.owu_model_enabled; else -> R.string.owu_model_disabled })) },
                         trailingContent = { Box {
-                            IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                            IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
                             AgoraDropdownMenu(menu, { menu = false }) {
                                 AgoraDropdownMenuItem(text = { Text(stringResource(R.string.select_model)) }, enabled = models.any { it.id == model.id && it.availableForMachine(execution.machineId) }, leadingIcon = { Icon(Icons.Rounded.Check, null) },
                                     onClick = { menu = false; choose(id) })
@@ -98,7 +101,7 @@ fun SettingsModelsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                                     if (record.modelWritable(account)) AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deleting = record })
                                 }
                             }
-                        } }, modifier = Modifier.clickable(enabled = !busy && models.any { it.id == model.id && it.availableForMachine(execution.machineId) }) { choose(id) })
+                        } }, modifier = Modifier.clickable(enabled = !busy) { if (models.any { it.id == model.id && it.availableForMachine(execution.machineId) }) choose(id) else records.firstOrNull { it.id == model.id }?.let(::loadEditor) })
                 }
             }
         }

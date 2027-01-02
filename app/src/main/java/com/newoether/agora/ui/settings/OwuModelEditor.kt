@@ -3,9 +3,13 @@ package com.newoether.agora.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +43,12 @@ internal fun OwuModelEditor(original: OwuChoice?, bases: List<OwuChoice>, viewMo
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var baseMenu by remember { mutableStateOf(false) }
+    var toolMenu by remember { mutableStateOf(false) }
+    var knowledgeMenu by remember { mutableStateOf(false) }
+    var capabilitiesOpen by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
+    var avatarAddress by remember { mutableStateOf(false) }
+    var invalidParameters by remember { mutableStateOf<Set<String>>(emptySet()) }
     val catalogTools by viewModel.openWebUi.tools.collectAsState()
     val catalogKnowledge by viewModel.openWebUi.knowledge.collectAsState()
     val scope = rememberCoroutineScope()
@@ -51,7 +61,7 @@ internal fun OwuModelEditor(original: OwuChoice?, bases: List<OwuChoice>, viewMo
         "meta" to JsonObject(record?.raw?.obj("meta").orEmpty() + mapOf("description" to description.j(),
             "profile_image_url" to (image.takeIf(String::isNotBlank)?.j() ?: JsonNull), "capabilities" to capabilities,
             "toolIds" to tools, "knowledge" to knowledge, "defaultFeatureIds" to features)), "access_grants" to grants, "is_active" to (record?.raw?.get("is_active") ?: JsonPrimitive(true))))
-    val valid = name.isNotBlank() && id.isNotBlank() && parsed != null && (account?.role == "admin" || base.isNotBlank())
+    val valid = name.isNotBlank() && id.isNotBlank() && parsed != null && invalidParameters.isEmpty() && (account?.role == "admin" || base.isNotBlank())
     suspend fun save(value: JsonObject) {
         val client = checkNotNull(viewModel.openWebUi.api)
         val saved = client.saveWorkspaceModel(record, value)
@@ -80,55 +90,78 @@ internal fun OwuModelEditor(original: OwuChoice?, bases: List<OwuChoice>, viewMo
     LaunchedEffect(Unit) { try { viewModel.openWebUi.refreshTools(); viewModel.openWebUi.refreshKnowledge() }
         catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message } }
     val scroll = rememberScrollState()
-    SmoothBottomSheet(onDismissRequest = { commit(); dismiss() }, contentAtTop = { scroll.value == 0 }, header = {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(stringResource(R.string.owu_server_model), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            if (record == null) TextButton(enabled = valid && !busy, onClick = { scope.launch {
+    val close = { if (!busy) { commit(); dismiss() } }
+    val none = stringResource(R.string.owu_none)
+    val summary: (Int) -> String = { count -> if (count == 0) none else context.getString(R.string.owu_ui_selected_count, count) }
+    SmoothBottomSheet(onDismissRequest = close, contentAtTop = { scroll.value == 0 }, header = {
+        OwuSheetHeader(stringResource(R.string.owu_server_model), close, closeEnabled = !busy) {
+            if (record == null) TextButton(enabled = valid && writable && !busy, onClick = { scope.launch {
                 busy = true; try { save(form) } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { error = failure.message } finally { busy = false }
             } }) { Text(stringResource(R.string.owu_create)) }
         }
     }, content = {
-        Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(id, { id = it }, readOnly = record != null, enabled = writable && !busy, singleLine = true, label = { Text(stringResource(R.string.owu_model_id)) }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(name, { name = it }, enabled = writable && !busy, singleLine = true, label = { Text(stringResource(R.string.skills_name)) }, modifier = Modifier.fillMaxWidth())
-            Box {
-                TextButton(enabled = writable && !busy, onClick = { baseMenu = true }) { Text(stringResource(R.string.owu_base_model) + ": " + base) }
-                AgoraDropdownMenu(baseMenu, { baseMenu = false }) {
-                    if (account?.role == "admin") AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_none)) }, onClick = { base = ""; baseMenu = false })
-                    bases.filter { it.id != id && !it.id.startsWith("agent:") }.forEach { model -> AgoraDropdownMenuItem(text = { Text(model.name) }, onClick = { base = model.id; baseMenu = false }) }
+        SettingsGroupColumn(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = smoothSheetBottomPadding())) {
+            OwuFormSection(stringResource(R.string.owu_ui_basic)) {
+                OutlinedTextField(name, { name = it }, enabled = writable && !busy, singleLine = true, label = { Text(stringResource(R.string.skills_name)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(id, { id = it }, readOnly = record != null, enabled = writable && !busy, singleLine = true, label = { Text(stringResource(R.string.owu_model_id)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, enabled = writable && !busy, minLines = 2, maxLines = 4, label = { Text(stringResource(R.string.skills_description)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            }
+            SettingsGroup(title = "", items = listOf({
+                OwuValueRow(stringResource(R.string.owu_base_model), bases.firstOrNull { it.id == base }?.name ?: base.ifBlank { none }, writable && !busy) { baseMenu = true }
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_avatar)) }, supportingContent = { Text(stringResource(if (image.isBlank()) R.string.owu_ui_unset else R.string.owu_ui_set)) },
+                    trailingContent = { IconButton(enabled = writable && !busy, onClick = { avatar.launch("image/*") }) { Icon(Icons.Rounded.Upload, stringResource(R.string.owu_upload_avatar)) } },
+                    modifier = Modifier.clickable(enabled = writable && !busy) { avatarAddress = !avatarAddress })
+            }))
+            if (avatarAddress) OwuFormSection("") { OutlinedTextField(image, { image = it }, enabled = writable && !busy, singleLine = true, label = { Text(stringResource(R.string.owu_avatar)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) }
+            OwuFormSection(stringResource(R.string.owu_system_prompt)) {
+                OutlinedTextField(system, { system = it }, enabled = writable && !busy, minLines = 4, maxLines = 10, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            }
+            SettingsGroup(title = stringResource(R.string.owu_ui_defaults), items = listOf({
+                OwuValueRow(stringResource(R.string.owu_capabilities), summary(listOf("vision", "file_context", "citations", "web_search", "code_interpreter", "image_generation", "builtin_tools").count { (capabilities[it] as? JsonPrimitive)?.booleanOrNull != false }), writable && !busy) { capabilitiesOpen = !capabilitiesOpen }
+            }, {
+                OwuValueRow(stringResource(R.string.tools), summary(tools.size), writable && !busy) { toolMenu = true }
+            }, {
+                OwuValueRow(stringResource(R.string.owu_knowledge), summary(knowledge.size), writable && !busy) { knowledgeMenu = true }
+            }))
+            if (capabilitiesOpen) SettingsGroup(title = stringResource(R.string.owu_capabilities), items =
+                listOf("vision" to R.string.owu_cap_vision, "file_context" to R.string.owu_cap_files, "citations" to R.string.owu_cap_citations,
+                    "web_search" to R.string.owu_cap_search, "code_interpreter" to R.string.owu_cap_code, "image_generation" to R.string.owu_cap_images, "builtin_tools" to R.string.tools).map { (key, label) -> {
+                    OwuToggleRow(stringResource(label), (capabilities[key] as? JsonPrimitive)?.booleanOrNull ?: true, writable && !busy) { capabilities = JsonObject(capabilities + (key to JsonPrimitive(it))) }
+                } })
+            SettingsGroup(title = stringResource(R.string.owu_default_features), items = listOf("web_search" to R.string.owu_cap_search, "code_interpreter" to R.string.owu_cap_code, "image_generation" to R.string.owu_cap_images).map { (key, label) -> {
+                OwuToggleRow(stringResource(label), key.j() in features, writable && !busy) { checked -> features = JsonArray(if (checked) (features + key.j()).distinct() else features - key.j()) }
+            } })
+            OwuFormSection(stringResource(R.string.owu_ui_parameters)) {
+                listOf("temperature" to R.string.local_temperature, "top_p" to R.string.local_top_p, "max_tokens" to R.string.local_max_tokens).forEach { (key, label) ->
+                    var input by remember(key, parsed?.get(key)) { mutableStateOf((parsed?.get(key) as? JsonPrimitive)?.content.orEmpty()) }
+                    OutlinedTextField(input, { entered ->
+                        input = entered
+                        val number = if (key == "max_tokens") entered.toLongOrNull()?.takeIf { it > 0 }?.let(::JsonPrimitive) else entered.toDoubleOrNull()?.takeIf(Double::isFinite)?.let(::JsonPrimitive)
+                        val invalid = entered.isNotBlank() && number == null
+                        invalidParameters = if (invalid) invalidParameters + key else invalidParameters - key
+                        if (!invalid && parsed != null) extra = JsonObject(if (entered.isBlank()) parsed - key else parsed + (key to checkNotNull(number))).toString()
+                    }, enabled = writable && !busy && parsed != null, singleLine = true, label = { Text(stringResource(label)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                 }
+                TextButton(onClick = { advanced = !advanced }) { Text(stringResource(R.string.owu_ui_advanced)) }
+                if (advanced) OutlinedTextField(extra, { extra = it; invalidParameters = emptySet() }, enabled = writable && !busy, minLines = 3, maxLines = 10, isError = parsed == null,
+                    label = { Text("JSON") }, shape = RoundedCornerShape(16.dp), supportingText = if (parsed == null) ({ Text(stringResource(R.string.owu_invalid_json)) }) else null, modifier = Modifier.fillMaxWidth())
             }
-            OutlinedTextField(description, { description = it }, enabled = writable && !busy, label = { Text(stringResource(R.string.skills_description)) }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(image, { image = it }, enabled = writable && !busy, singleLine = true, label = { Text(stringResource(R.string.owu_avatar)) }, modifier = Modifier.fillMaxWidth())
-            TextButton(enabled = writable && !busy, onClick = { avatar.launch("image/*") }) { Text(stringResource(R.string.owu_upload_avatar)) }
-            OutlinedTextField(system, { system = it }, enabled = writable && !busy, minLines = 3, maxLines = 8, label = { Text(stringResource(R.string.owu_system_prompt)) }, modifier = Modifier.fillMaxWidth())
-            Text(stringResource(R.string.owu_capabilities), style = MaterialTheme.typography.titleSmall)
-            listOf("vision" to R.string.owu_cap_vision, "file_context" to R.string.owu_cap_files, "citations" to R.string.owu_cap_citations,
-                "web_search" to R.string.owu_cap_search, "code_interpreter" to R.string.owu_cap_code, "image_generation" to R.string.owu_cap_images,
-                "builtin_tools" to R.string.tools).forEach { (key, label) ->
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(stringResource(label), Modifier.weight(1f))
-                    Switch((capabilities[key] as? JsonPrimitive)?.booleanOrNull ?: true, enabled = writable && !busy,
-                        onCheckedChange = { capabilities = JsonObject(capabilities + (key to JsonPrimitive(it))) })
-                }
-            }
-            Text(stringResource(R.string.owu_default_features), style = MaterialTheme.typography.titleSmall)
-            listOf("web_search" to R.string.owu_cap_search, "code_interpreter" to R.string.owu_cap_code, "image_generation" to R.string.owu_cap_images).forEach { (key, label) ->
-                FilterChip(features.contains(key.j()), { features = JsonArray(if (key.j() in features) features - key.j() else features + key.j()) }, label = { Text(stringResource(label)) }, enabled = writable && !busy)
-            }
-            Text(stringResource(R.string.tools), style = MaterialTheme.typography.titleSmall)
-            catalogTools.forEach { tool -> FilterChip(tool.id.j() in tools, { tools = JsonArray(if (tool.id.j() in tools) tools - tool.id.j() else tools + tool.id.j()) }, label = { Text(tool.name) }, enabled = writable && !busy) }
-            Text(stringResource(R.string.owu_knowledge), style = MaterialTheme.typography.titleSmall)
-            catalogKnowledge.forEach { item ->
-                val checked = knowledge.any { (it as? JsonObject)?.string("id") == item.id }
-                FilterChip(checked, { knowledge = JsonArray(if (checked) knowledge.filterNot { (it as? JsonObject)?.string("id") == item.id }
-                    else knowledge + jsonObject("id" to item.id.j(), "name" to item.name.j(), "type" to "collection".j())) }, label = { Text(item.name) }, enabled = writable && !busy)
-            }
-            OutlinedTextField(extra, { extra = it }, enabled = writable && !busy, minLines = 3, maxLines = 8, isError = parsed == null,
-                label = { Text(stringResource(R.string.owu_generation_parameters)) }, supportingText = if (parsed == null) ({ Text(stringResource(R.string.owu_invalid_json)) }) else null, modifier = Modifier.fillMaxWidth())
             OwuAccessEditor(grants, writable && !busy) { grants = it }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            OwuSaveStatus(viewModel, "model:${original?.id ?: "create"}")
+            if (invalidParameters.isNotEmpty()) OwuStatusCard(stringResource(R.string.owu_ui_invalid_number), true)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { OwuStatusCard(it, true) }
         }
     })
+    if (baseMenu) OwuChoiceSheet(stringResource(R.string.owu_base_model),
+        (if (account?.role == "admin") listOf("" to none) else emptyList()) + bases.filter { it.id != id && !it.id.startsWith("agent:") }.map { it.id to it.name }, setOf(base), onSelect = { base = it }) { baseMenu = false }
+    if (toolMenu) OwuChoiceSheet(stringResource(R.string.tools), catalogTools.map { it.id to it.name } + tools.map { it.jsonPrimitive.content }.filter { id -> catalogTools.none { it.id == id } }.map { it to it },
+        tools.map { it.jsonPrimitive.content }.toSet(), true, onSelect = { key -> tools = JsonArray(if (key.j() in tools) tools - key.j() else tools + key.j()) }) { toolMenu = false }
+    if (knowledgeMenu) OwuChoiceSheet(stringResource(R.string.owu_knowledge), catalogKnowledge.map { it.id to it.name } + knowledge.mapNotNull { (it as? JsonObject)?.let { row -> row.string("id") to row.string("name").ifBlank { row.string("id") } } },
+        knowledge.mapNotNull { (it as? JsonObject)?.string("id") }.toSet(), true, onSelect = { key ->
+            val selected = knowledge.any { (it as? JsonObject)?.string("id") == key }
+            knowledge = JsonArray(if (selected) knowledge.filterNot { (it as? JsonObject)?.string("id") == key } else knowledge + jsonObject("id" to key.j(), "name" to (catalogKnowledge.firstOrNull { it.id == key }?.name ?: key).j(), "type" to "collection".j()))
+        }) { knowledgeMenu = false }
 }

@@ -4,12 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.*
 import com.newoether.agora.ui.components.SmoothBottomSheet
 import com.newoether.agora.ui.components.smoothSheetBottomPadding
 import androidx.compose.ui.Alignment
@@ -46,26 +47,38 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var paths by remember(account, folderId) { mutableStateOf<List<String>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var failure by remember(account, folderId) { mutableStateOf<String?>(null) }
+    var filtersOpen by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
     var pathMenu by remember { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
-    LaunchedEffect(account, folderId, records, query, path, semantic) {
-        matches = null; failure = null
+    LaunchedEffect(account, folderId, records) {
         paths = records.map { it.path }.filter(String::isNotBlank).distinct().sorted()
-        searching = true
+        if (folderId == null) try {
+            val client = checkNotNull(viewModel.openWebUi.api); val loaded = client.memoryPaths()
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; paths = (loaded + paths).distinct().sorted()
+        } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { failure = e.message }
+    }
+    LaunchedEffect(account, folderId, records, query, path, semantic) {
+        if (query.isBlank() && path == null) { matches = null; searching = false; return@LaunchedEffect }
+        searching = true; failure = null
         try {
             kotlinx.coroutines.delay(300)
             val client = checkNotNull(viewModel.openWebUi.api)
-            if (folderId == null) {
-                val loaded = client.memoryPaths(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; paths = (loaded + paths).distinct().sorted()
-            }
-            if (query.isNotBlank() || path != null) {
-                val found = client.searchMemories(query, path, folderId, semantic && query.isNotBlank(), records)
-                check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; matches = found
-            }
+            val found = client.searchMemories(query, path, folderId, semantic && query.isNotBlank(), records)
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; matches = found
         } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { failure = e.message }
         finally { searching = false }
     }
-    LaunchedEffect(account?.server, account?.id, folderId) { runCatching { viewModel.openWebUi.refreshMemories(folderId) } }
+    LaunchedEffect(account?.server, account?.id, folderId) {
+        loading = true
+        try { viewModel.openWebUi.refreshMemories(folderId) }
+        catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { failure = e.message }
+        finally { loading = false }
+    }
+    if (scopeMenu) OwuChoiceSheet(stringResource(R.string.owu_ui_scope), listOf("" to stringResource(R.string.owu_account_memories)) + folders.tree().map { (folder, _) -> folder.id to folders.path(folder.id) },
+        setOf(folderId.orEmpty()), onSelect = { folderId = it.takeIf(String::isNotBlank) }) { scopeMenu = false }
+    if (pathMenu) OwuChoiceSheet(stringResource(R.string.owu_memory_path), listOf("" to stringResource(R.string.owu_memory_all_paths)) + paths.flatMap { value -> value.split('/').indices.map { value.split('/').take(it + 1).joinToString("/") } }.distinct().sorted().map { it to it },
+        setOf(path.orEmpty()), onSelect = { path = it.takeIf(String::isNotBlank) }) { pathMenu = false }
     if (creating || editor != null) OwuMemoryEditor(editor, folderId, viewModel) { creating = false; editor = null }
     deleting?.let { memory ->
         var busy by remember { mutableStateOf(false) }
@@ -87,35 +100,23 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.owu_new_memory)) }
     }) {
         item {
-            Box {
-                SettingsGroup(title = "", items = listOf {
-                    SettingsItem(headlineContent = { Text(folderId?.let { folders.path(it) } ?: stringResource(R.string.owu_account_memories)) },
-                        leadingContent = { Icon(Icons.Rounded.Folder, null) }, modifier = Modifier.clickable { scopeMenu = true })
-                })
-                AgoraDropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
-                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_account_memories)) }, onClick = { folderId = null; scopeMenu = false })
-                    folders.tree().forEach { (folder, _) ->
-                        AgoraDropdownMenuItem(text = { Text(folders.path(folder.id)) }, onClick = { folderId = folder.id; scopeMenu = false })
-                    }
-                }
+            SettingsGroupColumn(Modifier.padding(bottom = 16.dp)) {
+                OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text(stringResource(R.string.owu_memory_search)) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { IconButton(onClick = { filtersOpen = !filtersOpen }) { Icon(Icons.Rounded.Tune, stringResource(R.string.owu_ui_filters)) } }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                if (filtersOpen) SettingsGroup(title = "", items = listOf({
+                    OwuValueRow(stringResource(R.string.owu_ui_scope), folderId?.let { folders.path(it) } ?: stringResource(R.string.owu_account_memories)) { scopeMenu = true }
+                }, {
+                    OwuValueRow(stringResource(R.string.owu_memory_path), path ?: stringResource(R.string.owu_memory_all_paths)) { pathMenu = true }
+                }, { OwuToggleRow(stringResource(R.string.owu_semantic_search), semantic) { semantic = it } }))
+                else Text(listOf(folderId?.let { folders.path(it) } ?: stringResource(R.string.owu_account_memories), path, if (semantic) stringResource(R.string.owu_semantic_search) else null).filterNotNull().joinToString(" · "),
+                    Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (searching || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                (failure ?: error)?.let { OwuStatusCard(it, true) }
             }
-            OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.owu_memory_search)) }, modifier = Modifier.fillMaxWidth())
-            Row {
-                FilterChip(semantic, { semantic = !semantic }, label = { Text(stringResource(R.string.owu_semantic_search)) })
-                Box {
-                    TextButton(onClick = { pathMenu = true }) { Text(path ?: stringResource(R.string.owu_memory_all_paths)) }
-                    AgoraDropdownMenu(pathMenu, { pathMenu = false }) {
-                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_memory_all_paths)) }, onClick = { path = null; pathMenu = false })
-                        paths.flatMap { value -> value.split('/').indices.map { value.split('/').take(it + 1).joinToString("/") } }.distinct().sorted().forEach { value ->
-                            AgoraDropdownMenuItem(text = { Text(value) }, onClick = { path = value; pathMenu = false })
-                        }
-                    }
-                }
-            }
-            if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
-            (failure ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        (matches ?: records.takeUnless { query.isNotBlank() || path != null }.orEmpty()).groupBy { it.type }.forEach { (type, entries) ->
+        val visible = matches ?: records
+        if (!loading && !searching && failure == null && error == null && visible.isEmpty()) item { OwuStatusCard(stringResource(R.string.owu_ui_no_memories)) }
+        visible.groupBy { it.type }.forEach { (type, entries) ->
             item(key = "type:$type") {
                 Text(stringResource(if (type == "user") R.string.owu_memory_type_user else R.string.owu_memory_type_context),
                     Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
@@ -154,9 +155,9 @@ private fun OwuMemoryEditor(original: OwuMemory?, folderId: String?, viewModel: 
     val commit = rememberOwuDirectSave(viewModel, "memory:${original?.id}", Triple(content, type, path), original != null && content.isNotBlank()) { (content, type, path) ->
         viewModel.openWebUi.saveMemory(original, content, type, path, folderId)
     }
-    SmoothBottomSheet(onDismissRequest = { if (!busy) { commit(); dismiss() } }, contentAtTop = { scroll.value == 0 }, header = {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.settings_memory), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    val close = { if (!busy) { commit(); dismiss() } }
+    SmoothBottomSheet(onDismissRequest = close, contentAtTop = { scroll.value == 0 }, header = {
+        OwuSheetHeader(stringResource(R.string.settings_memory), close, closeEnabled = !busy) {
             if (original == null) TextButton(enabled = !busy && content.isNotBlank(), onClick = {
                 busy = true
                 scope.launch {
@@ -168,19 +169,18 @@ private fun OwuMemoryEditor(original: OwuMemory?, folderId: String?, viewModel: 
             }) { Text(stringResource(R.string.owu_create)) }
         }
     }, content = {
-        Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = smoothSheetBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsGroup(title = "", items = listOf {
-                SettingsChoiceItem(titleRes = R.string.owu_memory_type, descRes = R.string.owu_memory_type,
-                    icon = Icons.Rounded.Description, selected = type,
-                    choices = listOf("user" to R.string.owu_memory_type_user, "context" to R.string.owu_memory_type_context),
-                    enabled = { !busy }, onSelect = { type = it })
-            })
-            OutlinedTextField(path, { path = it }, singleLine = true, enabled = !busy,
-                label = { Text(stringResource(R.string.owu_memory_path)) }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(content, { content = it }, enabled = !busy, minLines = 3, maxLines = 8,
-                label = { Text(stringResource(R.string.owu_memory_content)) }, modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp))
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        SettingsGroupColumn(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = smoothSheetBottomPadding())) {
+            OwuFormSection(stringResource(R.string.owu_memory_content)) {
+                OutlinedTextField(content, { content = it }, enabled = !busy, minLines = 4, maxLines = 12, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+            }
+            SettingsGroup(title = "", items = listOf({
+                SettingsChoiceItem(titleRes = R.string.owu_memory_type, descRes = R.string.owu_memory_type, icon = Icons.Rounded.Description, selected = type,
+                    choices = listOf("user" to R.string.owu_memory_type_user, "context" to R.string.owu_memory_type_context), enabled = { !busy }, onSelect = { type = it })
+            }))
+            OwuFormSection("") { OutlinedTextField(path, { path = it }, singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.owu_memory_path)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) }
+            OwuSaveStatus(viewModel, "memory:${original?.id}")
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { OwuStatusCard(it, true) }
         }
     })
 }

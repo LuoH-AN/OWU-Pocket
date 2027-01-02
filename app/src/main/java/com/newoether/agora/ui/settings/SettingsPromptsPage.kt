@@ -1,6 +1,8 @@
 package com.newoether.agora.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -91,6 +93,7 @@ fun SettingsPromptsPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                         }
                     }, onBack = { editor = null }, showDocFab = false, directSave = created,
                     changeKey = listOf(command, tags, grants, variables), extraContent = { content ->
+                        OwuSaveStatus(viewModel, "prompt:${entry.id}")
                         OwuPromptMetadata(command, tags, grants, { command = it }, { tags = it }, { grants = it }, content, variables, { variables = it })
                     })
             }
@@ -152,14 +155,21 @@ private fun PromptList(
         title = stringResource(R.string.prompts_title),
         onBack = onBack,
         actions = {
-            IconButton(onClick = onImport) { Icon(Icons.Rounded.Upload, stringResource(R.string.owu_prompt_import)) }
-            IconButton(onClick = onExport) { Icon(Icons.Rounded.Download, stringResource(R.string.owu_prompt_export)) }
-            IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, stringResource(R.string.retry)) }
+            var menu by remember { mutableStateOf(false) }
+            IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, stringResource(R.string.prompts_add)) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                AgoraDropdownMenu(menu, { menu = false }) {
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_prompt_import)) }, onClick = { menu = false; onImport() })
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_prompt_export)) }, onClick = { menu = false; onExport() })
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.retry)) }, onClick = { menu = false; onRefresh() })
+                }
+            }
         }
     ) {
             var tag by remember { mutableStateOf<String?>(null) }
             val allTags = systemPrompts.flatMap { record(it)?.array("tags").orEmpty().mapNotNull { (it as? JsonPrimitive)?.content } }.distinct()
-            if (allTags.isNotEmpty()) Row { allTags.forEach { item -> FilterChip(selected = tag == item, onClick = { tag = item.takeUnless { tag == item } }, label = { Text(item) }) } }
+            if (allTags.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { allTags.forEach { item -> FilterChip(selected = tag == item, onClick = { tag = item.takeUnless { tag == item } }, label = { Text(item) }) } }
             val promptItems: List<@Composable () -> Unit> = buildList {
                 if (systemPrompts.isEmpty()) {
                     add {
@@ -189,7 +199,7 @@ private fun PromptList(
                             },
                             trailingContent = {
                                 Box {
-                                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(24.dp)) {
+                                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), modifier = Modifier.size(18.dp))
                                     }
                                     AgoraDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 16.dp) {
@@ -200,7 +210,7 @@ private fun PromptList(
                                 }
                             },
                             leadingSpacing = 16.dp,
-                            modifier = Modifier.clickable { onSelectPrompt(entry.id) }.padding(start = 8.dp)
+                            modifier = Modifier.clickable { onSelectPrompt(entry.id) }
                         )
                     }
                 }

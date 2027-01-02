@@ -28,7 +28,8 @@ import com.newoether.agora.ui.chat.message.MessageItem
 import com.newoether.agora.ui.chat.message.SegmentAppearanceRegistry
 import com.newoether.agora.ui.common.LocalAgoraHaptics
 import com.newoether.agora.ui.components.*
-import com.newoether.agora.ui.settings.SettingsSelectionPill
+import com.newoether.agora.ui.settings.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.newoether.agora.viewmodel.ChatViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -103,37 +104,21 @@ internal fun OwuCompareAnswersSheet(viewModel: ChatViewModel, owner: String, onD
     val comparing = !single && right != null
     SmoothBottomSheet(state = rememberSmoothBottomSheetState(SmoothBottomSheetValue.Expanded), onDismissRequest = onDismiss,
         contentAtTop = { leftScroll.value == 0 && (!comparing || rightScroll.value == 0) }, header = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.owu_compare_answers), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            OwuSheetHeader(stringResource(R.string.owu_compare_answers), onDismiss) {
                 IconButton(enabled = answers.size > 1, onClick = { single = !single; persist(mode = single); haptics.selection() }) {
-                    Icon(if (comparing) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewColumn,
-                        stringResource(if (comparing) R.string.owu_switch_answers else R.string.owu_compare_two))
+                    Icon(if (comparing) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewColumn, stringResource(if (comparing) R.string.owu_switch_answers else R.string.owu_compare_two))
                 }
             }
-            if (questions.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                TextButton(onClick = { questionMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text(stringResource(R.string.owu_compare_question, questions.indexOfFirst { it === question } + 1, questions.size),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(plainOwuUserText(contentText(question?.get("content"))), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(Icons.Rounded.KeyboardArrowDown, null)
-                }
-                AgoraDropdownMenu(questionMenu, { questionMenu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    questions.forEachIndexed { index, candidate ->
-                        ComposerModelMenuItem("${index + 1}. ${plainOwuUserText(contentText(candidate["content"]))}", candidate === question,
-                            onClick = { questionId = candidate.string("id"); persist(question = questionId, first = null, second = null); questionMenu = false; haptics.selection() })
-                    }
-                }
+            if (questions.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                SettingsGroup(title = "", items = listOf({
+                    OwuValueRow(stringResource(R.string.owu_compare_question, questions.indexOfFirst { it === question } + 1, questions.size), plainOwuUserText(contentText(question?.get("content")))) { questionMenu = true }
+                }))
             }
 
         }, content = {
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = smoothSheetBottomPadding())) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { message -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                    TextButton(onClick = ::load, enabled = !busy) { Text(stringResource(R.string.retry)) }
-                } }
+                error?.let { message -> OwuStatusCard(message, true) { load() } }
                 if (!busy && error == null && answers.isEmpty()) Text(stringResource(R.string.owu_no_answers), Modifier.padding(8.dp))
                 if (left != null) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val chooseLeft: (String) -> Unit = { id ->
@@ -156,6 +141,9 @@ internal fun OwuCompareAnswersSheet(viewModel: ChatViewModel, owner: String, onD
                 }
             }
         })
+    if (questionMenu) OwuChoiceSheet(stringResource(R.string.owu_ui_choose_question), questions.mapIndexed { index, candidate -> candidate.string("id") to "${index + 1}. ${plainOwuUserText(contentText(candidate["content"]))}" },
+        setOf(questionId.orEmpty()), onSelect = { id -> questionId = id; persist(question = id, first = null, second = null); haptics.selection() }) { questionMenu = false }
+
 }
 
 @Suppress("DEPRECATION")
@@ -166,11 +154,12 @@ private fun OwuCompareAnswerPane(answer: JsonObject, answers: List<JsonObject>, 
     val haptics = LocalAgoraHaptics.current
     var menu by remember { mutableStateOf(false) }
     val message = agoraMessage(answer)
-    Column(modifier) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+    Column(Modifier.fillMaxSize().padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 TextButton(onClick = { if (answers.size > 1) menu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(labels[answer.string("id")].orEmpty(), modifier = Modifier.weight(1f))
+                    Text(labels[answer.string("id")].orEmpty(), modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (answers.size > 1) Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp))
                 }
                 AgoraDropdownMenu(menu, { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -178,11 +167,11 @@ private fun OwuCompareAnswerPane(answer: JsonObject, answers: List<JsonObject>, 
                         onClick = { menu = false; onChoose(candidate.string("id")) }) }
                 }
             }
-            IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)); haptics.confirm() }, enabled = message.text.isNotEmpty(), modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)); haptics.confirm() }, enabled = message.text.isNotEmpty(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy), Modifier.size(16.dp))
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = smoothSheetBottomPadding())) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = 16.dp)) {
             owuErrorText(answer["error"]).takeIf(String::isNotBlank)?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
             }
@@ -191,4 +180,5 @@ private fun OwuCompareAnswerPane(answer: JsonObject, answers: List<JsonObject>, 
                 showActions = false, readOnlyActions = true, showBranchSelector = false)
         }
     }
+}
 }

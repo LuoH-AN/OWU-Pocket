@@ -5,6 +5,13 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -24,7 +31,7 @@ import kotlinx.serialization.json.*
 import java.io.File
 
 @Composable
-internal fun OwuKnowledgeBrowser(item: OwuChoice, writable: Boolean, viewModel: ChatViewModel) {
+internal fun OwuKnowledgeBrowser(item: OwuChoice, writable: Boolean, viewModel: ChatViewModel, onAtTop: (Boolean) -> Unit = {}, onBusy: (Boolean) -> Unit = {}) {
     val account by viewModel.openWebUi.account.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -33,6 +40,12 @@ internal fun OwuKnowledgeBrowser(item: OwuChoice, writable: Boolean, viewModel: 
     var listing by remember(item.id, account) { mutableStateOf(JsonObject(emptyMap())) }
     var page by remember(item.id, account) { mutableIntStateOf(1) }
     var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var showingResults by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
+    LaunchedEffect(atTop) { onAtTop(atTop) }
+    LaunchedEffect(busy) { onBusy(busy) }
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember(item.id, account) { mutableStateOf<List<String>>(emptyList()) }
     var replacement by remember { mutableStateOf<JsonObject?>(null) }
@@ -59,18 +72,21 @@ internal fun OwuKnowledgeBrowser(item: OwuChoice, writable: Boolean, viewModel: 
         }
     }
     LaunchedEffect(item.id, account, directory, query) {
-        listing = JsonObject(emptyMap()); delay(300)
-        try { refresh(checkNotNull(viewModel.openWebUi.api)) }
+        loading = true; error = null
+        try { delay(300); refresh(checkNotNull(viewModel.openWebUi.api)); list.scrollToItem(0) }
         catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message }
+        finally { loading = false }
     }
     val files = listing.array("items").mapNotNull { it as? JsonObject }
     val dirs = listing.array("directories").mapNotNull { it as? JsonObject }
     val crumbs = listing.array("breadcrumbs").mapNotNull { it as? JsonObject }
-    LaunchedEffect(files, busy) {
-        if (!busy && files.any { it.obj("data").string("status") in listOf("pending", "processing") }) {
+    LaunchedEffect(item.id, account, directory, query) {
+        while (isActive) {
             delay(3000)
-            try { refresh(checkNotNull(viewModel.openWebUi.api)) }
-            catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message }
+            if (!busy && !loading && listing.array("items").any { (it as? JsonObject)?.obj("data")?.string("status") in listOf("pending", "processing") }) {
+                try { refresh(checkNotNull(viewModel.openWebUi.api)) }
+                catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message }
+            }
         }
     }
     suspend fun payload(uri: android.net.Uri): Triple<String, String, ByteArray> = withContext(Dispatchers.IO) {
@@ -81,7 +97,7 @@ internal fun OwuKnowledgeBrowser(item: OwuChoice, writable: Boolean, viewModel: 
         }
         Triple(name, context.contentResolver.getType(uri) ?: "application/octet-stream", bytes)
     }
-    val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    fun acceptUpload(uris: List<android.net.Uri>) {
         val old = replacement; replacement = null
         val targetDir = old?.string("directory_id")?.takeIf(String::isNotBlank) ?: directory
         if (uris.isNotEmpty()) run { client ->
@@ -127,80 +143,108 @@ internal fun OwuKnowledgeBrowser(item: OwuChoice, writable: Boolean, viewModel: 
             refresh(client); viewModel.openWebUi.refreshKnowledge()
         }
     }
-    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.owu_search_files)) }, modifier = Modifier.fillMaxWidth())
-    Row {
-        TextButton(onClick = { directory = null }) { Text(stringResource(R.string.owu_root_directory)) }
-        crumbs.forEach { crumb -> TextButton(onClick = { directory = crumb.string("id") }) { Text(crumb.string("name")) } }
-        IconButton(enabled = !busy, onClick = { run { refresh(it) } }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.retry)) }
-    }
-    if (writable) Row {
-        TextButton(enabled = !busy, onClick = { upload.launch("*/*") }) { Text(stringResource(R.string.owu_batch_upload)) }
-        TextButton(enabled = !busy, onClick = { dirEditor = JsonObject(emptyMap()) }) { Text(stringResource(R.string.owu_new_directory)) }
-    }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    SettingsGroup(title = "", items = buildList {
-        dirs.forEach { dir -> add {
-            SettingsItem(headlineContent = { Text(dir.string("name")) }, leadingContent = { Icon(Icons.Rounded.Folder, null) }, modifier = Modifier.clickable(enabled = !busy) { directory = dir.string("id") },
-                trailingContent = { if (writable) Box {
-                    var menu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
-                    AgoraDropdownMenu(menu, { menu = false }) {
-                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, onClick = { menu = false; dirEditor = dir })
-                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deletingDir = dir })
+    val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { acceptUpload(it) }
+    val replacementUpload = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { acceptUpload(listOfNotNull(it)) }
+    fun openFile(file: JsonObject) { run { client ->
+        val bytes = client.file(file.string("id"))
+        check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
+        val cached = withContext(Dispatchers.IO) { File.createTempFile("OWU-", "-" + file.string("filename").substringAfterLast('/').replace(Regex("[^a-zA-Z0-9._-]"), "_"), File(context.cacheDir, "shared").apply { mkdirs() }).also { it.writeBytes(bytes) } }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", cached)
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, file.obj("meta").string("content_type").ifBlank { "application/octet-stream" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), file.string("filename")))
+    } }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedTextField(query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text(stringResource(R.string.owu_search_files)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f))
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                IconButton(enabled = !busy, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                AgoraDropdownMenu(menu, { menu = false }) {
+                    if (writable) {
+                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_batch_upload)) }, leadingIcon = { Icon(Icons.Rounded.Upload, null) }, onClick = { menu = false; upload.launch("*/*") })
+                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_new_directory)) }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { menu = false; dirEditor = JsonObject(emptyMap()) })
                     }
-                } })
-        } }
-        files.forEach { file -> add {
-            val id = file.string("id"); val data = file.obj("data"); val state = data.string("status")
-            SettingsItem(headlineContent = { Text(file.string("filename").ifBlank { file.obj("meta").string("name") }.ifBlank { id }, maxLines = 2) },
-                supportingContent = { Text(when (state) { "completed" -> stringResource(R.string.owu_index_completed); "failed" -> data.string("error").ifBlank { stringResource(R.string.owu_index_failed) }; "processing", "pending" -> stringResource(R.string.owu_index_processing); else -> stringResource(R.string.owu_index_unknown) }, color = if (state == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
-                leadingContent = { Icon(Icons.Rounded.Description, null) }, trailingContent = { Box {
-                    var menu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Rounded.MoreVert, null) }
-                    AgoraDropdownMenu(menu, { menu = false }) {
-                        AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_open_file)) }, onClick = { menu = false; run { client ->
-                            val bytes = client.file(id)
-                            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
-                            val cached = withContext(Dispatchers.IO) { File.createTempFile("OWU-", "-" + file.string("filename").substringAfterLast('/').replace(Regex("[^a-zA-Z0-9._-]"), "_"), File(context.cacheDir, "shared").apply { mkdirs() }).also { it.writeBytes(bytes) } }
-                            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", cached)
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, file.obj("meta").string("content_type").ifBlank { "application/octet-stream" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), file.string("filename")))
-                        } })
-                        if (writable) {
-                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_replace_file)) }, onClick = { menu = false; replacement = file; upload.launch("*/*") })
-                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_reindex_file)) }, onClick = { menu = false; run { it.reindexKnowledgeFile(item.id, id); refresh(it) } })
-                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_move_file)) }, onClick = { menu = false; moving = file })
-                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deletingFile = file })
+                    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.retry)) }, onClick = { menu = false; run { refresh(it) } })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = !busy, onClick = { directory = null }) { Text(stringResource(R.string.owu_root_directory)) }
+            crumbs.forEach { crumb -> TextButton(enabled = !busy, onClick = { directory = crumb.string("id") }) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp)); Text(crumb.string("name"), maxLines = 1) } }
+        }
+        if (busy || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = smoothSheetBottomPadding())) {
+            error?.let { message -> item { OwuStatusCard(message, true) { run { refresh(it) } }; Spacer(Modifier.height(16.dp)) } }
+            if (results.isNotEmpty()) item { SettingsGroup(title = "", items = listOf({ OwuValueRow(stringResource(R.string.owu_ui_upload_results), stringResource(R.string.owu_ui_results_count, results.size)) { showingResults = true } })); Spacer(Modifier.height(16.dp)) }
+            if (!loading && dirs.isEmpty() && files.isEmpty() && error == null) item { OwuStatusCard(stringResource(if (query.isBlank()) R.string.owu_ui_empty_directory else R.string.owu_ui_no_results)) }
+            dirs.forEachIndexed { index, dir -> item(key = "dir:${dir.string("id")}") {
+                SettingsGroupRow(index, dirs.size + files.size) { SettingsItem(headlineContent = { Text(dir.string("name"), maxLines = 2, overflow = TextOverflow.Ellipsis) }, leadingContent = { Icon(Icons.Rounded.Folder, null) },
+                    modifier = Modifier.heightIn(min = 64.dp).clickable(enabled = !busy && !loading) { directory = dir.string("id") }, trailingContent = {
+                        if (writable) Box {
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(enabled = !busy, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                            AgoraDropdownMenu(menu, { menu = false }) {
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.provider_edit)) }, onClick = { menu = false; dirEditor = dir })
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deletingDir = dir })
+                            }
+                        } else Icon(Icons.Rounded.ChevronRight, null)
+                    }) }
+            } }
+            files.forEachIndexed { index, file -> item(key = "file:${file.string("id")}") {
+                val id = file.string("id"); val data = file.obj("data"); val state = data.string("status")
+                SettingsGroupRow(dirs.size + index, dirs.size + files.size) { SettingsItem(
+                    headlineContent = { Text(file.string("filename").ifBlank { file.obj("meta").string("name") }.ifBlank { id }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(when (state) { "completed" -> stringResource(R.string.owu_index_completed); "failed" -> data.string("error").ifBlank { stringResource(R.string.owu_index_failed) }; "processing", "pending" -> stringResource(R.string.owu_index_processing); else -> stringResource(R.string.owu_index_unknown) }, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (state == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingContent = { Icon(Icons.Rounded.Description, null) }, modifier = Modifier.clickable(enabled = !busy && !loading) { openFile(file) }, trailingContent = { Box {
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menu = true }, enabled = !busy) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.options)) }
+                        AgoraDropdownMenu(menu, { menu = false }) {
+                            AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_open_file)) }, onClick = { menu = false; openFile(file) })
+                            if (writable) {
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_replace_file)) }, onClick = { menu = false; replacement = file; replacementUpload.launch("*/*") })
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_reindex_file)) }, onClick = { menu = false; run { it.reindexKnowledgeFile(item.id, id); refresh(it) } })
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_move_file)) }, onClick = { menu = false; moving = file })
+                                AgoraDropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; deletingFile = file })
+                            }
                         }
-                    }
-                } })
-        } }
-    })
-    if (files.size < ((listing["total"] as? JsonPrimitive)?.intOrNull ?: 0)) TextButton(enabled = !busy, onClick = { run { refresh(it, true) } }) { Text(stringResource(R.string.owu_load_more_files)) }
-    results.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    } }) }
+            } }
+            if (files.size < ((listing["total"] as? JsonPrimitive)?.intOrNull ?: 0)) item { TextButton(enabled = !busy && !loading, onClick = { run { refresh(it, true) } }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(stringResource(R.string.owu_load_more_files)) } }
+        }
+    }
+    if (showingResults) {
+        val resultList = rememberLazyListState()
+        SmoothBottomSheet(onDismissRequest = { showingResults = false }, contentAtTop = { resultList.firstVisibleItemIndex == 0 && resultList.firstVisibleItemScrollOffset == 0 }, header = { OwuSheetHeader(stringResource(R.string.owu_ui_upload_results), { showingResults = false }) }, content = {
+            LazyColumn(state = resultList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) { results.forEach { result -> item { OwuStatusCard(result) } } }
+        })
+    }
     dirEditor?.let { dir ->
         var name by remember(dir) { mutableStateOf(dir.string("name")) }
-        var parent by remember(dir) { mutableStateOf(dir.string("parent_id").takeIf(String::isNotBlank) ?: directory) }
         val existing = dir.string("id").takeIf(String::isNotBlank)
+        var parent by remember(dir) { mutableStateOf(if (existing != null) dir.string("parent_id").takeIf(String::isNotBlank) else directory) }
+        var chooseParent by remember { mutableStateOf(false) }
         val commit = rememberOwuDirectSave(viewModel, "knowledge-dir:${item.id}:$existing", name to parent, existing != null && name.isNotBlank()) { (name, parent) ->
-            val client = checkNotNull(viewModel.openWebUi.api); client.knowledgeDirectory(item.id, existing, name, parent); refresh(client)
+            val client = checkNotNull(viewModel.openWebUi.api); client.knowledgeDirectory(item.id, existing, name, parent); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; refresh(client)
         }
-        AlertDialog(onDismissRequest = { commit(); dirEditor = null }, title = { Text(stringResource(R.string.owu_new_directory)) }, text = { Column {
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.skills_name)) })
-            TextButton(onClick = { parent = null }) { Text(stringResource(R.string.owu_root_directory)) }
-            (crumbs + dirs).filter { it.string("id") != existing }.distinctBy { it.string("id") }.forEach { target -> FilterChip(parent == target.string("id"), { parent = target.string("id") }, label = { Text(target.string("name")) }) }
-        } }, confirmButton = { TextButton(enabled = name.isNotBlank() && !busy, onClick = {
-            if (existing != null) { commit(); dirEditor = null } else run { client -> client.knowledgeDirectory(item.id, null, name, parent); dirEditor = null; refresh(client) }
-        }) { Text(stringResource(if (existing == null) R.string.owu_create else R.string.owu_close)) } })
+        val close = { commit(); dirEditor = null }
+        SmoothBottomSheet(onDismissRequest = close, contentAtTop = { true }, header = {
+            OwuSheetHeader(stringResource(if (existing == null) R.string.owu_new_directory else R.string.owu_ui_edit_directory), close) {
+                if (existing == null) TextButton(enabled = name.isNotBlank() && !busy, onClick = { run { client -> client.knowledgeDirectory(item.id, null, name, parent); dirEditor = null; refresh(client) } }) { Text(stringResource(R.string.owu_create)) }
+            }
+        }, content = {
+            SettingsGroupColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = smoothSheetBottomPadding())) {
+                OwuFormSection("") { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.skills_name)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) }
+                SettingsGroup(title = "", items = listOf({ OwuValueRow(stringResource(R.string.owu_ui_parent_directory), (crumbs + dirs).firstOrNull { it.string("id") == parent }?.string("name") ?: parent ?: stringResource(R.string.owu_root_directory)) { chooseParent = true } }))
+                OwuSaveStatus(viewModel, "knowledge-dir:${item.id}:$existing")
+                error?.let { OwuStatusCard(it, true) }
+            }
+        })
+        if (chooseParent) OwuKnowledgeDirectoryPicker(item.id, viewModel, existing, { parent = it }) { chooseParent = false }
     }
-    deletingDir?.let { dir -> AlertDialog(onDismissRequest = { deletingDir = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(stringResource(R.string.owu_delete_directory_notice, dir.string("name"))) },
+    deletingDir?.let { dir -> AlertDialog(onDismissRequest = { if (!busy) deletingDir = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(stringResource(R.string.owu_delete_directory_notice, dir.string("name"))) },
         confirmButton = { TextButton(enabled = !busy, onClick = { run { it.deleteKnowledgeDirectory(item.id, dir.string("id")); deletingDir = null; refresh(it) } }) { Text(stringResource(R.string.delete)) } },
-        dismissButton = { TextButton(onClick = { deletingDir = null }) { Text(stringResource(R.string.cancel)) } }) }
-    deletingFile?.let { file -> AlertDialog(onDismissRequest = { deletingFile = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(file.string("filename")) },
+        dismissButton = { TextButton(enabled = !busy, onClick = { deletingDir = null }) { Text(stringResource(R.string.cancel)) } }) }
+    deletingFile?.let { file -> AlertDialog(onDismissRequest = { if (!busy) deletingFile = null }, title = { Text(stringResource(R.string.delete)) }, text = { Text(file.string("filename")) },
         confirmButton = { TextButton(enabled = !busy, onClick = { run { it.changeKnowledgeFile(item.id, file.string("id"), false); deletingFile = null; refresh(it); viewModel.openWebUi.refreshKnowledge() } }) { Text(stringResource(R.string.delete)) } },
-        dismissButton = { TextButton(onClick = { deletingFile = null }) { Text(stringResource(R.string.cancel)) } }) }
-    moving?.let { file -> AlertDialog(onDismissRequest = { moving = null }, title = { Text(stringResource(R.string.owu_move_file)) }, text = { Column {
-        TextButton(enabled = !busy, onClick = { run { it.moveKnowledgeFile(item.id, file.string("id"), null); moving = null; refresh(it) } }) { Text(stringResource(R.string.owu_root_directory)) }
-        (crumbs + dirs).distinctBy { it.string("id") }.forEach { target -> TextButton(enabled = !busy, onClick = { run { it.moveKnowledgeFile(item.id, file.string("id"), target.string("id")); moving = null; refresh(it) } }) { Text(target.string("name")) } }
-    } }, confirmButton = { TextButton(onClick = { moving = null }) { Text(stringResource(R.string.owu_close)) } }) }
+        dismissButton = { TextButton(enabled = !busy, onClick = { deletingFile = null }) { Text(stringResource(R.string.cancel)) } }) }
+    moving?.let { file -> OwuKnowledgeDirectoryPicker(item.id, viewModel, onSelect = { target -> run { it.moveKnowledgeFile(item.id, file.string("id"), target); moving = null; refresh(it) } }) { moving = null } }
 }

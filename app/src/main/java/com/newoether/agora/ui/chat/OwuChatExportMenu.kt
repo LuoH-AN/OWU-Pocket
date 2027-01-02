@@ -2,11 +2,13 @@ package com.newoether.agora.ui.chat
 
 import android.content.Intent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.*
+import com.newoether.agora.ui.settings.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,19 +29,16 @@ import kotlinx.coroutines.withContext
 internal fun OwuChatExportSheet(viewModel: ChatViewModel, owner: String, dismiss: () -> Unit) {
     val context = LocalContext.current
     val loading by viewModel.isLoading.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var failure by remember { mutableStateOf<String?>(null) }
     val labels = listOf(R.string.owu_export_chat_json, R.string.owu_export_chat_markdown, R.string.owu_export_chat_pdf)
     val notice = stringResource(R.string.owu_export_references_notice)
-    SmoothBottomSheet(onDismissRequest = dismiss, contentAtTop = { true }, header = {
-        Text(stringResource(R.string.owu_export_chat), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge)
-    }, content = {
-    Column(Modifier.fillMaxWidth().padding(bottom = smoothSheetBottomPadding())) {
-    Text(notice, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
-    labels.forEachIndexed { index, label ->
-        AgoraDropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(Icons.Rounded.Download, null) },
-            enabled = !loading, onClick = {
+    fun share(index: Int) {
+                if (busy || loading) return
                 val target = owner
                 val client = viewModel.openWebUi.api
-                dismiss()
+                busy = true; failure = null; selected = index
                 viewModel.openWebUi.scope.launch {
                     var file: File? = null
                     try {
@@ -63,19 +62,32 @@ internal fun OwuChatExportSheet(viewModel: ChatViewModel, owner: String, dismiss
                         }
                         check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
                         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", checkNotNull(file))
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        withContext(Dispatchers.Main.immediate) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = listOf("application/json", "text/markdown", "application/pdf")[index]
                             putExtra(Intent.EXTRA_STREAM, uri)
                             putExtra(Intent.EXTRA_SUBJECT, chat.title)
                             clipData = android.content.ClipData.newRawUri(chat.title, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }, chat.title))
+                        dismiss() }
                     }
                     catch (cancelled: CancellationException) { file?.delete(); throw cancelled }
-                    catch (failure: Exception) { file?.delete(); viewModel.emitSnackbar(failure.message ?: "导出失败") }
+                    catch (error: Exception) { file?.delete(); failure = error.message ?: "导出失败" }
+                    finally { busy = false }
                 }
-            })
     }
-    }
+    val close = { if (!busy) dismiss() }
+    SmoothBottomSheet(onDismissRequest = close, contentAtTop = { true }, header = {
+        OwuSheetHeader(stringResource(R.string.owu_export_chat), close, closeEnabled = !busy)
+    }, content = {
+        SettingsGroupColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = smoothSheetBottomPadding())) {
+            SettingsGroup(title = "", items = labels.mapIndexed { index, label -> {
+                SettingsItem(headlineContent = { Text(stringResource(label)) }, leadingContent = { Icon(when (index) { 0 -> Icons.Rounded.DataObject; 1 -> Icons.Rounded.TextSnippet; else -> Icons.Rounded.PictureAsPdf }, null) },
+                    trailingContent = { if (busy && selected == index) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Share, null) },
+                    modifier = Modifier.heightIn(min = 64.dp).clickable(enabled = !loading && !busy) { share(index) })
+            } })
+            Text(notice, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            failure?.let { OwuStatusCard(it, true) { if (!busy && selected >= 0) share(selected) } }
+        }
     })
 }

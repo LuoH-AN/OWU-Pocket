@@ -1,6 +1,10 @@
 package com.newoether.agora.ui.settings
 
-import android.app.DatePickerDialog
+import java.time.ZoneOffset
+import java.time.Instant
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.ui.Alignment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -23,11 +27,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OwuUsageControls(viewModel: ChatViewModel, start: LocalDate, end: LocalDate,
-    custom: Boolean, busy: Boolean, raw: JsonObject?, onStart: (LocalDate) -> Unit, onEnd: (LocalDate) -> Unit,
+    custom: Boolean, busy: Boolean, raw: JsonObject?, onRange: (LocalDate, LocalDate) -> Unit,
     onReset: () -> Unit, onError: (String) -> Unit) {
     val context = LocalContext.current
+    var picking by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -59,12 +65,9 @@ internal fun OwuUsageControls(viewModel: ChatViewModel, start: LocalDate, end: L
     var exportClient by remember { mutableStateOf<OwuApi?>(null) }
     val summary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { export(it, false, snapshot, exportClient) }
     val stats = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { export(it, true, null, exportClient) }
-    fun pick(initial: LocalDate, change: (LocalDate) -> Unit) {
-        DatePickerDialog(context, { _, year, month, day -> change(LocalDate.of(year, month + 1, day)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        TextButton(onClick = { pick(start, onStart) }, modifier = Modifier.weight(1f)) { Text(start.toString()) }
-        TextButton(onClick = { pick(end, onEnd) }, modifier = Modifier.weight(1f)) { Text(end.toString()) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SettingsItem(headlineContent = { Text(stringResource(R.string.owu_ui_date_range)) }, supportingContent = { Text("$start – $end") },
+            leadingContent = { Icon(Icons.Rounded.CalendarMonth, null) }, modifier = Modifier.weight(1f).clickable(enabled = !exporting) { picking = true })
         Box {
             IconButton(enabled = !busy && !exporting, onClick = { menu = true }) { Icon(Icons.Rounded.Download, stringResource(R.string.owu_usage_export)) }
             AgoraDropdownMenu(menu, { menu = false }) {
@@ -80,4 +83,14 @@ internal fun OwuUsageControls(viewModel: ChatViewModel, start: LocalDate, end: L
         }
     }
     if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (picking) {
+        val dates = rememberDateRangePickerState(initialSelectedStartDateMillis = start.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), initialSelectedEndDateMillis = end.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { picking = false }, confirmButton = {
+            TextButton(enabled = dates.selectedStartDateMillis != null && dates.selectedEndDateMillis != null, onClick = {
+                onRange(Instant.ofEpochMilli(checkNotNull(dates.selectedStartDateMillis)).atZone(ZoneOffset.UTC).toLocalDate(), Instant.ofEpochMilli(checkNotNull(dates.selectedEndDateMillis)).atZone(ZoneOffset.UTC).toLocalDate()); picking = false
+            }) { Text(stringResource(R.string.owu_ui_apply_range)) }
+        }, dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) } }) {
+            DateRangePicker(dates, modifier = Modifier.heightIn(max = 460.dp), title = { Text(stringResource(R.string.owu_ui_date_range), Modifier.padding(24.dp)) }, showModeToggle = true)
+        }
+    }
 }

@@ -3,6 +3,9 @@ package com.newoether.agora.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,6 +41,7 @@ internal fun OwuUsageDetailsSheet(viewModel: ChatViewModel, key: String, tool: B
     val scope = rememberCoroutineScope()
     var details by remember(key, tool, raw, account) { mutableStateOf<OwuUsageDetailResult?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var exportClient by remember { mutableStateOf<OwuApi?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -48,6 +52,7 @@ internal fun OwuUsageDetailsSheet(viewModel: ChatViewModel, key: String, tool: B
             exporting = true
             scope.launch {
                 try {
+                    check(exportClient != null && exportClient === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
                     val document = jsonObject("period" to raw.obj("period"), "selection" to key.j(), "tool" to JsonPrimitive(tool),
                         "aggregate" to raw.array(if (tool) "top_tools" else "top_models"),
                         "history" to (result?.let { wireJson.encodeToJsonElement(OwuUsageDetailResult.serializer(), it) } ?: JsonNull),
@@ -78,44 +83,51 @@ internal fun OwuUsageDetailsSheet(viewModel: ChatViewModel, key: String, tool: B
     }
     SmoothBottomSheet(state = rememberSmoothBottomSheetState(SmoothBottomSheetValue.Expanded), onDismissRequest = onDismiss,
         contentAtTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }, header = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text(key.ifBlank { stringResource(if (tool) R.string.owu_usage_tools else R.string.usage_by_model) },
-                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton(enabled = !busy && !exporting && (key.isEmpty() || details != null), onClick = { export.launch("OpenWebUI-usage-details.json") }) {
-                    Icon(Icons.Rounded.Download, stringResource(R.string.owu_usage_export))
-                }
+            OwuSheetHeader(key.ifBlank { stringResource(if (tool) R.string.owu_usage_tools else R.string.usage_by_model) }, onDismiss) {
+                IconButton(enabled = !busy && !exporting && (key.isEmpty() || details != null), onClick = { exportClient = viewModel.openWebUi.api; export.launch("OpenWebUI-usage-details.json") }) { Icon(Icons.Rounded.Download, stringResource(R.string.owu_usage_export)) }
             }
         }, content = {
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = smoothSheetBottomPadding())) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = smoothSheetBottomPadding()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item {
-                    val rows = raw.array(if (tool) "top_tools" else "top_models").mapNotNull { it as? JsonObject }
-                    rows.filter { key.isEmpty() || it.string(if (tool) "name" else "model_id") == key }.forEach { row ->
-                        Text(row.string(if (tool) "name" else "model_id"), style = MaterialTheme.typography.titleMedium)
-                        Text(if (tool) stringResource(R.string.owu_usage_calls_detail, row["count"].toString()) else
-                            stringResource(R.string.owu_usage_model_detail, row["messages"].toString(), row["input_tokens"].toString(), row["output_tokens"].toString()), Modifier.padding(vertical = 8.dp))
-                    }
-                    Text(stringResource(R.string.owu_usage_history_notice), style = MaterialTheme.typography.bodySmall)
-                    if (busy || exporting) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                    error?.let { message ->
-                        Text(message, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
-                    }
-                    details?.let { Text(stringResource(R.string.owu_usage_detail_count, it.rows.size, it.total), Modifier.padding(vertical = 12.dp)) }
-                }
-                items(details?.rows.orEmpty()) { row ->
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text(row.title, style = MaterialTheme.typography.titleSmall)
-                            Text("${row.model} · ${java.time.Instant.ofEpochSecond(row.timestamp)}", style = MaterialTheme.typography.bodySmall)
+                    SettingsGroupColumn {
+                        val rows = raw.array(if (tool) "top_tools" else "top_models").mapNotNull { it as? JsonObject }
+                        val aggregates = rows.filter { key.isEmpty() || it.string(if (tool) "name" else "model_id") == key }
+                        if (aggregates.isNotEmpty()) OwuFormSection(stringResource(R.string.owu_ui_summary)) {
+                            aggregates.forEach { row ->
+                                if (key.isEmpty()) Text(row.string(if (tool) "name" else "model_id"), style = MaterialTheme.typography.titleSmall)
+                                fun number(field: String) = (row[field] as? JsonPrimitive)?.content ?: "0"
+                                Text(if (tool) stringResource(R.string.owu_usage_calls_detail, number("count")) else stringResource(R.string.owu_usage_model_detail, number("messages"), number("input_tokens"), number("output_tokens")), style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
-                        IconButton(onClick = { clipboard.setText(AnnotatedString("${row.title}\nChat: ${row.chatId}\nMessage: ${row.messageId}\n${row.text}\n${row.calls.joinToString()}")) }) {
-                            Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy))
+                        if (busy || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        error?.let { message -> OwuStatusCard(message, true) { attempt++ } }
+                        details?.let { loaded ->
+                            Text(stringResource(R.string.owu_usage_detail_count, loaded.rows.size, loaded.total), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (loaded.rows.isEmpty()) OwuStatusCard(stringResource(R.string.owu_ui_no_messages))
                         }
                     }
-                    if (tool) Text(row.calls.joinToString(), style = MaterialTheme.typography.bodySmall)
-                    Text(row.text, Modifier.padding(vertical = 8.dp))
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 }
+                items(details?.rows.orEmpty(), key = { it.chatId + ":" + it.messageId }) { row ->
+                    var expanded by remember(row.chatId, row.messageId) { mutableStateOf(false) }
+                    val zone = runCatching { java.time.ZoneId.of(account?.timezone ?: "UTC") }.getOrDefault(java.time.ZoneOffset.UTC)
+                    val date = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT).format(java.time.Instant.ofEpochSecond(row.timestamp).atZone(zone))
+                    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(row.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(row.model, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { clipboard.setText(AnnotatedString("${row.title}\nChat: ${row.chatId}\nMessage: ${row.messageId}\n${row.text}\n${row.calls.joinToString()}")) }) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) }
+                            }
+                            if (tool && row.calls.isNotEmpty()) Text(row.calls.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(row.text, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            if (row.text.length > 160) TextButton(onClick = { expanded = !expanded }) { Text(stringResource(if (expanded) R.string.owu_ui_collapse else R.string.owu_ui_expand)) }
+                        }
+                    }
+                }
+                if (details?.rows?.isNotEmpty() == true) item { Text(stringResource(R.string.owu_usage_history_notice), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         })
 }

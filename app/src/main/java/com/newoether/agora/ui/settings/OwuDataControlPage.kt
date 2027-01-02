@@ -44,7 +44,7 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             }
         }
     }
-    fun run(action: suspend (OwuApi) -> Unit) {
+    fun run(reload: Boolean = true, action: suspend (OwuApi) -> Unit) {
         if (busy) return
         busy = true; error = null
         scope.launch {
@@ -52,9 +52,7 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 val client = checkNotNull(viewModel.openWebUi.api) { "请先连接 OpenWebUI" }
                 action(client)
                 check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
-                archived = client.archivedChatTitles()
-                check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
-                viewModel.openWebUi.replaceArchived(archived)
+                if (reload) { archived = client.archivedChatTitles(); check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; viewModel.openWebUi.replaceArchived(archived) }
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = failure.message }
@@ -63,7 +61,7 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     }
     val exportedMessage = stringResource(R.string.owu_export_saved)
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
-        if (uri != null) run { client ->
+        if (uri != null) run(reload = false) { client ->
             withContext(Dispatchers.IO) {
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use { client.exportChats(it) }
             }
@@ -73,7 +71,7 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     LaunchedEffect(account?.id, account?.server) { run {} }
     CollapsingSettingsLazyScaffold(title = stringResource(R.string.settings_data_control), onBack = onBack) {
         item {
-            SettingsGroup(title = "", items = listOf({
+            SettingsGroup(title = stringResource(R.string.owu_ui_transfer), items = listOf({
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_import_chats)) },
                     leadingContent = { Icon(Icons.Rounded.Upload, null) },
                     modifier = Modifier.clickable(enabled = !busy && account != null) { importFile.launch(arrayOf("application/json", "application/x-ndjson", "application/jsonl", "text/plain", "application/octet-stream")) })
@@ -81,7 +79,8 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_export_chats)) },
                     leadingContent = { Icon(Icons.Rounded.Download, null) },
                     modifier = Modifier.clickable(enabled = !busy && account != null) { export.launch("OpenWebUI-chats.ndjson") })
-            }, {
+            }))
+            SettingsGroup(title = stringResource(R.string.owu_archived_chats), items = listOf({
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_archive_all)) },
                     leadingContent = { Icon(Icons.Rounded.Archive, null) },
                     modifier = Modifier.clickable(enabled = !busy && account != null) { confirmation = true })
@@ -92,13 +91,8 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             }))
         }
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        error?.let { message -> item {
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                TextButton(enabled = !busy, onClick = { run {} }) { Text(stringResource(R.string.retry)) }
-            }
-        } }
-        item { Text(stringResource(R.string.owu_archived_chats), modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
+        error?.let { message -> item { OwuStatusCard(message, true); Spacer(Modifier.height(16.dp)) } }
+        if (!busy && archived.isEmpty() && error == null) item { OwuStatusCard(stringResource(R.string.owu_ui_no_archived)) }
         archived.forEachIndexed { index, chat ->
             item(key = chat.id) {
                 SettingsGroupRow(index, archived.size) {
@@ -146,7 +140,7 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { confirmation = null; run { client ->
                 check(client.json(if (archive) "api/v1/chats/archive/all" else "api/v1/chats/unarchive/all", JsonObject(emptyMap())) == JsonPrimitive(true))
                 viewModel.openWebUi.refreshChats()
-            } }) { Text(stringResource(R.string.provider_save)) } },
+            } }) { Text(stringResource(if (archive) R.string.owu_archive_all else R.string.owu_restore_all)) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text(stringResource(R.string.cancel)) } })
     }
 }

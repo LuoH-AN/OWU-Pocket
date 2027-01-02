@@ -428,6 +428,7 @@ internal fun ChatBottomBar(
                             ComposerModelMenuItem(
                                 displayText = modelDisplayName(model, modelAliases, customProviders, modelProviderNameShown(model, modelProviderNames)),
                                 selected = if (multipleModelSelection) model in selectedAnswerModels else model == selectedModel,
+                                multiple = multipleModelSelection,
                                 enabled = !modelSelectionBusy && (!multipleModelSelection || !isLoading),
                                 onClick = {
                                     haptics.selection()
