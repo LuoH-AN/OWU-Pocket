@@ -37,11 +37,12 @@ internal fun OwuTerminalSheet(target: OwuMachineTarget, dismiss: () -> Unit) {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     webSocket.send(buildJsonObject { put("type", "auth"); put("token", target.api.token); target.chat?.let { put("chat_id", it) }; put("resume", false); put("flow_control", false) }.toString())
                     webSocket.send(buildJsonObject { put("type", "resize"); put("cols", terminal.cols); put("rows", terminal.rows) }.toString())
-                    scope.launch { connected = true; status = "终端已连接" }
+                    scope.launch { status = "正在认证终端…" }
                 }
-                override fun onMessage(webSocket: WebSocket, bytes: ByteString) { terminal.post { terminal.feed(bytes.toByteArray()) } }
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) { scope.launch { connected = true; status = "终端已连接" }; terminal.post { terminal.feed(bytes.toByteArray()) } }
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val data = runCatching { wireJson.parseToJsonElement(text).jsonObject }.getOrNull()
+                    if (data?.string("type") != "error") scope.launch { connected = true; status = "终端已连接" }
                     if (data == null) terminal.post { terminal.feed(text.toByteArray()) }
                     else if (data.string("type") == "process") scope.launch { status = data.string("name").ifBlank { "终端已连接" } }
                     else if (data.string("type") == "error") scope.launch { status = data.string("message"); connected = false }

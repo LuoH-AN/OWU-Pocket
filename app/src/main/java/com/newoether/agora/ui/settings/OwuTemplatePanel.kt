@@ -19,6 +19,13 @@ internal fun OwuTemplatePanel(admin: OwuMachineAdmin, row: JsonObject, local: St
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var action by remember { mutableStateOf<String?>(null) }
+    var template by remember { mutableStateOf<JsonObject?>(null) }
+    var templateError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(action) { if (action == "edit") {
+        template = null; templateError = null
+        try { template = admin.request(route).jsonObject }
+        catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { templateError = failure.message }
+    } }
     val remote = local?.let(admin.bridge::remoteChat)
     LaunchedEffect(reload) { error = null
         try { data = admin.request(admin.api.query("$route/instance", *listOfNotNull(remote?.let { "chat_id" to it }).toTypedArray())) }
@@ -30,17 +37,26 @@ internal fun OwuTemplatePanel(admin: OwuMachineAdmin, row: JsonObject, local: St
             error?.let { OwuStatusCard(it, true) { reload++ } }
             data?.let { OwuStatusCard(it.toString()) }
             if (data == null && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            listOf("start" to "启动", "stop" to "停止", "restart" to "重启", "reset" to "重置", "instance" to "删除实例", "instances" to "全部实例", "edit" to "编辑模板").forEach { (key, title) ->
-                OutlinedButton({ action = key }, Modifier.fillMaxWidth()) { Text(title) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button({ action = "start" }, Modifier.weight(1f)) { Text("启动") }
+                OutlinedButton({ action = "stop" }, Modifier.weight(1f)) { Text("停止") }
+                OutlinedButton({ action = "restart" }, Modifier.weight(1f)) { Text("重启") }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton({ action = "instances" }, Modifier.weight(1f)) { Text("全部实例") }
+                FilledTonalButton({ action = "edit" }, Modifier.weight(1f)) { Text("编辑模板") }
+            }
+            Row { TextButton({ action = "reset" }) { Text("重置实例") }; TextButton({ action = "instance" }) { Text("删除实例") }
         }
     })
     when (action) {
         "instances" -> OwuMachineLogs("全部实例", { append -> append(admin.request("$route/instances").toString()) }) { action = null }
-        "edit" -> OwuMachineAction("保存模板", mapOf("data" to row.obj("data").toString()), warning = "模板数据由 Open Terminal 校验，修改需要写权限。", submit = { values ->
+        "edit" -> if (template != null) OwuMachineAction("保存模板", mapOf("data" to template!!.obj("data").toString()), warning = "模板数据由 Open Terminal 校验，修改需要写权限。", submit = { values ->
             val body = wireJson.parseToJsonElement(values.getValue("data")).jsonObject
             admin.request(route, jsonObject("data" to body), "PATCH"); null
-        }, dismiss = { action = null; reload++ })
+        }, dismiss = { action = null; reload++ }) else SmoothBottomSheet(onDismissRequest = { action = null }, contentAtTop = { true }, header = { OwuSheetHeader("读取模板", { action = null }) }, content = {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) { if (templateError == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else OwuStatusCard(templateError!!, true) }
+        })
         null -> Unit
         else -> { val current = action!!
             OwuMachineAction(when (current) { "start" -> "启动实例"; "stop" -> "停止实例"; "restart" -> "重启实例"; "reset" -> "重置实例"; else -> "删除实例" },

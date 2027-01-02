@@ -34,6 +34,7 @@ internal fun OwuMachineFiles(target: OwuMachineTarget, dismiss: () -> Unit) {
     var action by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<JsonObject?>(null) }
     var downloadPath by remember { mutableStateOf<String?>(null) }
+    var archivePath by remember { mutableStateOf<String?>(null) }
     var uploadDirectory by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
@@ -43,8 +44,8 @@ internal fun OwuMachineFiles(target: OwuMachineTarget, dismiss: () -> Unit) {
         catch (failure: Exception) { error = failure.message ?: "文件操作失败" } finally { busy = false }
     } }
     val download = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val fixed = downloadPath; downloadPath = null
-        if (uri != null && fixed != null) work { checkNotNull(context.contentResolver.openOutputStream(uri)).use { target.download(fixed, it) } }
+        val fixed = downloadPath; val archived = archivePath; downloadPath = null; archivePath = null
+        if (uri != null && (fixed != null || archived != null)) work { checkNotNull(context.contentResolver.openOutputStream(uri)).use { if (archived != null) target.archive(listOf(archived), it) else target.download(fixed!!, it) } }
     }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val directory = uploadDirectory; uploadDirectory = null
@@ -103,8 +104,9 @@ internal fun OwuMachineFiles(target: OwuMachineTarget, dismiss: () -> Unit) {
         "create" -> OwuChoiceSheet("新建与上传", listOf("mkdir" to "新建目录", "new-file" to "新建文本文件", "upload" to "上传文件"), emptySet(), onSelect = { if (it == "upload") { uploadDirectory = path; upload.launch(arrayOf("*/*")); action = null } else action = it }, dismiss = { if (action == "create") action = null })
         "entry" -> OwuChoiceSheet(selected?.string("name").orEmpty(), buildList {
             if (selected?.string("type") != "directory") { add("read" to "查看 / 编辑文本"); add("download" to "下载文件") }
+            add("archive" to "下载 ZIP 归档")
             if (writable) { add("move" to "移动 / 重命名"); if (selected?.string("type") != "directory") add("copy" to "复制文件"); add("delete" to "删除") }
-        }, emptySet(), onSelect = { if (it == "download") { downloadPath = selected?.let(::entryPath); download.launch(selected?.string("name") ?: "file"); action = null } else action = it }, dismiss = { if (action == "entry") action = null })
+        }, emptySet(), onSelect = { if (it == "download" || it == "archive") { if (it == "archive") { archivePath = selected?.let(::entryPath); download.launch((selected?.string("name") ?: "files") + ".zip") } else { downloadPath = selected?.let(::entryPath); download.launch(selected?.string("name") ?: "file") }; action = null } else action = it }, dismiss = { if (action == "entry") action = null })
         "read" -> selected?.let { entry -> OwuRemoteText(target, entryPath(entry), writable) { action = null; reload++ } }
         "path", "mkdir", "new-file", "move", "copy", "delete" -> {
             val current = action!!; val source = selected?.let(::entryPath).orEmpty()

@@ -33,6 +33,11 @@ internal class OwuMachineTarget(val bridge: OpenWebUiBridge, val api: OwuApi, va
     suspend fun download(path: String, output: java.io.OutputStream) {
         checkCurrent(); api.transfer(api.query(route("files/view"), "path" to path)) { response -> response.body.byteStream().use { it.copyTo(output) } }; checkCurrent()
     }
+    suspend fun archive(paths: List<String>, output: java.io.OutputStream) {
+        checkCurrent(); require(paths.isNotEmpty())
+        val body = jsonObject("paths" to JsonArray(paths.map(String::j))).toString().toRequestBody("application/json".toMediaType())
+        api.transfer(route("files/archive"), body) { response -> response.body.byteStream().use { it.copyTo(output) } }; checkCurrent()
+    }
     suspend fun upload(directory: String, file: File, name: String, mime: String) {
         checkCurrent()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", name,
