@@ -160,6 +160,7 @@ class OpenWebUiProvider(
                 "tags_generation" to (bridge.userSettings.obj("ui")["autoTags"] ?: JsonPrimitive(true)),
                 "follow_up_generation" to (bridge.userSettings.obj("ui")["autoFollowUps"] ?: JsonPrimitive(true))))
             (execution.filterIds?.let { JsonArray(it.map(String::j)) } ?: stored["filter_ids"])?.let { put("filter_ids", it) }
+            (execution.skillIds?.let { JsonArray(it.map(String::j)) } ?: stored["skill_ids"])?.let { put("skill_ids", it) }
             put("params", JsonObject(owuContextParams(stored.obj("params"), config.remoteContextBudget, config.remoteCompactPercent) + buildMap {
                 config.temperature?.let { put("temperature", JsonPrimitive(it)) }
                 config.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
@@ -169,6 +170,9 @@ class OpenWebUiProvider(
             }))
             put("messages", JsonArray(buildList {
                 systemPrompt?.takeIf(String::isNotBlank)?.let { add(jsonObject("role" to "system".j(), "content" to it.j())) }
+                bridge.appContexts[local]?.values?.takeIf { it.isNotEmpty() }?.let { contexts ->
+                    add(jsonObject("role" to "system".j(), "content" to ("MCP App context:\n" + JsonArray(contexts.toList()).toString()).j()))
+                }
                 addAll(input.map { msg -> jsonObject("role" to (if (msg.participant == Participant.USER) "user" else "assistant").j(), "content" to msg.text.j()) })
             }))
         })
@@ -211,6 +215,7 @@ class OpenWebUiProvider(
                 val payload = event["data"] as? JsonObject ?: JsonObject(emptyMap())
                 when (event.string("type")) {
                     "chat:completion", "response:completion" -> snapshot(id, payload)
+                    "embeds" -> snapshot(id, jsonObject("embeds" to JsonArray((snapshots[id]?.array("embeds").orEmpty() + payload.array("embeds")).distinct())))
                     "chat:message:error" -> snapshot(id, jsonObject("error" to (payload["error"] ?: payload), "done" to JsonPrimitive(true)))
                     "chat:runs:cancel" -> done.complete(Unit)
                 }

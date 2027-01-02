@@ -16,7 +16,7 @@ fun JsonObject.string(key: String): String = (get(key) as? JsonPrimitive)?.conte
 fun JsonObject.obj(key: String): JsonObject = get(key) as? JsonObject ?: JsonObject(emptyMap())
 fun JsonObject.array(key: String): JsonArray = get(key) as? JsonArray ?: JsonArray(emptyList())
 fun JsonObject.flag(key: String): Boolean = (get(key) as? JsonPrimitive)?.booleanOrNull == true
-fun jsonObject(vararg pairs: Pair<String, JsonElement>): JsonObject = JsonObject(mapOf(*pairs))
+fun jsonObject(vararg pairs: Pair<String, JsonElement?>): JsonObject = JsonObject(pairs.associate { (key, value) -> key to (value ?: JsonNull) })
 fun String.j(): JsonPrimitive = JsonPrimitive(this)
 
 data class OwuEndpoint(val root: String) {

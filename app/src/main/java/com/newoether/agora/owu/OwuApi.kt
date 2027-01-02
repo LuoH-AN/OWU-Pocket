@@ -66,13 +66,14 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
         val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { (body as? JsonObject)?.string(it)?.takeIf(String::isNotBlank) }
-        OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${body ?: ""}", secrets)
+        val confidential = "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path
+        OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${if (confidential) "[private parameters]" else body ?: ""}", secrets)
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
                 val source = response.body.source()
                 require(!source.request(16L * 1024 * 1024 + 1)) { "OpenWebUI 返回的数据过大，请缩小请求范围" }
                 val text = source.readUtf8().removePrefix("\uFEFF").trim()
-                OwuDiagnostics.record("RESPONSE $id", "HTTP ${response.code} ${response.header("Content-Type")} ${(System.nanoTime() - started) / 1_000_000}ms\n$text", secrets)
+                OwuDiagnostics.record("RESPONSE $id", "HTTP ${response.code} ${response.header("Content-Type")} ${(System.nanoTime() - started) / 1_000_000}ms\n${if (confidential) "[private parameters]" else text}", secrets)
                 if (!response.isSuccessful) {
                     throw httpError(response.code, responseError(text), response.request.url.encodedPath)
                 }
@@ -219,6 +220,27 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
             .addFormDataPart("file", name, bytes.toRequestBody(mime.toMediaType())).build()
         val request = request("api/v1/files/?process_in_background=false&process=$process").newBuilder().post(body).build()
         client.newCall(request).execute().use { response -> requireSuccess(response); wireJson.parseToJsonElement(response.body.string()).jsonObject }
+    }
+
+    internal suspend fun multipart(path: String, files: List<Triple<String, String, ByteArray>>,
+        fields: Map<String, String> = emptyMap()): JsonElement = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+            files.forEach { (name, mime, bytes) -> addFormDataPart("files", name, bytes.toRequestBody(mime.toMediaType())) }
+            fields.forEach { (key, value) -> addFormDataPart(key, value) }
+        }.build()
+        client.newCall(request(path).newBuilder().post(body).build()).execute().use { response ->
+            requireSuccess(response)
+            wireJson.parseToJsonElement(response.body.string())
+        }
+    }
+
+    internal suspend fun bytes(path: String, limit: Int): ByteArray = withContext(Dispatchers.IO) {
+        client.newCall(request(path)).execute().use { response ->
+            requireSuccess(response)
+            val source = response.body.source()
+            require(!source.request(limit.toLong() + 1)) { "OpenWebUI 文件过大" }
+            source.readByteArray()
+        }
     }
 
     /** The current OWU returns run_ids with Socket.IO; compatible versions can return SSE. */

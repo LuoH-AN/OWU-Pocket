@@ -45,6 +45,7 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
         prefs.edit().remove("temporary-projections").apply()
     }
     fun accountChanged() {
+        bridge.appContexts.clear()
         temporary.value = false
         capturedModels.clear()
         snapshots.value = emptyMap()
@@ -61,6 +62,7 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
                 while (local in bridge.owned || bridge.conversations.getLiveRun(local) != null) delay(500)
                 bridge.conversations.deleteConversation(local)
                 bridge.remoteChats.remove(local)
+                bridge.appContexts.remove(local)
                 snapshots.update { it - local }
                 temporaryIds -= local
                 prefs.edit().putStringSet("temporary-projections", temporaryIds.toSet()).apply()

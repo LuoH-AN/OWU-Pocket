@@ -465,6 +465,7 @@ internal fun AssistantMessageContent(
                         else -> null
                     }
                 })
+                LocalOwuAppCards.current(message.id)
                 var retainedErrorText by remember { mutableStateOf("") }
                 var retainedShowLocalContextHelp by remember { mutableStateOf(false) }
                 LaunchedEffect(errorContent) {

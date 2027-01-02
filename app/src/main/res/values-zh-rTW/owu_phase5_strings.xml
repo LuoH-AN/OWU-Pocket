@@ -1,0 +1,33 @@
+<resources>
+    <string name="owu_global_valves">全域參數</string>
+    <string name="owu_user_valves">個人參數</string>
+    <string name="owu_no_valves">此資源沒有可設定的參數。</string>
+    <string name="owu_versions">版本歷史</string>
+    <string name="owu_current_version">目前版本</string>
+    <string name="owu_compare_to">對比</string>
+    <string name="owu_use_version">使用此版本</string>
+    <string name="owu_binary_file">二進位檔案，可上傳檔案取代。</string>
+    <string name="owu_file_path">相對檔案路徑</string>
+    <string name="owu_upload_file">上傳檔案</string>
+    <string name="owu_rename_file">重新命名 / 移動</string>
+    <string name="owu_package_import">匯入套件</string>
+    <string name="owu_package_export">匯出套件</string>
+    <string name="owu_install_url">從 URL 安裝</string>
+    <string name="owu_load_resource">讀取</string>
+    <string name="owu_skip_resource">略過</string>
+    <string name="owu_replace_resource">取代</string>
+    <string name="owu_import_conflict">已存在，請選擇取代或修改 ID 和名稱。</string>
+    <string name="owu_import_saved">已匯入</string>
+    <string name="owu_global_function">全域套用</string>
+    <string name="owu_connectors">MCP 與 OpenAPI 連線</string>
+    <string name="owu_connection_tools">查看工具</string>
+    <string name="owu_connection_path">OpenAPI 描述路徑</string>
+    <string name="owu_auth_type">驗證方式</string>
+    <string name="owu_connection_options">請求標頭、權限及選項（JSON）</string>
+    <string name="owu_check_connection">檢查連線</string>
+    <string name="owu_open_app">開啟 App</string>
+    <string name="owu_app_open_link">開啟連結</string>
+    <string name="owu_app_message">App 提供的訊息</string>
+    <string name="owu_app_fill_input">填入輸入框</string>
+    <string name="owu_connectors_desc">伺服器工具與連線</string>
+</resources>

@@ -60,6 +60,7 @@ class OpenWebUiBridge(
     private var configuredKey = ""
     internal val socket = OwuSocket()
     internal val remoteChats = ConcurrentHashMap<String, OwuChat>()
+    internal val appContexts = ConcurrentHashMap<String, Map<String, JsonObject>>()
     private val indexPrefs = context.getSharedPreferences("owu-projection", Context.MODE_PRIVATE)
     private val folderStore = OpenWebUiFolders(indexPrefs)
     val folders: StateFlow<OwuFolderState> = folderStore.state

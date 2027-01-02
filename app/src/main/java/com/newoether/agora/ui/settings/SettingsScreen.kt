@@ -282,7 +282,7 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory(
             "mcp",
             R.string.mcp_title,
-            R.string.mcp_desc,
+            R.string.owu_connectors_desc,
             iconRes = R.drawable.ic_mcp,
         ),
         SettingsCategory("phoneuse", R.string.phone_title, R.string.phone_description, PhoneUseIcon),

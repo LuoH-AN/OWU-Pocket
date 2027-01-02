@@ -374,7 +374,7 @@ internal fun SettingsDestination(
         "interaction" -> SettingsInteractionPage(viewModel, onBack)
         "todo" -> SettingsTodoPage(viewModel, onBack)
         "subagents" -> SettingsSubagentPage(viewModel, onBack)
-        "mcp" -> SettingsMcpPage(viewModel, onBack)
+        "mcp" -> OwuConnectorsPage(viewModel, onBack)
         "automation" -> SettingsAutomationPage(viewModel, onBack)
         "proxy" -> SettingsProxyPage(viewModel, onBack)
         "webui" -> SettingsWebUiPage(viewModel, onBack)

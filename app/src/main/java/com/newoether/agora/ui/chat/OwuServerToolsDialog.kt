@@ -53,6 +53,8 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
     var knowledgeMenu by remember { mutableStateOf(false) }
     var functionMenu by remember { mutableStateOf(false) }
     var functions by remember { mutableStateOf<List<OwuResource>>(emptyList()) }
+    var skillMenu by remember { mutableStateOf(false) }
+    var skills by remember(account) { mutableStateOf<List<OwuResource>>(emptyList()) }
     var machineMenu by remember { mutableStateOf(false) }
     var directoryPicker by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
@@ -68,6 +70,9 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
             viewModel.openWebUi.refreshTools()
             viewModel.openWebUi.refreshKnowledge()
             functions = viewModel.openWebUi.api?.resources(OwuResourceKind.FUNCTIONS, false).orEmpty().filter { it.raw.string("type") == "filter" }
+            val client = checkNotNull(viewModel.openWebUi.api)
+            val loadedSkills = client.resources(OwuResourceKind.SKILLS, false).filter { it.active }
+            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }; skills = loadedSkills
             if (options.machineId.isNotBlank() && owner != null) {
                 val location = viewModel.openWebUi.machineDirectory(options.machineId, owner)
                 if (location.cwd.isNotBlank()) options = options.copy(directory = location.cwd)
@@ -136,6 +141,17 @@ internal fun OwuServerToolsDialog(viewModel: ChatViewModel, onDismiss: () -> Uni
                                         }
                                     })
                                 }
+                            }
+                        }
+                    }
+                    if (skills.isNotEmpty()) add {
+                        Box {
+                            SettingsItem(headlineContent = { Text(stringResource(R.string.settings_skills)) }, leadingContent = { Icon(Icons.Rounded.Extension, null) },
+                                trailingContent = { Text(options.skillIds.orEmpty().size.toString()) }, modifier = Modifier.clickable(enabled = !busy) { skillMenu = true })
+                            AgoraDropdownMenu(skillMenu, { skillMenu = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+                                skills.forEach { skill -> AgoraDropdownMenuItem(text = { Text(skill.name) }, leadingIcon = { Checkbox(skill.id in options.skillIds.orEmpty(), null) }, onClick = {
+                                    update { current -> current.copy(skillIds = current.skillIds.orEmpty().let { if (skill.id in it) it - skill.id else it + skill.id }) }
+                                }) }
                             }
                         }
                     }
