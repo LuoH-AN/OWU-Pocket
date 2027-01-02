@@ -40,6 +40,10 @@ class OwuSettingsAutosave(private val bridge: OpenWebUiBridge) {
             }
         }
     }
+    suspend fun awaitIdle(local: String?) {
+        val prefix = key(local, "")
+        pending.first { keys -> keys.none { it.startsWith(prefix) } }
+    }
     fun execution(local: String?, report: (String) -> Unit, change: (OwuExecutionSettings) -> OwuExecutionSettings) =
         submit(local, "execution", report) {
             val previous = bridge.executionSettings(local)

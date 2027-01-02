@@ -646,7 +646,15 @@ class ChatViewModel(
                 )?.also { if (it.wasNewChat) openWebUi.messageSync.captureNewChat(it.conversationId) }
             },
             prepare = { target, composer ->
-                generationController.prepareForegroundSend(target, composer, phoneClient)
+                val owner = target.conversationId.takeUnless { target.wasNewChat }
+                openWebUi.autosave.awaitIdle(owner)
+                val selected = openWebUi.messageSync.selectedModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
+                val available = openWebUi.chatModels(owner).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:${it.id}" }
+                val model = currentActiveModel.value.takeIf { it in available && (selected.isEmpty() || it in selected) }
+                    ?: selected.firstOrNull { it in available } ?: available.firstOrNull() ?: target.modelId
+                val settled = target.copy(modelId = model)
+                if (settled.wasNewChat) openWebUi.messageSync.captureNewChat(settled.conversationId)
+                generationController.prepareForegroundSend(settled, composer, phoneClient)
             },
             send = { admission, text, attachments, onAccepted ->
                 generationController.sendMessage(admission, text, attachments, onAccepted, phoneClient)
