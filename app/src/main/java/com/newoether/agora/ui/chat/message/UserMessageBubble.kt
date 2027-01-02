@@ -1,5 +1,7 @@
 package com.newoether.agora.ui.chat.message
 
+import com.newoether.agora.ui.chat.LocalOwuUiPreferences
+import com.newoether.agora.ui.chat.owuFlag
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -419,6 +421,10 @@ internal fun UserMessageBubble(
                                             textColor = textColor,
                                             searchHighlight = searchHighlight,
                                         )
+                                    } else if (LocalOwuUiPreferences.current.owuFlag("renderMarkdownInUserMessages", false)) {
+                                        val assets = rememberChatMarkdownAssets(textColor)
+                                        IncrementalStreamingMarkdownContent(content = message.text, isStreaming = false,
+                                            renderContext = assets.renderContext, selectionEnabled = false, modifier = Modifier.fillMaxWidth())
                                     } else {
                                         SearchHighlightedPlainText(
                                             text = message.text,

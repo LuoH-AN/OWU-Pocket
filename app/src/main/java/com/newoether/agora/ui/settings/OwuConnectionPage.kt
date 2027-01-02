@@ -10,6 +10,12 @@ import androidx.compose.material.icons.rounded.Mood
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Add
+import com.newoether.agora.owu.OwuSavedAccount
 import androidx.compose.foundation.clickable
 import android.util.Base64
 import androidx.compose.material3.*
@@ -51,6 +57,17 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
     val token = viewModel.openWebUi.api?.token
     val message = error ?: connectionError
     var editingAddress by remember { mutableStateOf(false) }
+    var nativeLogin by remember { mutableStateOf(false) }
+    var securityOpen by remember { mutableStateOf(false) }
+    var logout by remember { mutableStateOf(false) }
+    var remove by remember { mutableStateOf<OwuSavedAccount?>(null) }
+    val savedAccounts by viewModel.openWebUi.savedAccounts.collectAsState()
+    fun run(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = null
+        scope.launch { try { action() } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message } finally { busy = false } }
+    }
     val action: () -> Unit = {
         busy = true
         error = null
@@ -67,7 +84,7 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
     }
     if (editingAddress) PromptEditDialog(title = stringResource(R.string.owu_connection_address),
         initialPrompt = address, singleLine = true, onDismiss = { editingAddress = false }, onSave = {
-            address = it.trim(); action()
+            address = it.trim()
         })
     CollapsingSettingsScaffold(title = "OpenWebUI", onBack = onBack) {
         SettingsGroupColumn {
@@ -80,20 +97,64 @@ internal fun OwuConnectionPage(viewModel: ChatViewModel, onBack: () -> Unit, onC
                     } }, modifier = Modifier.clickable(enabled = !busy) { editingAddress = true })
             })
             val profile = account
-            if (profile == null) SettingsGroup(title = stringResource(R.string.owu_profile), items = listOf {
+            SettingsGroup(title = stringResource(R.string.owu_sign_in), items = listOf({
+                SettingsItem(headlineContent = { Text(stringResource(if (profile == null) R.string.owu_sign_in else R.string.owu_add_account)) },
+                    leadingContent = { Icon(Icons.Rounded.Login, null) }, modifier = Modifier.clickable(enabled = !busy) { nativeLogin = true })
+            }, {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_browser_login)) },
-                    leadingContent = { OwuAvatar(null, null, 48.dp) },
-                    modifier = Modifier.clickable(enabled = !busy, onClick = action))
-            }) else OwuAccountActions(viewModel, profileContent = { OwuProfileCard(profile, token) })
+                    leadingContent = { Icon(Icons.Rounded.Link, null) }, modifier = Modifier.clickable(enabled = !busy, onClick = action))
+            }))
+            if (profile != null) OwuAccountActions(viewModel, profileContent = { OwuProfileCard(profile, token) })
+            if (profile != null) SettingsGroup(title = stringResource(R.string.owu_account_security), items = listOf({
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_account_security)) },
+                    leadingContent = { Icon(Icons.Rounded.Security, null) }, modifier = Modifier.clickable(enabled = !busy) { securityOpen = true })
+            }, {
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_sign_out)) },
+                    leadingContent = { Icon(Icons.Rounded.Logout, null) }, modifier = Modifier.clickable(enabled = !busy) { logout = true })
+            }))
+            if (savedAccounts.isNotEmpty()) SettingsGroup(title = stringResource(R.string.owu_saved_accounts), items = savedAccounts.map { saved -> {
+                val current = saved.id == profile?.id && saved.server == profile?.server
+                SettingsItem(headlineContent = { Text(saved.name.ifBlank { saved.email }) },
+                    supportingContent = { Text(listOf(saved.email, saved.server).filter { it.isNotBlank() }.joinToString("\n"), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { RadioButton(current, null) }, trailingContent = {
+                        IconButton(enabled = !busy, onClick = { remove = saved }) { Icon(Icons.Rounded.Delete, stringResource(R.string.owu_forget_account)) }
+                    }, modifier = Modifier.clickable(enabled = !busy && !current) { run { viewModel.openWebUi.selectAccount(saved); address = saved.server; onConnected?.invoke() } })
+            } })
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             message?.takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
+    if (nativeLogin) OwuNativeLogin(viewModel, address, dismiss = { nativeLogin = false }, connected = {
+        nativeLogin = false; onConnected?.invoke()
+    })
+    if (securityOpen) OwuAccountSecurity(viewModel) { securityOpen = false }
+    if (logout || remove != null) AlertDialog(onDismissRequest = { if (!busy) { logout = false; remove = null } },
+        title = { Text(stringResource(if (logout) R.string.owu_sign_out else R.string.owu_forget_account)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.owu_logout_help))
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } }, confirmButton = { TextButton(enabled = !busy, onClick = { run {
+            val saved = remove
+            try { if (saved != null) viewModel.openWebUi.forgetAccount(saved) else viewModel.openWebUi.logoutAccount() }
+            finally { logout = false; remove = null }
+        } }) { Text(stringResource(if (logout) R.string.owu_sign_out else R.string.owu_forget_account)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { logout = false; remove = null }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
 private fun OwuProfileCard(account: OwuAccount, token: String?) {
     Column(Modifier.fillMaxWidth()) {
+        val banner = account.profile["profile_banner_image_url"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty().takeIf { it != "null" }
+        if (!banner.isNullOrBlank()) {
+            val context = LocalContext.current
+            val source = if (banner.startsWith("http")) banner else account.server.trimEnd('/') + "/" + banner.trimStart('/')
+            val request = remember(source, token) { ImageRequest.Builder(context).data(source).apply {
+                if (!token.isNullOrBlank() && isServerImage(account, source)) addHeader("Authorization", "Bearer $token")
+            }.build() }
+            SubcomposeAsyncImage(request, contentDescription = stringResource(R.string.owu_account_banner),
+                modifier = Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Crop)
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,

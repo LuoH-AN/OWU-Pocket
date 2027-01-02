@@ -110,6 +110,14 @@ internal fun AssistantMessageContent(
 ) {
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
+    val preferences = com.newoether.agora.ui.chat.LocalOwuUiPreferences.current
+    var wasStreaming by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(isStreaming, message.text) {
+        if (wasStreaming && !isStreaming && message.text.isNotBlank() &&
+            com.newoether.agora.ui.chat.owuFlagValue(preferences, "responseAutoCopy", false))
+            clipboardManager.setText(AnnotatedString(message.text))
+        wasStreaming = isStreaming
+    }
     val haptics = LocalAgoraHaptics.current
     val uriHandler = LocalUriHandler.current
     val citations = remember(message.text, message.segments) {

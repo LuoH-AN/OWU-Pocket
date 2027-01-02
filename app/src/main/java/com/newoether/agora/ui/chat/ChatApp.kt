@@ -1,5 +1,7 @@
 package com.newoether.agora.ui.chat
 
+import com.newoether.agora.owu.obj
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -379,10 +381,21 @@ fun ChatApp(
         haptics = haptics,
     )
 
+    val owuSettings by viewModel.openWebUi.accountSettings.collectAsState()
     val sidebarWidthDp by viewModel.settings.sidebarWidthDp.collectAsState()
     CompositionLocalProvider(LocalAgoraHaptics provides haptics,
+        LocalOwuUiPreferences provides owuSettings.obj("ui"),
         com.newoether.agora.ui.chat.message.LocalOwuAppCards provides { message ->
-            currentConversationId?.let { local -> com.newoether.agora.ui.chat.message.OwuMcpAppCards(viewModel, local, message) }
+            currentConversationId?.let { local ->
+                com.newoether.agora.ui.chat.message.OwuMcpAppCards(viewModel, local, message)
+                OwuFollowUpPrompts(viewModel, local, message) { prompt, insert ->
+                    if (!viewModel.conversationComposerSubmission.snapshot(composerOwnerId).isFrozen && !isSwitching) {
+                        textFieldState.edit { replace(0, length, prompt) }
+                        if (insert) inputFocusRequester.requestFocus() else viewModel.conversationComposerSubmission.submit(
+                            ownerId = composerOwnerId, text = prompt, attachmentIds = composerSnapshot.attachments.map { it.localId })
+                    }
+                }
+            }
         }) {
     ChatDrawerHost(
         state = drawerState,

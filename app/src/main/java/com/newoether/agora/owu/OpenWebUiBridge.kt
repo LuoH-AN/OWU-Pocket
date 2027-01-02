@@ -34,6 +34,7 @@ class OpenWebUiBridge(
     val messageSync = OwuConversationSync(context, this)
     val autosave = OwuSettingsAutosave(this)
     private val nativeAuth = OwuNativeAuth(context)
+    val savedAccounts = nativeAuth.accounts
     private val mutableAccount = MutableStateFlow<OwuAccount?>(null)
     val account = mutableAccount.asStateFlow()
     private val mutableConnectionError = MutableStateFlow<String?>(null)
@@ -97,6 +98,8 @@ class OpenWebUiBridge(
             (ui.obj("title")["auto"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setTitleGenerationEnabled)
             (ui["scrollOnResponseGeneration"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setStickToBottom)
             (ui["hapticFeedback"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setHapticsEnabled)
+            (ui["temporaryChatByDefault"] as? JsonPrimitive)?.booleanOrNull?.let { messageSync.temporary.value = it }
+            (ui["expandDetails"] as? JsonPrimitive)?.booleanOrNull?.let(settings::setAutoExpandActiveGroup)
             (ui["collapseIntermediateSteps"] as? JsonPrimitive)?.booleanOrNull?.let {
                 settings.setToolCallDisplayMode(if (it) ToolCallDisplayModes.GROUPED_TIMELINE else ToolCallDisplayModes.TIMELINE)
             }
@@ -135,20 +138,22 @@ class OpenWebUiBridge(
         scope.launch { messageSync.removePreviousSessions() }
         scope.launch {
             settings.awaitInitialLoad()
-            combine(settings.customProviders, settings.providerBaseUrls, settings.apiKeys, settings.activeApiKeyIds) { customs, urls, _, _ ->
+            combine(settings.customProviders, settings.providerBaseUrls, settings.apiKeys, settings.activeApiKeyIds, nativeAuth.revision) { customs, urls, _, _, revision ->
                 val config = customs.firstOrNull { it.id == OPEN_WEB_UI_ID }
-                Triple(config, config?.let { urls[it.name] }.orEmpty(), config?.let { settings.resolveActiveKey(it.name) }.orEmpty())
-            }.collect { (config, url, key) ->
-                val current = "${config?.id}|$url|$key"
+                Pair(Triple(config, config?.let { urls[it.name] }.orEmpty(), config?.let { settings.resolveActiveKey(it.name) }.orEmpty()), revision)
+            }.collect { (configuration, revision) ->
+                val (config, url, key) = configuration
+                val current = "${config?.id}|$url|$key|$revision"
                 if (fingerprint == current) return@collect
                 fingerprint = current
                 messageSync.accountChanged()
-                syncJob?.cancel(); socket.close(); api = null; mutableArchived.value = emptySet(); userSettings = JsonObject(emptyMap()); mutableAccount.value = null; remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
+                syncJob?.cancel(); socket.close(); api = null; mutableArchived.value = emptySet(); userSettings = JsonObject(emptyMap()); mutableAccount.value = null; appContexts.clear(); remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
                 mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
                 mutableExecutionRevision.update { it + 1 }
                 folderStore.reset()
                 mutableFolderPages.value = emptyMap(); folderWatches.clear(); observedChat = null
-                mutableMemories.value = emptyList()
+                mutableMemories.value = emptyList(); mutableMemoryError.value = null
+                chatIds.clear(); messageIds.clear(); libraryNames.clear()
                 if (config == null) return@collect
                 syncJob = scope.launch {
                     try {
@@ -168,7 +173,8 @@ class OpenWebUiBridge(
                         toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
                         knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
                         socket.connect(OwuSession(connected.endpoint, connected.token, user))
-                        userSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
+                        val loadedSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
+                        if (api === connected) userSettings = loadedSettings
                         refreshModels(connected, config.name)
                         while (isActive) {
                             if (!keepSession(url, key, connected)) break
@@ -224,7 +230,8 @@ class OpenWebUiBridge(
         syncJob = scope.launch {
             toolCatalog = runCatching { connected.tools() }.getOrDefault(emptyList())
             knowledgeCatalog = runCatching { connected.knowledge() }.getOrDefault(emptyList())
-            userSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
+            val loadedSettings = runCatching { connected.json("api/v1/users/user/settings").jsonObject }.getOrDefault(JsonObject(emptyMap()))
+            if (api === connected) userSettings = loadedSettings
             mutableExecutionRevision.update { it + 1 }
             refreshModels(connected, OPEN_WEB_UI_NAME)
             while (isActive && api === connected) {
@@ -463,10 +470,62 @@ class OpenWebUiBridge(
         val client = checkNotNull(api) { "请先连接 OpenWebUI" }
         folderStore.create(client, name, parentId) { api === client }
     }
+    internal fun requireAccountIdle() {
+        check(owned.isEmpty() && mutableActive.value.isEmpty()) { "请等待回复完成后再切换或退出账户" }
+    }
+    private suspend fun activateAccess(access: OwuNativeAuth.Access) {
+        val name = settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME
+        settings.setProviderBaseUrl(name, access.api.endpoint.root).join()
+        connection(access.api.endpoint.root, "", interactive = false)
+    }
     suspend fun browserLogin(baseUrl: String) {
-        val client = connection(baseUrl, "", interactive = true)
-        refreshModels(client, settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME)
-        scope.launch { runCatching { refreshChats() } }
+        requireAccountIdle()
+        activateAccess(nativeAuth.browser(createClient(baseUrl, "")))
+    }
+    suspend fun nativeLogin(baseUrl: String, name: String?, email: String, password: String): JsonObject {
+        requireAccountIdle()
+        val client = createClient(baseUrl, "")
+        val result = client.json(if (name == null) "api/v1/auths/signin" else "api/v1/auths/signup",
+            JsonObject(mapOf("email" to email.trim().j(), "password" to password.j()) +
+                (name?.let { mapOf("name" to it.trim().j()) } ?: emptyMap()))).jsonObject
+        if (result.string("next_step").isBlank()) activateAccess(nativeAuth.adopt(client, result))
+        return result
+    }
+    suspend fun finishNativeLogin(baseUrl: String, result: JsonObject) {
+        requireAccountIdle(); activateAccess(nativeAuth.adopt(createClient(baseUrl, ""), result))
+    }
+    suspend fun selectAccount(saved: OwuSavedAccount) {
+        requireAccountIdle()
+        nativeAuth.choose(saved.key)
+        val name = settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME
+        settings.setProviderBaseUrl(name, saved.server).join()
+        connection(saved.server, "")
+    }
+    suspend fun forgetAccount(saved: OwuSavedAccount) {
+        requireAccountIdle()
+        if (account.value?.let { it.id == saved.id && it.server == saved.server } == true) logoutAccount()
+        else nativeAuth.forget(createClient(saved.server, ""), saved.key)
+    }
+    suspend fun logoutAccount(revoke: Boolean = true) {
+        requireAccountIdle()
+        val provider = settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME
+        val client = api ?: createClient(settings.providerBaseUrls.value[provider].orEmpty(), "")
+        syncJob?.cancel(); socket.close()
+        try {
+            if (revoke) client.json("api/v1/auths/signout", JsonObject(emptyMap()))
+        } finally {
+            nativeAuth.forget(client)
+            api = null; mutableAccount.value = null; userSettings = JsonObject(emptyMap())
+            messageSync.accountChanged(); remoteChats.clear(); appContexts.clear(); promptRecords.clear()
+            mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap()
+            mutableTools.value = emptyList(); mutableKnowledge.value = emptyList(); mutableModelDetails.value = emptyMap()
+            mutableMachines.value = emptyList(); mutableMemories.value = emptyList(); mutableActive.value = emptySet()
+            mutableArchived.value = emptySet(); folderStore.reset(); mutableFolderPages.value = emptyMap()
+            folderWatches.clear(); observedChat = null; chatIds.clear(); messageIds.clear(); libraryNames.clear()
+            mutableExecutionRevision.update { it + 1 }
+            val name = settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME
+            settings.clearOwuCredentials(name)
+        }
     }
     fun executionSettings(local: String?): OwuExecutionSettings {
         local?.let { remoteChats[it]?.raw?.obj("chat") }?.let { stored ->

@@ -1,6 +1,7 @@
 package com.newoether.agora.ui.chat.bottombar
 
 import android.net.Uri
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
@@ -233,7 +234,10 @@ internal fun ChatBottomBar(
     fun importUris(ownerId: String, uris: List<Uri>, forcedType: String? = null, emitSuccessHaptic: Boolean = true) {
         ingress.importUris(ownerId, uris, forcedType, emitSuccessHaptic)
     }
-    val clipboardImageReceiver = remember(context, composerOwnerId, composer) {
+    val owuPreferences = com.newoether.agora.ui.chat.LocalOwuUiPreferences.current
+    val largeTextAsFile = com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "largeTextAsFile", false)
+    val queueAllowed = com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "enableMessageQueue", true)
+    val clipboardImageReceiver = remember(context, composerOwnerId, composer, largeTextAsFile) {
         object : ReceiveContentListener {
             override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
                 val imageUris = mutableListOf<Uri>()
@@ -242,7 +246,7 @@ internal fun ChatBottomBar(
                 val advertisesImages = transferableContent.hasMediaType(MediaType.Image)
                 val remaining = transferableContent.consume { item ->
                     val text = item.text?.toString()
-                    if (sandboxPaste && text != null &&
+                    if ((sandboxPaste || largeTextAsFile) && text != null &&
                         text.length >= com.newoether.agora.util.SANDBOX_PASTE_MIN_CHARS
                     ) {
                         pastedTexts += text
@@ -314,9 +318,35 @@ internal fun ChatBottomBar(
         onExpand = onExpand,
         onCollapse = onCollapse,
         modifier = modifier,
-        inputModifier = Modifier.contentReceiver(clipboardImageReceiver),
+        inputModifier = Modifier.contentReceiver(clipboardImageReceiver).onPreviewKeyEvent { event ->
+            if (event.key != Key.Enter || event.isShiftPressed || event.type != KeyEventType.KeyDown) false
+            else {
+                val ctrl = com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "ctrlEnterToSend", false)
+                if (event.isCtrlPressed != ctrl) false else {
+                    if (composerSnapshot.loaded && isModelValid && deliveryReady && !isSwitching && !isStopping &&
+                        !submission.isFrozen && (!isLoading || queueAllowed) && textFieldState.text.isNotBlank())
+                        submissionController.submit(ownerId = composerOwnerId, text = textFieldState.text.toString(),
+                            attachmentIds = composerSnapshot.attachments.map { it.localId })
+                    true
+                }
+            }
+        },
         scrollState = scrollState,
         statusContent = {
+            if (com.newoether.agora.ui.chat.owuFlagValue(owuPreferences, "showFormattingToolbar", false))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("B" to "**", "I" to "*", "</>" to "`").forEach { (label, marker) ->
+                        TextButton(enabled = !submission.isFrozen && !isSwitching, onClick = {
+                            textFieldState.edit {
+                                val start = selection.min; val end = selection.max
+                                val chosen = toString().substring(start, end)
+                                replace(start, end, marker + chosen + marker)
+                                selection = androidx.compose.ui.text.TextRange(start + marker.length, end + marker.length)
+                            }
+                            focusRequester.requestFocus()
+                        }) { Text(label) }
+                    }
+                }
             ComposerStatusColumn(
                 queuedSends = queuedSends,
                 onRemoveQueuedSend = onRemoveQueuedSend,
@@ -549,6 +579,7 @@ internal fun ChatBottomBar(
                 isSwitching = isSwitching,
                 isStopping = isStopping,
                 isModelValid = isModelValid && deliveryReady,
+                queueAllowed = queueAllowed,
                 hasQueuedSends = queuedSends.isNotEmpty(),
                 onSendQueued = onSendQueuedNow,
                 onStopGeneration = onStopGeneration,

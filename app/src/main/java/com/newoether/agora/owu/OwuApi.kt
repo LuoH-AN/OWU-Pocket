@@ -66,7 +66,7 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
         val secrets = listOf(token) + listOf("password", "new_password").mapNotNull { (body as? JsonObject)?.string(it)?.takeIf(String::isNotBlank) }
-        val confidential = "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path
+        val confidential = path.startsWith("api/v1/auths") || path.startsWith("api/v1/users/user") || "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path
         OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${if (confidential) "[private parameters]" else body ?: ""}", secrets)
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
@@ -223,9 +223,9 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     }
 
     internal suspend fun multipart(path: String, files: List<Triple<String, String, ByteArray>>,
-        fields: Map<String, String> = emptyMap()): JsonElement = withContext(Dispatchers.IO) {
+        fields: Map<String, String> = emptyMap(), fileField: String = "files"): JsonElement = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
-            files.forEach { (name, mime, bytes) -> addFormDataPart("files", name, bytes.toRequestBody(mime.toMediaType())) }
+            files.forEach { (name, mime, bytes) -> addFormDataPart(fileField, name, bytes.toRequestBody(mime.toMediaType())) }
             fields.forEach { (key, value) -> addFormDataPart(key, value) }
         }.build()
         client.newCall(request(path).newBuilder().post(body).build()).execute().use { response ->

@@ -81,6 +81,7 @@ internal fun ComposerSendButton(
     isStopping: Boolean = false,
     isModelValid: Boolean,
     hasQueuedSends: Boolean = false,
+    queueAllowed: Boolean = true,
     onSendQueued: () -> Unit = {},
     onStopGeneration: () -> Unit,
     onCollapse: () -> Unit,
@@ -96,7 +97,7 @@ internal fun ComposerSendButton(
     val showStop = isLoading && !isStopping && textIsEmpty && attachmentsIsEmpty
     val canSend = snapshot.loaded &&
         (textFieldState.text.isNotBlank() || snapshot.attachments.isNotEmpty()) &&
-        isModelValid && !isSwitching && !isStopping && !submission.isFrozen
+        isModelValid && !isSwitching && !isStopping && !submission.isFrozen && (!isLoading || queueAllowed)
     // Idle with a non-empty queue: the button sends the queue instead of staying dead, so a batch
     // left behind by a failed drain can be delivered without typing a new message.
     val canSendQueued = hasQueuedSends && !isLoading && !isSwitching && !isStopping &&

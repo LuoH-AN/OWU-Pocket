@@ -70,6 +70,13 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
             } finally { abandoned -= local }
         }
     }
+    fun followUpPrompts(local: String, message: String): List<String> {
+        val chat = snapshots.value[local] ?: return emptyList()
+        val remote = bridge.remoteMessage(local, message)
+        if (remote != chat.currentId) return emptyList()
+        return chat.raw.obj("chat").obj("history").obj("messages").obj(remote).array("followUps")
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+    }
     fun selectedModels(local: String?): List<String> {
         val stored = local?.let { bridge.remoteChats[it] }?.raw?.obj("chat")?.array("models")
         return stored?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotEmpty() }

@@ -337,6 +337,11 @@ class SettingsRepository(
         }
     }
 
+    internal suspend fun clearOwuCredentials(provider: String) {
+        settingsManager.saveApiKeys(apiKeys.value.filter { it.provider != provider })
+        settingsManager.setActiveApiKeyId(provider, null)
+    }
+
     // System prompts
     internal suspend fun replaceSystemPromptsAndAwait(entries: List<SystemPromptEntry>) {
         val normalized = entries.map { it.copy(builtInMigrationVersion = com.newoether.agora.data.DefaultSystemPrompt.BUILT_IN_MIGRATION_VERSION) }
