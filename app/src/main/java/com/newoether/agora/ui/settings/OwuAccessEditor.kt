@@ -37,7 +37,8 @@ internal fun OwuAccessEditor(grants: JsonArray, enabled: Boolean, onChange: (Jso
                     onChange(JsonArray(grants.filterNot { (it as? JsonObject)?.let { row -> row.string("principal_id") == "*" && row.string("permission") == "read" } == true } +
                         if (selected) listOf(jsonObject("principal_type" to "user".j(), "principal_id" to "*".j(), "permission" to "read".j())) else emptyList()))
                 } }))
-                SettingsGroup(title = stringResource(R.string.owu_ui_people_groups), items = people.map { grant -> {
+                val entries: List<@Composable () -> Unit> = buildList {
+                    people.forEach { grant -> add {
                     SettingsItem(headlineContent = { Text(stringResource(if (grant.string("principal_type") == "group") R.string.owu_group else R.string.owu_ui_user)) },
                         supportingContent = { Text(grant.string("principal_id"), maxLines = 2) }, trailingContent = {
                             Row {
@@ -47,7 +48,10 @@ internal fun OwuAccessEditor(grants: JsonArray, enabled: Boolean, onChange: (Jso
                                 IconButton(enabled = enabled, onClick = { onChange(JsonArray(grants.filterNot { it == grant })) }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.delete)) }
                             }
                         })
-                } } + if (enabled) listOf({ SettingsAddItem(stringResource(R.string.skills_add), { adding = true }) }) else emptyList())
+                    } }
+                    if (enabled) add { SettingsAddItem(stringResource(R.string.skills_add), { adding = true }) }
+                }
+                SettingsGroup(title = stringResource(R.string.owu_ui_people_groups), items = entries)
                 if (people.isNotEmpty()) Text(stringResource(R.string.owu_ui_write_switch), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         })

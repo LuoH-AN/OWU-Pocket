@@ -59,7 +59,7 @@ internal fun OwuMemoryPage(viewModel: ChatViewModel, onBack: () -> Unit) {
         } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { failure = e.message }
     }
     LaunchedEffect(account, folderId, records, query, path, semantic) {
-        if (query.isBlank() && path == null) { matches = null; searching = false; return@LaunchedEffect }
+        if (query.isBlank() && path == null) { matches = null; searching = false; failure = null; return@LaunchedEffect }
         searching = true; failure = null
         try {
             kotlinx.coroutines.delay(300)
