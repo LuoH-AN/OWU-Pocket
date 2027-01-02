@@ -130,6 +130,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
                 if (!references[field].isNullOrEmpty()) TextButton(enabled = !busy, onClick = { references = references - field }) { Text("移除$label") }
             }
             if (kind == OwuMediaKind.EDIT) Text("蒙版须与首张原图同尺寸；透明区域用于编辑。", style = MaterialTheme.typography.bodySmall)
+            if (kind == OwuMediaKind.VIDEO) Text("OpenAI / OpenRouter 仅使用首张图片。多图、视频和音频参考仅在映射了对应输入的 ComfyUI 工作流中生效。", style = MaterialTheme.typography.bodySmall)
         }
         Button(onClick = ::generate, enabled = allowed && selected != null && !busy && owner != null && viewModel.openWebUi.remoteChat(owner) != null && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(kind.label())
@@ -159,7 +160,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
         val choices = when (what) {
             "kind" -> OwuMediaKind.entries.map { it.name to it.label() }
             "background" -> listOf("" to "默认", "auto" to "自动", "transparent" to "透明", "opaque" to "不透明")
-            else -> models.map { it.id to it.name }
+            else -> models.map { it.id to listOf(it.name, it.raw.string("connection_name")).filter(String::isNotBlank).distinct().joinToString(" · ") }
         }
         OwuChoiceSheet(if (what == "kind") "操作" else if (what == "model") "模型" else "背景", choices,
             setOf(if (what == "kind") kind.name else fields.string(what)), onSelect = { if (what == "kind") kind = OwuMediaKind.valueOf(it) else set(what, it) }, dismiss = { choosing = null })
