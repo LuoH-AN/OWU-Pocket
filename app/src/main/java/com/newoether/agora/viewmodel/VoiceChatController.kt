@@ -84,7 +84,8 @@ class VoiceChatController internal constructor(
         speechOutput.settings,
         speechInput.localModels.status,
         speechOutput.localModels.status,
-    ) { stt, tts, _, _ ->
+        speechInput.openWebUiAudio.account,
+    ) { stt, tts, _, _, _ ->
         speechInput.isReady(stt) && speechOutput.isReady(tts)
     }.stateIn(scope, SharingStarted.Eagerly, false)
 
@@ -94,6 +95,7 @@ class VoiceChatController internal constructor(
     private val ttsPipeline = StreamingTtsPipeline(
         context = appContext,
         localEngine = speechOutput.localEngine,
+        openWebUiAudio = speechOutput.openWebUiAudio,
         systemEngine = speechOutput.systemEngine,
         scope = scope,
         spectrumAnalyzer = ttsSpectrum,
@@ -102,6 +104,9 @@ class VoiceChatController internal constructor(
             if (phase == VoiceChatPhase.AI_SPEAKING || phase == VoiceChatPhase.THINKING) {
                 _uiState.update { it.copy(spectrumBars = bars) }
             }
+        },
+        onChunkSpeaking = { text ->
+            _uiState.update { state -> if (state.isSessionOpen) state.copy(subtitle = text, subtitleFromUser = false) else state }
         },
         onSpeakingChanged = { speaking ->
             handleTtsSpeakingChanged(speaking)
@@ -210,6 +215,8 @@ class VoiceChatController internal constructor(
      * Transitions immediately to [VoiceChatPhase.CONNECTING] so the UI can show the loading
      * spinner while hardware AEC, Silero VAD, and Smart Turn v3.2 initialize off-main.
      */
+    private var audioLeases = emptyList<com.newoether.agora.owu.OwuAudio.Lease>()
+
     fun start(ownerId: String): Boolean {
         if (!isAvailable.value) {
             emitSnackbar(appContext.getString(R.string.voice_chat_not_ready))
@@ -221,6 +228,14 @@ class VoiceChatController internal constructor(
         val sttConfig = sttSettings.active ?: return false
         val ttsConfig = speechOutput.settings.value.active ?: return false
 
+        val leases = mutableListOf<com.newoether.agora.owu.OwuAudio.Lease>()
+        try {
+            if (sttConfig.type == SpeechEngineType.OPENWEBUI) leases += speechInput.openWebUiAudio.acquire(sttConfig.baseUrl, sttConfig.accountId)
+            if (ttsConfig.type == SpeechEngineType.OPENWEBUI) leases += speechOutput.openWebUiAudio.acquire(ttsConfig.baseUrl, ttsConfig.accountId)
+        } catch (failure: Exception) {
+            leases.forEach { it.close() }; emitSnackbar(failure.message.orEmpty()); return false
+        }
+        audioLeases = leases
         speechInput.cancelAll("voice-chat-start")
         speechOutput.stop()
 
@@ -384,6 +399,7 @@ class VoiceChatController internal constructor(
         replyAudioActive = false
         _uiState.value = VoiceChatUiState()
         audioCoordinator.end()
+        audioLeases.forEach { it.close() }; audioLeases = emptyList()
         if (!emitStopReason.isNullOrBlank()) {
             emitSnackbar(emitStopReason)
         }
@@ -486,6 +502,7 @@ class VoiceChatController internal constructor(
             restorePhaseAfterNoSend(mySession)
             return
         }
+        _uiState.update { it.copy(subtitle = transcript, subtitleFromUser = true) }
         if (wasDuringAi) {
             when (VoiceBargeInClassifier.classify(transcript, speechDurationMs)) {
                 BargeInAction.RESUME -> {

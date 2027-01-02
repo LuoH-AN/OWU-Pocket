@@ -1,5 +1,7 @@
 package com.newoether.agora.ui.chat.message
 
+import androidx.compose.material.icons.rounded.PlayArrow
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -530,6 +532,24 @@ internal fun AssistantMessageContent(
                                         hapticFeedbackEnabled = false,
                                     )
                             )
+                        }
+                    }
+                }
+                if (message.participant == Participant.MODEL) {
+                    message.attachmentMeta?.items.orEmpty().filter { it.mimeType?.startsWith("video/") == true }.forEach { item ->
+                        val uri = item.originalUri
+                        androidx.compose.material3.ElevatedCard(
+                            onClick = { if (!item.unavailable && uri != null) onMediaClick(listOf(uri), 0) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        ) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, null)
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(item.fileName ?: "生成视频")
+                                    if (item.unavailable) Text(item.warning ?: "媒体不可访问", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
                         }
                     }
                 }

@@ -74,7 +74,7 @@ fun SettingsVoiceCallPage(
     val ttsReady = viewModel.speechOutput.isReady(ttsSettings)
     // Same resolution the live call uses, so pre-generated lines carry the signature it looks up.
     val fillerLanguageTag = prefs.waitingLineLanguageTag(sttSettings.active?.language, appLanguage)
-    val fillerConfig = ttsSettings.active?.takeIf { it.type != SpeechEngineType.SYSTEM }
+    val fillerConfig = ttsSettings.active?.takeIf { it.type != SpeechEngineType.SYSTEM && it.type != SpeechEngineType.OPENWEBUI }
     val fillerAudioItems: List<@Composable () -> Unit> = fillerConfig?.let { config ->
         listOf<@Composable () -> Unit>({
             FillerAudioItem(
@@ -156,6 +156,9 @@ fun SettingsVoiceCallPage(
             SettingsGroup(
                 title = stringResource(R.string.voice_call_group_conversation),
                 items = listOf<@Composable () -> Unit>(
+                    {
+                        OwuToggleRow(stringResource(R.string.owu_voice_subtitles), settings.subtitlesEnabled, onChange = prefs::setSubtitlesEnabled)
+                    },
                     {
                         SwitchItem(
                             title = stringResource(R.string.voice_call_barge_in),

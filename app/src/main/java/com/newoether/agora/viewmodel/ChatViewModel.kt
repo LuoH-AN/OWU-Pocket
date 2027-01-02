@@ -139,6 +139,7 @@ class ChatViewModel(
     val speechOutput = SpeechOutputController(
         context = appContext,
         store = settingsManager.textToSpeech,
+        openWebUiAudio = openWebUi.audio,
         scope = viewModelScope,
         emitSnackbar = { emitSnackbar(it) },
     )
@@ -715,7 +716,15 @@ class ChatViewModel(
 
     init {
         viewModelScope.launch {
-            openWebUi.account.collect {
+            var speechAccount: String? = null
+            openWebUi.account.collect { account ->
+                val next = account?.let { it.server + "|" + it.id }
+                if (next != speechAccount) {
+                    speechInput.cancelAll("account-changed")
+                    speechOutput.stop()
+                    voiceChat.stop()
+                    speechAccount = next
+                }
                 currentConversationId.value?.takeUnless(openWebUi::accountCanOpen)?.let { createNewChat() }
             }
         }

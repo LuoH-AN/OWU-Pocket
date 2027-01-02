@@ -757,4 +757,11 @@
     <string name="owu_pref_styled_pdf">带样式 PDF 导出</string>
     <string name="owu_show_code">显示代码</string>
     <string name="owu_hide_code">隐藏代码</string>
+    <string name="owu_speech_source">OpenWebUI 语音</string>
+    <string name="owu_speech_source_desc">使用当前 OpenWebUI 账户的服务端引擎</string>
+    <string name="owu_speech_saved">已保存</string>
+    <string name="owu_speech_name">名称</string>
+    <string name="owu_generated_media">图片与视频</string>
+    <string name="owu_native_image_settings">Agora 图像生成设置</string>
+    <string name="owu_voice_subtitles">语音字幕</string>
 </resources>

@@ -24,12 +24,11 @@ internal suspend fun remoteAttachments(client: OwuApi, message: JsonObject, cont
                 mimeType = mime, unavailable = true, warning = "服务端文件引用没有可下载的文件 ID")
             return@forEach
         }
-        val target = File(directory, id + "." + name.substringAfterLast('.', "bin").take(10).replace(Regex("[^A-Za-z0-9]"), ""))
+        val target = File(directory, id + "." + name.substringAfterLast('.', if (mime.startsWith("video/")) "mp4" else "bin").take(10).replace(Regex("[^A-Za-z0-9]"), ""))
         if (!target.exists()) {
             try {
-                val bytes = client.file(id)
                 val temporary = File.createTempFile("attachment-", ".tmp", directory)
-                try { temporary.writeBytes(bytes); check(temporary.renameTo(target)) } finally { temporary.delete() }
+                try { client.fileTo(id, temporary, (if (mime.startsWith("video/")) 256L else 32L) * 1024 * 1024); check(temporary.renameTo(target)) } finally { temporary.delete() }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 items += AttachmentItem(originalUri = client.endpoint.url("api/v1/files/$id/content"), type = "file", fileName = name,

@@ -78,6 +78,10 @@ internal fun TextToSpeechEditor(
     viewModel: ChatViewModel,
     onBack: () -> Unit,
 ) {
+    if (initial.type == SpeechEngineType.OPENWEBUI) {
+        OwuSpeechSourceEditor(viewModel, null, initial, onBack)
+        return
+    }
     val isCloud = initial.type == SpeechEngineType.CLOUD
     val isLocal = initial.type == SpeechEngineType.LOCAL
     val isSystem = initial.type == SpeechEngineType.SYSTEM

@@ -772,4 +772,11 @@
     <string name="owu_pref_styled_pdf">Styled PDF export</string>
     <string name="owu_show_code">Show code</string>
     <string name="owu_hide_code">Hide code</string>
+    <string name="owu_speech_source">OpenWebUI speech</string>
+    <string name="owu_speech_source_desc">Use the server engine with your OpenWebUI account</string>
+    <string name="owu_speech_saved">Saved</string>
+    <string name="owu_speech_name">Name</string>
+    <string name="owu_generated_media">Images and videos</string>
+    <string name="owu_native_image_settings">Agora image generation settings</string>
+    <string name="owu_voice_subtitles">Voice subtitles</string>
 </resources>

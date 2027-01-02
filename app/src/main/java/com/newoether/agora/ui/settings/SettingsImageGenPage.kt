@@ -86,7 +86,7 @@ private fun isLikelyImageModel(modelId: String): Boolean {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+private fun AgoraImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     val enabled by viewModel.settings.imageGenEnabled.collectAsState()
     val selectedModel by viewModel.settings.imageGenModel.collectAsState()
     val size by viewModel.settings.imageGenSize.collectAsState()
@@ -254,5 +254,24 @@ fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
             },
             confirmButton = { TextButton(onClick = { showModelDialog = false }) { Text(stringResource(R.string.provider_cancel)) } }
         )
+    }
+}
+
+@Composable
+fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
+    var nativeSettings by remember { mutableStateOf(false) }
+    val owner by viewModel.currentConversationId.collectAsState()
+    if (nativeSettings) {
+        androidx.activity.compose.BackHandler { nativeSettings = false }
+        AgoraImageGenPage(viewModel) { nativeSettings = false }
+        return
+    }
+    CollapsingSettingsScaffold(title = stringResource(R.string.owu_generated_media), onBack = onBack) {
+        SettingsGroupColumn {
+            SettingsGroup(title = "", items = listOf({
+                OwuValueRow(stringResource(R.string.owu_native_image_settings), "") { nativeSettings = true }
+            }))
+            com.newoether.agora.ui.chat.OwuMediaForm(viewModel, owner)
+        }
     }
 }

@@ -24,12 +24,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class StreamingTtsPipeline(
     context: Context,
     private val localEngine: LocalTtsEngine,
+    private val openWebUiAudio: com.newoether.agora.owu.OwuAudio,
     private val systemEngine: SystemTtsEngine,
     private val scope: CoroutineScope,
     private val spectrumAnalyzer: VoiceSpectrumAnalyzer,
     private val onSpectrum: (List<Float>) -> Unit,
     private val onSpeakingChanged: (Boolean) -> Unit,
     private val onError: (String) -> Unit,
+    private val onChunkSpeaking: (String) -> Unit = {},
     /** Awaited once per turn before the first audio frame, so the waiting cue can finish first. */
     private val suspendBeforeFirstAudio: suspend () -> Unit = {},
 ) {
@@ -246,19 +248,21 @@ internal class StreamingTtsPipeline(
                     DebugLog.voiceStage("tts await filler end")
                     if (aborted.get()) break
                 }
+                val chunkAudio = { onChunkSpeaking(chunk); onFirstAudio() }
                 when (config.type) {
+                    SpeechEngineType.OPENWEBUI -> openWebUiAudio.speak(config, listOf(chunk), player, aborted, chunkAudio)
                     SpeechEngineType.CLOUD -> {
-                        CloudTtsClient.speak(config, listOf(chunk), player, aborted, onFirstAudio)
+                        CloudTtsClient.speak(config, listOf(chunk), player, aborted, chunkAudio)
                     }
                     SpeechEngineType.LOCAL -> {
-                        localEngine.speak(config, listOf(chunk), player, aborted, onFirstAudio)
+                        localEngine.speak(config, listOf(chunk), player, aborted, chunkAudio)
                     }
                     SpeechEngineType.SYSTEM -> {
                         systemEngine.speak(
                             config = config,
                             chunks = listOf(chunk),
                             aborted = aborted,
-                            onFirstAudio = onFirstAudio,
+                            onFirstAudio = chunkAudio,
                             communicationMode = true,
                             volume = if (ducked) DUCK_GAIN else 1.0f,
                         )

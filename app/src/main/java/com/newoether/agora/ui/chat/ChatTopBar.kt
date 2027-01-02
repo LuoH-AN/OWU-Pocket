@@ -101,6 +101,8 @@ internal fun ChatTopBar(
     val syncRevision by viewModel.openWebUi.messageSync.revision.collectAsState()
     var exporting by remember { mutableStateOf<String?>(null) }
     exporting?.let { OwuChatExportSheet(viewModel, it) { exporting = null } }
+    var generatingMedia by remember { mutableStateOf<String?>(null) }
+    generatingMedia?.let { OwuMediaSheet(viewModel, it) { generatingMedia = null } }
     var comparing by remember { mutableStateOf<String?>(null) }
     comparing?.let { OwuCompareAnswersSheet(viewModel, it) { comparing = null } }
     val currentConversation by viewModel.currentConversation.collectAsState()
@@ -137,7 +139,7 @@ internal fun ChatTopBar(
         currentConversationId = currentConversationId,
         subtitle = if (viewModel.openWebUi.messageSync.isTemporary(currentConversationId) || isNewChatMode && (temporaryChat || viewModel.openWebUi.messageSync.temporaryEnforced())) stringResource(R.string.owu_temporary_chat) else null,
         extraMenuContent = { dismiss ->
-            OwuConversationMenu(viewModel, dismiss, { currentConversationId?.let { comparing = it } }, { currentConversationId?.let { exporting = it } })
+            OwuConversationMenu(viewModel, dismiss, { currentConversationId?.let { comparing = it } }, { currentConversationId?.let { exporting = it } }, { currentConversationId?.let { generatingMedia = it } })
         },
         currentConversationTitle = currentConversation?.title?.let {
             replaceCustomProviderIdsForDisplay(it, customProviders)

@@ -36,6 +36,7 @@ class OpenWebUiProvider(
             expectedAccount?.let { expected ->
                 check(bridge.account.value?.let { it.id == expected.id && it.server == expected.server } == true) { "OpenWebUI 连接已切换" }
             }
+            check(!bridge.media.busy.value) { "请等待媒体生成或保存完成后发送消息" }
             config.conversationId?.let(bridge::requireChatAccount)
         }
         if (config.responseMessageId?.startsWith(ModelConstants.COMPACT_MSG_PREFIX) == true) {

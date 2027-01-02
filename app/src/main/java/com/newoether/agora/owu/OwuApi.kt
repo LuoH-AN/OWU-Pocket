@@ -243,6 +243,60 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         }
     }
 
+    /** Long media requests cancel their local HTTP call with the owning coroutine. */
+    internal suspend fun mediaRequest(path: String, body: RequestBody, limit: Int = 16 * 1024 * 1024): Pair<ByteArray, String> =
+        kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            val mediaClient = client.newBuilder().readTimeout(15, TimeUnit.MINUTES).callTimeout(16, TimeUnit.MINUTES).build()
+            val call = mediaClient.newCall(request(path).newBuilder().post(body).build())
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resumeWith(Result.failure(e))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use {
+                        requireSuccess(it)
+                        val source = it.body.source()
+                        require(!source.request(limit.toLong() + 1)) { "OpenWebUI 媒体响应过大" }
+                        source.readByteArray() to it.header("Content-Type").orEmpty()
+                    } }
+                    if (continuation.isActive) continuation.resumeWith(result)
+                }
+            })
+        }
+
+    internal suspend fun mediaJson(path: String, body: JsonObject): JsonElement = wireJson.parseToJsonElement(
+        mediaRequest(path, body.toString().toRequestBody("application/json".toMediaType())).first.decodeToString())
+
+    /** Stream videos into the existing native media cache without retaining the file in RAM. */
+    internal suspend fun fileTo(id: String, target: java.io.File, limit: Long) = kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
+        require(id.matches(Regex("[A-Za-z0-9._-]+")))
+        val call = client.newCall(request("api/v1/files/$id/content"))
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWith(Result.failure(e))
+            }
+            override fun onResponse(call: Call, response: Response) {
+                val result = runCatching { response.use {
+                    requireSuccess(it)
+                    val length = it.body.contentLength()
+                    require(length <= limit) { "OpenWebUI 附件过大" }
+                    it.body.byteStream().use { input -> target.outputStream().use { output ->
+                        var total = 0L; val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            if (!continuation.isActive) throw kotlinx.coroutines.CancellationException()
+                            val count = input.read(buffer); if (count < 0) break
+                            total += count; require(total <= limit) { "OpenWebUI 附件过大" }
+                            output.write(buffer, 0, count)
+                        }
+                    } }
+                } }
+                if (continuation.isActive) continuation.resumeWith(result)
+            }
+        })
+    }
+
     /** The current OWU returns run_ids with Socket.IO; compatible versions can return SSE. */
     fun completion(body: JsonObject): Flow<JsonObject> = callbackFlow {
         OwuDiagnostics.record("CHAT REQUEST", body.toString(), listOf(token))

@@ -21,6 +21,8 @@ class VoiceCallPreferences internal constructor(
     val settings: StateFlow<VoiceCallSettings> =
         store.settings.stateIn(scope, SharingStarted.Eagerly, VoiceCallSettings())
 
+    fun setSubtitlesEnabled(enabled: Boolean) { scope.launch { store.setSubtitlesEnabled(enabled) } }
+
     fun setBargeInEnabled(enabled: Boolean) {
         scope.launch { store.setBargeInEnabled(enabled) }
     }

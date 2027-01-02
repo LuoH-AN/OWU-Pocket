@@ -29,8 +29,10 @@ internal object SpeechCaptureSessions {
         config: SpeechRecognitionConfig,
         localEngine: LocalSpeechEngine,
         inputDevice: String = SpeechInputDevices.AUTO,
+        openWebUiAudio: com.newoether.agora.owu.OwuAudio? = null,
         onLevel: (Float) -> Unit,
     ): SpeechCaptureSession = when (config.type) {
+        SpeechEngineType.OPENWEBUI -> OwuSpeechCaptureSession(context, config, checkNotNull(openWebUiAudio), inputDevice, onLevel)
         SpeechEngineType.CLOUD -> CloudSpeechCaptureSession(context, config, inputDevice, onLevel)
         SpeechEngineType.SYSTEM -> SystemSpeechRecognizerSession(context, config, onLevel)
         SpeechEngineType.LOCAL -> LocalSpeechCaptureSession(context, config, localEngine, inputDevice, onLevel)
@@ -84,4 +86,30 @@ private class CloudSpeechCaptureSession(
     }
 
     override fun cancel() = recorder.cancel()
+}
+
+/** Retains account ownership from microphone start through transcription. */
+private class OwuSpeechCaptureSession(
+    context: Context,
+    private val config: SpeechRecognitionConfig,
+    private val audio: com.newoether.agora.owu.OwuAudio,
+    inputDevice: String,
+    onLevel: (Float) -> Unit,
+) : SpeechCaptureSession {
+    private val recorder = PcmSpeechRecorder(context, inputDevice, onLevel)
+    private var lease: com.newoether.agora.owu.OwuAudio.Lease? = null
+    override val reachedLimit get() = recorder.reachedLimit
+    override fun start() {
+        lease = audio.acquire(config.baseUrl, config.accountId)
+        try { recorder.start() } catch (failure: Throwable) { lease?.close(); lease = null; throw failure }
+    }
+    override suspend fun finish(): String {
+        val access = checkNotNull(lease)
+        try {
+            val pcm = withContext(Dispatchers.IO) { recorder.stop() }
+            if (pcm.size < SpeechAudioFormat.BYTES_PER_SECOND / 5) return ""
+            return audio.transcribe(config, encodeWav(pcm), access)
+        } finally { access.close(); lease = null }
+    }
+    override fun cancel() { recorder.cancel(); lease?.close(); lease = null }
 }

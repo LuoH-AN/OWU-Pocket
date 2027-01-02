@@ -168,6 +168,33 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
         bridge.project(local, updated)
         return@withLock true
     }
+    /** Files returned by generation already belong to OWU; persist them on the selected branch. */
+    internal suspend fun appendMedia(local: String, prompt: String, model: String, files: List<JsonObject>,
+        userId: String, answerId: String) = writes.getOrPut(local) { Mutex() }.withLock {
+        bridge.requireChatAccount(local)
+        val client = checkNotNull(bridge.api) { "请先连接 OpenWebUI" }
+        val id = checkNotNull(bridge.remoteChat(local)) { "请先在此聊天发送一条消息" }
+        check(local !in bridge.owned && bridge.conversations.getLiveRun(local) == null) { "请等待回答完成后保存媒体" }
+        val chat = if (isTemporary(local)) checkNotNull(bridge.remoteChats[local]) else client.chat(id)
+        check(chat.writable && !chat.active) { "请等待聊天结束，或选择可编辑的聊天" }
+        // Stable IDs allow saving to be retried after a lost HTTP response without another generation.
+        if (answerId in chat.messages) { remember(local, chat); bridge.project(local, chat); return@withLock }
+        val parent = chat.currentId
+        val stamp = JsonPrimitive(System.currentTimeMillis() / 1000)
+        val input = jsonObject("id" to userId.j(), "role" to "user".j(), "content" to prompt.j(), "timestamp" to stamp,
+            "parentId" to parent?.j(), "childrenIds" to JsonArray(listOf(answerId.j())), "models" to chat.raw.obj("chat").array("models"))
+        val answer = jsonObject("id" to answerId.j(), "role" to "assistant".j(), "content" to "".j(), "model" to model.j(),
+            "timestamp" to stamp, "parentId" to userId.j(), "childrenIds" to JsonArray(emptyList()), "done" to JsonPrimitive(true),
+            "files" to JsonArray(files))
+        val patch = linkedMapOf(userId to input, answerId to answer)
+        parent?.let { key -> chat.messages[key]?.let { source -> patch[key] = JsonObject(source +
+            ("childrenIds" to JsonArray((source.array("childrenIds") + userId.j()).distinct()))) } }
+        val updated = if (isTemporary(local)) chat.copy(messages = chat.messages + patch, currentId = answerId)
+        else client.updateChat(id, jsonObject("history" to jsonObject("messages" to JsonObject(patch), "currentId" to answerId.j())))
+        check(client === bridge.api) { "OpenWebUI 账户连接已切换" }
+        remember(local, updated)
+        bridge.project(local, updated)
+    }
     fun markRead(local: String) {
         if (isTemporary(local)) return
         bridge.remoteChat(local)?.let { bridge.socket.markRead(it) }

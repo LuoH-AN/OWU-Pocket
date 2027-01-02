@@ -77,7 +77,9 @@ fun SettingsSpeechRecognitionPage(viewModel: ChatViewModel, onBack: () -> Unit) 
         if (!typeActionInFlight) {
             typeActionInFlight = true
             val generation = ++typeActionGeneration
-            editorRoute = SpeechEditorRoute(newSpeechConfig(type), isNew = true)
+            editorRoute = SpeechEditorRoute(newSpeechConfig(type).let { config ->
+                if (type == SpeechEngineType.OPENWEBUI) config.copy(baseUrl = viewModel.openWebUi.account.value?.server.orEmpty(), accountId = viewModel.openWebUi.account.value?.id.orEmpty()) else config
+            }, isNew = true)
             if (motionPolicy.allowSpatialTransitions) {
                 scope.launch {
                     try {
@@ -146,6 +148,7 @@ fun SettingsSpeechRecognitionPage(viewModel: ChatViewModel, onBack: () -> Unit) 
             )
             Spacer(modifier = Modifier.height(8.dp))
             listOf(
+                Triple(SpeechEngineType.OPENWEBUI, R.string.owu_speech_source, R.string.owu_speech_source_desc),
                 Triple(SpeechEngineType.CLOUD, R.string.speech_type_cloud, R.string.speech_type_cloud_desc),
                 Triple(SpeechEngineType.LOCAL, R.string.speech_type_local, R.string.speech_type_local_desc),
                 Triple(SpeechEngineType.SYSTEM, R.string.speech_type_system, R.string.speech_type_system_desc),
@@ -204,10 +207,12 @@ internal fun newSpeechConfig(type: SpeechEngineType): SpeechRecognitionConfig = 
         val model = LocalSpeechModels.all.first()
         SpeechRecognitionConfig(name = "", type = type, presetId = model.id, model = model.displayName)
     }
+    SpeechEngineType.OPENWEBUI -> SpeechRecognitionConfig(name = "OpenWebUI", type = type)
     SpeechEngineType.SYSTEM -> SpeechRecognitionConfig(name = "", type = type)
 }
 
 internal fun speechTypeIcon(type: SpeechEngineType) = when (type) {
+    SpeechEngineType.OPENWEBUI -> Icons.Rounded.Api
     SpeechEngineType.CLOUD -> Icons.Rounded.Api
     SpeechEngineType.SYSTEM -> Icons.Rounded.PhoneAndroid
     SpeechEngineType.LOCAL -> LocalModelIcon
@@ -353,6 +358,7 @@ private fun SpeechRecognitionList(
 
 @Composable
 private fun speechConfigSummary(config: SpeechRecognitionConfig): String = when (config.type) {
+    SpeechEngineType.OPENWEBUI -> listOf("OpenWebUI", config.baseUrl).filter { it.isNotBlank() }.joinToString(" · ")
     SpeechEngineType.CLOUD -> {
         val preset = SpeechCloudPresets.byId(config.presetId)
         val vendor = if (preset.custom) stringResource(R.string.speech_preset_custom) else preset.displayName

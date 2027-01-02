@@ -69,6 +69,7 @@ internal const val DEFAULT_THINKING_SOUND_DELAY_MS = 1_500
 
 data class VoiceCallSettings(
     val bargeInEnabled: Boolean = true,
+    val subtitlesEnabled: Boolean = true,
     val bargeInSensitivity: VoiceBargeInSensitivity = VoiceBargeInSensitivity.MEDIUM,
     val endOfTurnDelay: VoiceEndOfTurnDelay = VoiceEndOfTurnDelay.BALANCED,
     val thinkingSound: ThinkingSoundMode = ThinkingSoundMode.SENTENCE,
@@ -78,6 +79,7 @@ data class VoiceCallSettings(
     val thinkingSoundLanguage: ThinkingSoundLanguage = ThinkingSoundLanguage.AUTO,
 )
 
+internal val VOICE_CALL_SUBTITLES_ENABLED = booleanPreferencesKey("voice_call_subtitles_enabled")
 internal val VOICE_CALL_BARGE_IN_ENABLED = booleanPreferencesKey("voice_call_barge_in_enabled")
 internal val VOICE_CALL_BARGE_IN_SENSITIVITY = stringPreferencesKey("voice_call_barge_in_sensitivity")
 internal val VOICE_CALL_END_OF_TURN_DELAY = stringPreferencesKey("voice_call_end_of_turn_delay")
@@ -94,6 +96,7 @@ class VoiceCallSettingsStore(private val dataStore: DataStore<Preferences>) {
         val defaults = VoiceCallSettings()
         VoiceCallSettings(
             bargeInEnabled = prefs[VOICE_CALL_BARGE_IN_ENABLED] ?: defaults.bargeInEnabled,
+            subtitlesEnabled = prefs[VOICE_CALL_SUBTITLES_ENABLED] ?: defaults.subtitlesEnabled,
             bargeInSensitivity = VoiceBargeInSensitivity.entries
                 .firstOrNull { it.name == prefs[VOICE_CALL_BARGE_IN_SENSITIVITY] }
                 ?: defaults.bargeInSensitivity,
@@ -112,6 +115,8 @@ class VoiceCallSettingsStore(private val dataStore: DataStore<Preferences>) {
                 ?: defaults.thinkingSoundLanguage,
         )
     }
+
+    suspend fun setSubtitlesEnabled(enabled: Boolean) { dataStore.edit { it[VOICE_CALL_SUBTITLES_ENABLED] = enabled } }
 
     suspend fun setBargeInEnabled(enabled: Boolean) {
         dataStore.edit { it[VOICE_CALL_BARGE_IN_ENABLED] = enabled }

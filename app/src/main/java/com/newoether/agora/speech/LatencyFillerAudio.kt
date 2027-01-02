@@ -224,7 +224,7 @@ internal class LatencyFillerAudio(
 
     /** Runs one synthesis into a capture sink; the job is cancelled when [budgetMs] expires. */
     private suspend fun synthesize(config: TextToSpeechConfig, text: String, budgetMs: Long): ByteArray? {
-        if (config.type == SpeechEngineType.SYSTEM) return null
+        if (config.type == SpeechEngineType.SYSTEM || config.type == SpeechEngineType.OPENWEBUI) return null
         val sink = CaptureSink()
         val aborted = AtomicBoolean(false)
         val result = CompletableDeferred<ByteArray?>()
@@ -233,6 +233,7 @@ internal class LatencyFillerAudio(
                 when (config.type) {
                     SpeechEngineType.CLOUD -> CloudTtsClient.speak(config, listOf(text), sink, aborted) {}
                     SpeechEngineType.LOCAL -> localEngine.speak(config, listOf(text), sink, aborted) {}
+                    SpeechEngineType.OPENWEBUI -> Unit
                     SpeechEngineType.SYSTEM -> Unit
                 }
                 result.complete(sink.toWav())
