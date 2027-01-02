@@ -248,7 +248,7 @@ internal class StreamingTtsPipeline(
                     DebugLog.voiceStage("tts await filler end")
                     if (aborted.get()) break
                 }
-                val chunkAudio = { onChunkSpeaking(chunk); onFirstAudio() }
+                val chunkAudio = { if (!aborted.get()) { onChunkSpeaking(chunk); onFirstAudio() } }
                 when (config.type) {
                     SpeechEngineType.OPENWEBUI -> openWebUiAudio.speak(config, listOf(chunk), player, aborted, chunkAudio)
                     SpeechEngineType.CLOUD -> {
