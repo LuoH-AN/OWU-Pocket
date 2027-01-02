@@ -11,3 +11,12 @@
 写入由应用生命周期队列串行处理，关闭编辑器提交待处理修改，账户切换检查仍保留。模型参数的高级字段使用 JSON 对象编辑。变量值保存在提示词 data.agora_variables，网页仍读取标准 content。
 
 按用户要求仅执行 Release 构建、永久签名与 Nightly 发布，不运行测试、模拟器或额外验证工作流。未进行设备体验验收。模型/提示词版本管理、后续管理员服务、暂停的本地运行和完整迁移不在本次范围。
+
+## 本次发布
+
+- 构建提交：`3f906b284674fd20107ac3d9a3cc2681fb8a743c`。
+- Release 构建成功：[Actions 53238894789](https://github.com/LuoH-AN/OWU-Pocket/actions/runs/53238894789)。永久签名密钥恢复、APK 构建及发布步骤均成功；测试步骤为 skipped。
+- Nightly：[`nightly-20270102-53238894789-1`](https://github.com/LuoH-AN/OWU-Pocket/releases/tag/nightly-20270102-53238894789-1)。
+- [ARM64 APK 直链](https://github.com/LuoH-AN/OWU-Pocket/releases/download/nightly-20270102-53238894789-1/Open-Web-UI-nightly-20270102-53238894789-1-arm64-v8a.apk)。GitHub 资产状态 uploaded，大小 70,818,444 字节。
+
+原有路线图修改、未跟踪的规划与交接文档、原 stash 均保留。
