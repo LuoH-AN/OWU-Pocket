@@ -148,6 +148,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
             OwuMediaPhase.CANCELLED -> "本机等待已停止"
             else -> ""
         }
+        if (state.owner != owner) Text("结果保存到发起生成时的聊天", style = MaterialTheme.typography.bodyMedium)
         OwuStatusCard(title + state.error?.let { "\n$it" }.orEmpty(), state.phase in setOf(OwuMediaPhase.FAILED, OwuMediaPhase.TIMED_OUT))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.phase == OwuMediaPhase.GENERATING) TextButton(onClick = media::cancelWait) { Text("停止本机等待") }

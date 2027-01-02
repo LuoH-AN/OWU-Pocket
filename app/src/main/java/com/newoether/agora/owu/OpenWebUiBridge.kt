@@ -42,6 +42,7 @@ class OpenWebUiBridge(
     private val mutableConnectionError = MutableStateFlow<String?>(null)
     val connectionError = mutableConnectionError.asStateFlow()
     internal fun accountConnected(client: OwuApi, user: JsonObject) {
+        audio.connected(client, user.string("id"))
         mutableAccount.value = OwuAccount(
             id = user.string("id"),
             name = user.string("name"),
@@ -163,7 +164,7 @@ class OpenWebUiBridge(
                 val current = "${config?.id}|$url|$key|$revision"
                 if (fingerprint == current) return@collect
                 fingerprint = current
-                media.clearAccount()
+                audio.clearAccount(); media.clearAccount()
                 messageSync.accountChanged()
                 syncJob?.cancel(); socket.close(); api = null; mutableArchived.value = emptySet(); userSettings = JsonObject(emptyMap()); mutableAccount.value = null; appContexts.clear(); remoteChats.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); promptRecords.clear(); mutableLibraryError.value = null; mutableActive.value = emptySet()
                 mutableMachines.value = emptyList(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
@@ -229,7 +230,7 @@ class OpenWebUiBridge(
         val user = access.user
         val nextIdentity = connected.endpoint.root + "|" + user.string("id")
         if (identity != nextIdentity) {
-            media.clearAccount()
+            audio.clearAccount(); media.clearAccount()
             messageSync.accountChanged()
             identity = nextIdentity
             promptRecords.clear(); mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap(); mutableKnowledge.value = emptyList(); mutableTools.value = emptyList(); mutableModelDetails.value = emptyMap()
@@ -490,7 +491,7 @@ class OpenWebUiBridge(
         folderStore.create(client, name, parentId) { api === client }
     }
     internal fun requireAccountIdle() {
-        check(owned.isEmpty() && mutableActive.value.isEmpty() && audio.busy.value == 0 && !media.busy.value) { "请等待回复完成后再切换或退出账户" }
+        check(owned.isEmpty() && mutableActive.value.isEmpty() && audio.busy.value == 0 && !media.busy.value) { "请等待当前回复、语音或媒体操作完成" }
     }
     private suspend fun activateAccess(access: OwuNativeAuth.Access) {
         val name = settings.customProviders.value.firstOrNull { it.id == OPEN_WEB_UI_ID }?.name ?: OPEN_WEB_UI_NAME
@@ -536,7 +537,7 @@ class OpenWebUiBridge(
             withContext(NonCancellable) {
             nativeAuth.forget(client)
             api = null; mutableAccount.value = null; userSettings = JsonObject(emptyMap())
-            media.clearAccount()
+            audio.clearAccount(); media.clearAccount()
             messageSync.accountChanged(); remoteChats.clear(); appContexts.clear(); promptRecords.clear()
             mutableContextUsage.value = emptyMap(); mutableContextMessages.value = emptyMap()
             mutableTools.value = emptyList(); mutableKnowledge.value = emptyList(); mutableModelDetails.value = emptyMap()

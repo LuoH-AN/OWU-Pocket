@@ -31,7 +31,7 @@ class OwuMedia internal constructor(private val context: Context, private val br
     private val prefs = context.getSharedPreferences("owu-media-settings", Context.MODE_PRIVATE)
     private var job: Job? = null
     private val requestSeq = java.util.concurrent.atomic.AtomicLong()
-    private data class Pending(val client: OwuApi, val identity: String, val owner: String, val body: JsonObject,
+    private data class Pending(val identity: String, val owner: String, val body: JsonObject,
         val files: List<JsonObject>, val userId: String, val answerId: String)
     private var pending: Pending? = null
     fun identity(): String = bridge.account.value?.let { it.server + "|" + it.id }.orEmpty()
@@ -86,7 +86,7 @@ class OwuMedia internal constructor(private val context: Context, private val br
                     JsonObject(file + ("type" to (if (kind == OwuMediaKind.VIDEO) "file" else "image").j()))
                 }
                 check(files.isNotEmpty()) { "OpenWebUI 返回了空生成结果" }
-                pending = Pending(client, identity, owner, body, files, UUID.randomUUID().toString(), UUID.randomUUID().toString())
+                pending = Pending(identity, owner, body, files, UUID.randomUUID().toString(), UUID.randomUUID().toString())
                 mutableState.value = mutableState.value.copy(phase = OwuMediaPhase.SAVING, files = files)
                 savePending()
             } catch (cancelled: CancellationException) {
@@ -102,7 +102,7 @@ class OwuMedia internal constructor(private val context: Context, private val br
     }
     private suspend fun savePending() {
         val result = checkNotNull(pending)
-        check(result.client === bridge.api && result.identity == identity()) { "请切换回生成时的 OpenWebUI 账户" }
+        check(bridge.api != null && result.identity == identity()) { "请切换回生成时的 OpenWebUI 账户" }
         bridge.messageSync.appendMedia(result.owner, result.body.string("prompt"), result.body.string("model"), result.files, result.userId, result.answerId)
         mutableState.value = mutableState.value.copy(phase = OwuMediaPhase.SUCCEEDED, error = null)
         pending = null

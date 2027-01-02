@@ -16,15 +16,23 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Uses the current native account session; provider keys never enter speech settings. */
 class OwuAudio internal constructor(private val bridge: OpenWebUiBridge) {
     val account get() = bridge.account
+    private data class Binding(val client: OwuApi, val accountId: String)
+    @Volatile private var binding: Binding? = null
+    internal fun connected(client: OwuApi, accountId: String) { binding = Binding(client, accountId) }
+    internal fun clearAccount() { binding = null }
     private val mutableBusy = MutableStateFlow(0)
     val busy = mutableBusy.asStateFlow()
-    fun ready(server: String, accountId: String): Boolean = bridge.api != null && account.value?.let {
-        accountId.isNotBlank() && it.id == accountId && it.server == server
+    fun ready(server: String, accountId: String): Boolean = binding?.let {
+        accountId.isNotBlank() && it.accountId == accountId && it.client.endpoint.root == server && bridge.api === it.client
     } == true
 
     internal fun acquire(server: String, accountId: String): Lease {
-        check(ready(server, accountId)) { "请切换到此语音来源绑定的 OpenWebUI 账户，或重新添加来源" }
-        val client = checkNotNull(bridge.api)
+        val access = binding
+        check(access != null && accountId.isNotBlank() && access.accountId == accountId &&
+            access.client.endpoint.root == server && bridge.api === access.client) {
+            "请切换到此语音来源绑定的 OpenWebUI 账户，或重新添加来源"
+        }
+        val client = access.client
         synchronized(this) { mutableBusy.value += 1 }
         return Lease(client)
     }
