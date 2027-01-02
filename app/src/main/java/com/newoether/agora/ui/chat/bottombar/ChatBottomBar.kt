@@ -359,7 +359,8 @@ internal fun ChatBottomBar(
                 )
                 val capabilityControlsEnabled = !lowContextModeEnabled
                 val displayText = when {
-                    multipleModelSelection && selectedAnswerModels.size > 1 -> "${modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames))} +${selectedAnswerModels.size - 1}"
+                    multipleModelSelection && selectedAnswerModels.isNotEmpty() -> modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames)) +
+                        if (selectedAnswerModels.size > 1) " +${selectedAnswerModels.size - 1}" else ""
                     isModelValid -> modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames))
                     enabledModels.isNotEmpty() -> stringResource(R.string.select_model)
                     else -> stringResource(R.string.no_model_selected)
@@ -384,6 +385,8 @@ internal fun ChatBottomBar(
                     if (multipleModelSelection) {
                         Text(stringResource(R.string.owu_models_selection_hint), style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp))
+                        if (selectedAnswerModels.any { it !in enabledModels }) Text(stringResource(R.string.owu_selected_models_unavailable),
+                            color = MaterialTheme.colorScheme.error, modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp))
                         if (modelSelectionBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         modelSelectionError?.let { Text(it, color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp)) }

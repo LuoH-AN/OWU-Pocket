@@ -308,7 +308,7 @@ class ChatViewModel(
     val currentActiveModel: StateFlow<String> by lazy {
         val owner = combine(currentConversationId, isNewChatMode, openWebUi.messageSync.revision) { id, fresh, _ -> id.takeUnless { fresh } }
         combine(selectionController.currentActiveModel, openWebUiChatModels, settings.selectedModel, owner) { active, models, fallback, id ->
-            val selected = openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }.filter { it in models }
+            val selected = openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
             if (selected.isNotEmpty()) active.takeIf { it in selected } ?: selected.first()
             else active.takeIf { it in models } ?: fallback.takeIf { it in models } ?: models.firstOrNull().orEmpty()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
@@ -319,7 +319,7 @@ class ChatViewModel(
         val owner = combine(currentConversationId, isNewChatMode, openWebUi.messageSync.revision) { id, fresh, _ -> id.takeUnless { fresh } }
         combine(owner, currentActiveModel, openWebUiChatModels) { id, active, available ->
             openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
-                .filter { it in available }.ifEmpty { listOf(active).filter(String::isNotBlank) }
+                .ifEmpty { listOf(active).filter(String::isNotBlank) }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     }
 

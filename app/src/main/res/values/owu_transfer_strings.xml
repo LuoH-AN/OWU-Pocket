@@ -23,4 +23,5 @@
     <string name="owu_usage_model_detail">%1$s messages · %2$s input tokens · %3$s output tokens</string>
     <string name="owu_usage_history_notice">Aggregates come directly from the server and may list only top models/tools. Details scan accessible exported history for this period, including old branches; they are not a billing ledger. Tools without names or messages without timestamps cannot be matched.</string>
     <string name="owu_usage_detail_count">%1$d shown / %2$d matching history messages (up to 2000 shown)</string>
+    <string name="owu_selected_models_unavailable">Some selected models are disabled or unavailable here. Choose available models to update the selection.</string>
 </resources>

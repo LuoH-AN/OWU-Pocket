@@ -23,4 +23,5 @@
     <string name="owu_usage_model_detail">%1$s 条消息 · 输入 %2$s Token · 输出 %3$s Token</string>
     <string name="owu_usage_history_notice">汇总直接使用服务端数据，可能只返回使用最多的模型或工具。明细按所选日期扫描可访问的聊天历史，包含旧分支，并非计费用量流水；无名称的工具或无时间戳的消息无法匹配。</string>
     <string name="owu_usage_detail_count">显示 %1$d / %2$d 条匹配历史消息（最多显示 2000 条）</string>
+    <string name="owu_selected_models_unavailable">部分已选模型已停用或在当前终端不可用，请重新选择可用模型。</string>
 </resources>

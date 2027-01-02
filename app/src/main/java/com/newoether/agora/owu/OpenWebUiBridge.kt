@@ -486,7 +486,6 @@ class OpenWebUiBridge(
         mutableExecutionRevision.update { it + 1 }
     }
     internal fun rememberChat(local: String, chat: OwuChat) {
-        messageSync.revision.update { it + 1 }
         mutableContextMessages.update { it + (local to chat.contextMessageIds().mapTo(linkedSetOf()) { id -> localMessage(local, id) }) }
         val usage = OwuContextUsage.parse(chat.raw.obj("context_usage"))
         mutableContextUsage.update { if (usage == null) it - local else it + (local to usage) }
@@ -494,6 +493,7 @@ class OpenWebUiBridge(
         val defaults = userSettings.obj("ui")
         if (previous == null || OwuExecutionSettings.fromChat(previous.raw.obj("chat"), defaults) !=
             OwuExecutionSettings.fromChat(chat.raw.obj("chat"), defaults) || previous.raw.obj("chat").obj("params") != chat.raw.obj("chat").obj("params")) mutableExecutionRevision.update { it + 1 }
+        messageSync.revision.update { it + 1 }
     }
     internal suspend fun chatModels(local: String?): List<OwuChoice> {
         val client = api ?: return emptyList()

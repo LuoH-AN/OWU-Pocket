@@ -10,17 +10,20 @@ import java.io.OutputStream
 
 /** Native, selectable Unicode text with pagination. Raw graph/attachment bytes belong to JSON. */
 fun writeOwuChatPdf(text: String, output: OutputStream) {
-    PdfDocument().use { document ->
+    val document = PdfDocument()
+    var openPage: PdfDocument.Page? = null
+    try {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = Color.DKGRAY }
         var number = 1
-        var page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create())
+        var page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create()).also { openPage = it }
         var y = 40
         fun nextPage() {
             page.canvas.drawText(number.toString(), 550f, 820f, footer)
             document.finishPage(page)
+            openPage = null
             number++
-            page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create())
+            page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create()).also { openPage = it }
             y = 40
         }
         // Paragraph chunks keep even large structured tool output bounded during layout.
@@ -47,6 +50,10 @@ fun writeOwuChatPdf(text: String, output: OutputStream) {
         }
         page.canvas.drawText(number.toString(), 550f, 820f, footer)
         document.finishPage(page)
+        openPage = null
         document.writeTo(output)
+    } finally {
+        openPage?.let { document.finishPage(it) }
+        document.close()
     }
 }
