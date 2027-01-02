@@ -31,6 +31,19 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var archived by remember(account?.id, account?.server) { mutableStateOf<List<OwuChoice>>(emptyList()) }
     var confirmation by remember { mutableStateOf<Boolean?>(null) }
+    var preview by remember(account?.id, account?.server) { mutableStateOf<List<OwuImportPreview>?>(null) }
+    var imported by remember(preview) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) {
+            busy = true; error = null
+            scope.launch {
+                try { preview = previewOwuChats(checkNotNull(context.contentResolver.openInputStream(uri))) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) { error = failure.message }
+                finally { busy = false }
+            }
+        }
+    }
     fun run(action: suspend (OwuApi) -> Unit) {
         if (busy) return
         busy = true; error = null
@@ -61,6 +74,10 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     CollapsingSettingsLazyScaffold(title = stringResource(R.string.settings_data_control), onBack = onBack) {
         item {
             SettingsGroup(title = "", items = listOf({
+                SettingsItem(headlineContent = { Text(stringResource(R.string.owu_import_chats)) },
+                    leadingContent = { Icon(Icons.Rounded.Upload, null) },
+                    modifier = Modifier.clickable(enabled = !busy && account != null) { importFile.launch(arrayOf("application/json", "application/x-ndjson", "application/jsonl", "text/plain", "application/octet-stream")) })
+            }, {
                 SettingsItem(headlineContent = { Text(stringResource(R.string.owu_export_chats)) },
                     leadingContent = { Icon(Icons.Rounded.Download, null) },
                     modifier = Modifier.clickable(enabled = !busy && account != null) { export.launch("OpenWebUI-chats.ndjson") })
@@ -92,6 +109,35 @@ internal fun OwuDataControlPage(viewModel: ChatViewModel, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    preview?.let { rows ->
+        OwuChatImportDialog(rows, imported, busy, error, onImport = { selected ->
+            if (!busy) {
+                val client = viewModel.openWebUi.api
+                busy = true; error = null
+                viewModel.openWebUi.scope.launch {
+                    try {
+                        checkNotNull(client) { "请先连接 OpenWebUI" }
+                        for (index in selected.sorted()) {
+                            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换" }
+                            val result = client.importChat(checkNotNull(rows[index].form))
+                            check(client === viewModel.openWebUi.api) { "OpenWebUI 连接已切换；请在原账户检查导入结果" }
+                            imported = imported + (index to result.id)
+                        }
+                    }
+                    catch (cancelled: CancellationException) { error = "导入已中断，请在服务端检查最后一个会话，避免重复导入"; throw cancelled }
+                    catch (failure: Exception) { error = (failure.message ?: "导入失败") + "\n已确认的会话不会重复提交；连接中断时请先检查服务端结果。" }
+                    finally {
+                        busy = false
+                        if (client === viewModel.openWebUi.api) {
+                            try { viewModel.openWebUi.refreshChats() }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = "会话已导入，但刷新列表失败：${failure.message}" }
+                        }
+                    }
+                }
+            }
+        }, onDismiss = { preview = null; error = null })
     }
     confirmation?.let { archive ->
         AlertDialog(onDismissRequest = { confirmation = null },

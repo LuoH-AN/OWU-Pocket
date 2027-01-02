@@ -7,6 +7,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -176,6 +177,10 @@ internal fun SettingsUsageContent(
     tools: List<UsageShare>? = null,
     error: String? = null,
     onRetry: (() -> Unit)? = null,
+    periodControls: (@Composable () -> Unit)? = null,
+    customPeriodLabel: String? = null,
+    onModelDetails: ((String) -> Unit)? = null,
+    onToolDetails: ((String) -> Unit)? = null,
 ) {
     val staleAlpha = statsStaleAlpha(stale)
     val motion = LocalAgoraMotionPolicy.current
@@ -262,6 +267,8 @@ internal fun SettingsUsageContent(
                     selectedIndex = period.ordinal,
                     onSelect = onPeriodSelect,
                 )
+                periodControls?.invoke()
+                customPeriodLabel?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(12.dp))
                 StatsCardGrid(
                     title = null,
@@ -334,9 +341,10 @@ internal fun SettingsUsageContent(
                 format = format,
                 percent = percent,
                 alpha = staleAlpha,
+                onDetails = onModelDetails,
             )
             tools?.let { ShareGroup(stringResource(R.string.owu_usage_tools), it, { name -> name }, format, percent, staleAlpha,
-                countLabel = stringResource(R.string.owu_usage_tool_calls)) }
+                countLabel = stringResource(R.string.owu_usage_tool_calls), onDetails = onToolDetails) }
             }
         }
     }
@@ -352,6 +360,7 @@ internal fun ShareGroup(
     percent: (Double) -> String,
     alpha: Float,
     countLabel: String? = null,
+    onDetails: ((String) -> Unit)? = null,
 ) {
     val colors = statsSegmentColors()
     val otherColor = MaterialTheme.colorScheme.outlineVariant
@@ -419,8 +428,12 @@ internal fun ShareGroup(
                     StatsPlaceholder(160.dp, 14.dp)
                 } else if (entries.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        entries.forEach { (name, weight, color) ->
-                            LegendRow(color, name, "${format(weight)} · ${percent(weight.toDouble() / total)}")
+                        entries.forEachIndexed { index, (name, weight, color) ->
+                            Box(Modifier.fillMaxWidth().clickable(enabled = onDetails != null) {
+                                onDetails?.invoke(shown.getOrNull(index)?.key.orEmpty())
+                            }.padding(vertical = if (onDetails != null) 6.dp else 0.dp)) {
+                                LegendRow(color, name, "${format(weight)} · ${percent(weight.toDouble() / total)}")
+                            }
                         }
                     }
                 }

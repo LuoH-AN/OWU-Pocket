@@ -306,9 +306,21 @@ class ChatViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     }
     val currentActiveModel: StateFlow<String> by lazy {
-        combine(selectionController.currentActiveModel, openWebUiChatModels, settings.selectedModel) { active, models, fallback ->
-            active.takeIf { it in models } ?: fallback.takeIf { it in models } ?: models.firstOrNull().orEmpty()
+        val owner = combine(currentConversationId, isNewChatMode, openWebUi.messageSync.revision) { id, fresh, _ -> id.takeUnless { fresh } }
+        combine(selectionController.currentActiveModel, openWebUiChatModels, settings.selectedModel, owner) { active, models, fallback, id ->
+            val selected = openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }.filter { it in models }
+            if (selected.isNotEmpty()) active.takeIf { it in selected } ?: selected.first()
+            else active.takeIf { it in models } ?: fallback.takeIf { it in models } ?: models.firstOrNull().orEmpty()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    }
+
+    /** The composer's checks and the generator share the server's model selection. */
+    val selectedAnswerModels: StateFlow<List<String>> by lazy {
+        val owner = combine(currentConversationId, isNewChatMode, openWebUi.messageSync.revision) { id, fresh, _ -> id.takeUnless { fresh } }
+        combine(owner, currentActiveModel, openWebUiChatModels) { id, active, available ->
+            openWebUi.messageSync.selectedModels(id).map { "${com.newoether.agora.data.OPEN_WEB_UI_ID}:$it" }
+                .filter { it in available }.ifEmpty { listOf(active).filter(String::isNotBlank) }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     }
 
     fun getProviderForModel(modelId: String): String = providerRegistry.providerForModel(modelId)

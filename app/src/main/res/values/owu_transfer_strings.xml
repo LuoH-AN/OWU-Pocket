@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owu_models_selection_hint">Select models here; choices save immediately. Agents run alone.</string>
+    <string name="owu_import_chats">Import OpenWebUI chats</string>
+    <string name="owu_import_preview">Chat import preview</string>
+    <string name="owu_import_references_notice">Message IDs, branches, files and source metadata are retained. Files are references, not embedded bytes; they must be accessible on the destination server. Models, folders and tools may need reselecting. Imported chats receive new chat IDs.</string>
+    <string name="owu_import_progress">%1$d confirmed / %2$d chats</string>
+    <string name="owu_import_chat_summary">%1$d messages · %2$d extra branches · %3$d reference groups</string>
+    <string name="owu_import_chat_done">Imported: %1$s</string>
+    <string name="owu_import_selected">Import selected (%1$d)</string>
+    <string name="owu_export_chat">Export conversation</string>
+    <string name="owu_export_chat_json">JSON · complete source graph</string>
+    <string name="owu_export_chat_markdown">Markdown · conversation and branches</string>
+    <string name="owu_export_chat_pdf">PDF · paginated text</string>
+    <string name="owu_export_references_notice">Includes the current branch and other history. JSON preserves the complete source data. Markdown and PDF contain text and reference metadata; PDF uses native text pagination. Attachment bytes are not embedded; server links may require authentication.</string>
+    <string name="owu_usage_export">Export usage</string>
+    <string name="owu_usage_export_range">Export selected date usage (JSON)</string>
+    <string name="owu_usage_export_stats_all">Export all chat statistics (NDJSON)</string>
+    <string name="owu_usage_reset_range">Restore preset period</string>
+    <string name="owu_usage_custom_range">Custom: %1$s – %2$s · %3$s</string>
+    <string name="owu_usage_range">%1$s – %2$s · %3$s</string>
+    <string name="owu_usage_calls_detail">%1$s tool calls in selected period</string>
+    <string name="owu_usage_model_detail">%1$s messages · %2$s input tokens · %3$s output tokens</string>
+    <string name="owu_usage_history_notice">Aggregates come directly from the server and may list only top models/tools. Details scan accessible exported history for this period, including old branches; they are not a billing ledger. Tools without names or messages without timestamps cannot be matched.</string>
+    <string name="owu_usage_detail_count">%1$d shown / %2$d matching history messages (up to 2000 shown)</string>
+</resources>

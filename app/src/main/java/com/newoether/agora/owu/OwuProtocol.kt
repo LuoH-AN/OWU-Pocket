@@ -1,5 +1,8 @@
 package com.newoether.agora.owu
 
+import com.newoether.agora.model.CitationPolicy
+import com.newoether.agora.model.CitationRecord
+import com.newoether.agora.model.toMessageSegment
 import com.newoether.agora.model.ChatMessage
 import com.newoether.agora.model.MessageSegment
 import com.newoether.agora.model.MessageStatus
@@ -146,6 +149,7 @@ fun owuSegments(raw: JsonObject): List<MessageSegment> {
         if (none { it.type == "answer" }) contentText(raw["content"]).takeIf(String::isNotBlank)?.let {
             add(MessageSegment("answer", if (raw.string("role") == "user") plainOwuUserText(it) else it, providerItemId = "legacy:answer"))
         }
+        addAll(owuCitations(raw).map { it.toMessageSegment() })
     }
     if (finished && output.any { it.string("status") in setOf("in_progress", "running", "queued", "pending") }) {
         OwuDiagnostics.conflict(raw.string("id"), output.map { it.string("type") + ":" + it.string("status") })
@@ -158,7 +162,7 @@ fun agoraMessage(raw: JsonObject): ChatMessage {
     return ChatMessage(id = raw.string("id"), parentId = raw.string("parentId").ifBlank { null },
         text = segments.filter { it.type == "answer" }.joinToString("\n") { it.content },
         participant = if (raw.string("role") == "user") Participant.USER else Participant.MODEL,
-        status = if (raw.obj("error").isNotEmpty()) MessageStatus.ERROR else if (raw["done"] == JsonPrimitive(false)) MessageStatus.SENDING else MessageStatus.SUCCESS,
+        status = if (owuErrorText(raw["error"]).isNotBlank()) MessageStatus.ERROR else if (raw["done"] == JsonPrimitive(false)) MessageStatus.SENDING else MessageStatus.SUCCESS,
         thoughts = segments.filter { it.type == "thought" }.joinToString("\n") { it.content }.ifBlank { null },
         segments = segments, modelName = raw.string("modelName").ifBlank { raw.string("model") })
 }
@@ -203,4 +207,23 @@ fun parseStreamDelta(raw: JsonObject): OwuStreamDelta {
     return OwuStreamDelta(contentText(delta["content"]), delta.string("reasoning_content").ifBlank { delta.string("reasoning") },
         snapshot = raw.takeIf { it.containsKey("output") || it.containsKey("content") || it.containsKey("done") },
         done = raw.flag("done") || (choice?.string("finish_reason")?.isNotBlank() == true), error = error?.takeIf { it.isNotBlank() })
+}
+
+/** One citation projection for live output, restored history and comparison panes. */
+fun owuCitations(raw: JsonObject): List<CitationRecord> {
+    val records = (raw.array("sources") + raw.array("citations")).mapNotNull { it as? JsonObject }.flatMap { source ->
+        val info = source.obj("source")
+        val metadata = source.array("metadata").mapNotNull { it as? JsonObject }.ifEmpty { listOf(source) }
+        metadata.mapIndexedNotNull { index, item ->
+            val url = item.string("url").ifBlank { info.string("url") }.ifBlank { item.string("source").takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty() }
+            val file = item.string("file_id").ifBlank { info.string("id").takeIf { source.string("type") == "file" || info.string("type") == "file" }.orEmpty() }
+            CitationPolicy.create("open_web_ui", if (file.isNotBlank()) "file" else "web",
+                title = item.string("name").ifBlank { info.string("name") }.ifBlank { source.string("title") }, url = url,
+                fileName = item.string("file_name").takeIf(String::isNotBlank),
+                location = item.string("page").ifBlank { item.string("page_number") }.takeIf(String::isNotBlank),
+                providerSourceId = file.ifBlank { source.string("id").ifBlank { info.string("id") } }.takeIf(String::isNotBlank),
+                excerpt = contentText(source.array("document").getOrNull(index)).takeIf(String::isNotBlank))
+        }
+    }
+    return CitationPolicy.deduplicate(records, messageAnswer(raw))
 }

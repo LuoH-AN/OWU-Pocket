@@ -99,7 +99,8 @@ internal fun ChatTopBar(
     val currentConversationId by viewModel.currentConversationId.collectAsState()
     val temporaryChat by viewModel.openWebUi.messageSync.temporary.collectAsState()
     val syncRevision by viewModel.openWebUi.messageSync.revision.collectAsState()
-    var selectingModels by remember(currentConversationId) { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf<String?>(null) }
+    exporting?.let { OwuChatExportSheet(viewModel, it) { exporting = null } }
     var comparing by remember { mutableStateOf<String?>(null) }
     comparing?.let { OwuCompareAnswersSheet(viewModel, it) { comparing = null } }
     val currentConversation by viewModel.currentConversation.collectAsState()
@@ -135,12 +136,8 @@ internal fun ChatTopBar(
         conversations = conversations,
         currentConversationId = currentConversationId,
         subtitle = if (viewModel.openWebUi.messageSync.isTemporary(currentConversationId) || isNewChatMode && (temporaryChat || viewModel.openWebUi.messageSync.temporaryEnforced())) stringResource(R.string.owu_temporary_chat) else null,
-        extraMenuOnly = selectingModels,
-        onMoreMenuDismiss = { selectingModels = false },
         extraMenuContent = { dismiss ->
-            if (selectingModels) OwuAnswerModelsMenu(viewModel, currentConversationId,
-                onBack = { selectingModels = false }, onDismiss = { selectingModels = false; dismiss() })
-            else OwuConversationMenu(viewModel, dismiss, { selectingModels = true }, { currentConversationId?.let { comparing = it } })
+            OwuConversationMenu(viewModel, dismiss, { currentConversationId?.let { comparing = it } }, { currentConversationId?.let { exporting = it } })
         },
         currentConversationTitle = currentConversation?.title?.let {
             replaceCustomProviderIdsForDisplay(it, customProviders)

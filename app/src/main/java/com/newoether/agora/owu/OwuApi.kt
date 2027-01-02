@@ -91,8 +91,10 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
         }
     }
 
-    suspend fun exportChats(output: java.io.OutputStream) = withContext(Dispatchers.IO) {
-        client.newCall(request("api/v1/chats/all")).execute().use { response ->
+    suspend fun exportChats(output: java.io.OutputStream) = download("api/v1/chats/all", output)
+
+    suspend fun download(path: String, output: java.io.OutputStream) = withContext(Dispatchers.IO) {
+        client.newCall(request(path)).execute().use { response ->
             requireSuccess(response)
             response.body.byteStream().use { input -> input.copyTo(output) }
         }

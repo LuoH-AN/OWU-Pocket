@@ -13,18 +13,30 @@ import java.io.File
 /** OWU's private files become the attachment records already understood by Agora's viewers. */
 internal suspend fun remoteAttachments(client: OwuApi, message: JsonObject, context: Context): Pair<List<String>, AttachmentMeta> = withContext(Dispatchers.IO) {
     val images = mutableListOf<String>(); val items = mutableListOf<AttachmentItem>()
-    val directory = File(context.filesDir, "owu-media").apply { mkdirs() }
+    val identity = java.security.MessageDigest.getInstance("SHA-256").digest((client.endpoint.root + "|" + client.token).toByteArray()).joinToString("") { "%02x".format(it) }
+    val directory = File(context.filesDir, "owu-media/$identity").apply { mkdirs() }
     message.array("files").mapNotNull { it as? JsonObject }.forEach { file ->
-        val id = file.string("id").ifBlank { file.obj("file").string("id") }
-        if (!id.matches(Regex("[A-Za-z0-9._-]+"))) return@forEach
-        val name = file.string("name").ifBlank { file.string("filename") }.ifBlank { id }
-        val mime = file.string("content_type").ifBlank { file.obj("meta").string("content_type") }
+        val id = file.string("id").ifBlank { file.obj("file").string("id") }.ifBlank { file.string("file_id") }
+        val name = file.string("name").ifBlank { file.string("filename") }.ifBlank { file.obj("file").string("filename") }.ifBlank { id }
+        val mime = file.string("content_type").ifBlank { file.obj("meta").string("content_type") }.ifBlank { file.obj("file").obj("meta").string("content_type") }
+        if (!id.matches(Regex("[A-Za-z0-9._-]+"))) {
+            items += AttachmentItem(originalUri = file.string("url").takeIf(String::isNotBlank), type = "file", fileName = name,
+                mimeType = mime, unavailable = true, warning = "服务端文件引用没有可下载的文件 ID")
+            return@forEach
+        }
         val target = File(directory, id + "." + name.substringAfterLast('.', "bin").take(10).replace(Regex("[^A-Za-z0-9]"), ""))
-        if (!target.exists()) runCatching {
-            val bytes = client.file(id)
-            val temporary = File(directory, target.name + ".tmp")
-            temporary.writeBytes(bytes); check(temporary.renameTo(target))
-        }.getOrElse { return@forEach }
+        if (!target.exists()) {
+            try {
+                val bytes = client.file(id)
+                val temporary = File.createTempFile("attachment-", ".tmp", directory)
+                try { temporary.writeBytes(bytes); check(temporary.renameTo(target)) } finally { temporary.delete() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                items += AttachmentItem(originalUri = client.endpoint.url("api/v1/files/$id/content"), type = "file", fileName = name,
+                    mimeType = mime, unavailable = true, warning = failure.message ?: "服务端附件不可访问")
+                return@forEach
+            }
+        }
         val image = file.string("type") == "image" || mime.startsWith("image/")
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         if (image) BitmapFactory.decodeFile(target.absolutePath, size)

@@ -24,14 +24,15 @@ internal data class OwuUsageReport(
         else modelInputTokens.takeIf { models.sumOf { it.tokens } == periodTokens }
     fun periodOutputTokens(period: UsagePeriod): Long? = if (period == UsagePeriod.ALL) total("output_tokens")
         else modelOutputTokens.takeIf { models.sumOf { it.tokens } == periodTokens }
-    fun summary(period: UsagePeriod, today: LocalDate): UsagePeriodSummary {
-        val first = period.days?.let { today.minusDays(it - 1) } ?: days.keys.minOrNull() ?: today
-        val bars = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }
+    fun summary(period: UsagePeriod, today: LocalDate, from: LocalDate? = null, until: LocalDate = today, custom: Boolean = false): UsagePeriodSummary {
+        val first = from ?: period.days?.let { today.minusDays(it - 1) } ?: days.keys.minOrNull() ?: today
+        val bars = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(until) }
             .map { UsageBar(it, days[it]?.tokens ?: 0L) }.toList()
         val missing = (periodTokens - models.sumOf { it.tokens }).coerceAtLeast(0L)
         val shares = models + if (missing > 0) listOf(UsageShare("", missing, 0)) else emptyList()
-        return UsagePeriodSummary(periodTokens, periodInputTokens(period) ?: 0L, 0L,
-            periodOutputTokens(period) ?: 0L, null, bars, shares)
+        val tokenPeriod = if (custom) UsagePeriod.WEEK else period
+        return UsagePeriodSummary(periodTokens, periodInputTokens(tokenPeriod) ?: 0L, 0L,
+            periodOutputTokens(tokenPeriod) ?: 0L, null, bars, shares)
     }
 }
 

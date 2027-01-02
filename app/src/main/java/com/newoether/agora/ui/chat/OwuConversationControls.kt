@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 @Composable
-internal fun OwuConversationMenu(viewModel: ChatViewModel, dismiss: () -> Unit, models: () -> Unit, compare: () -> Unit) {
+internal fun OwuConversationMenu(viewModel: ChatViewModel, dismiss: () -> Unit, compare: () -> Unit, export: () -> Unit) {
     val owner by viewModel.currentConversationId.collectAsState()
     val loading by viewModel.isLoading.collectAsState()
     val newChat by viewModel.isNewChatMode.collectAsState()
@@ -33,9 +33,9 @@ internal fun OwuConversationMenu(viewModel: ChatViewModel, dismiss: () -> Unit, 
         enabled = account != null && viewModel.openWebUi.messageSync.temporaryAllowed() && !viewModel.openWebUi.messageSync.temporaryEnforced(),
         onClick = { viewModel.openWebUi.messageSync.temporary.value = !temporary; dismiss() },
     )
-    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_answer_models)) },
-        leadingIcon = { Icon(Icons.Rounded.Layers, null) }, enabled = account != null && !loading,
-        onClick = models)
+    AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_export_chat)) },
+        leadingIcon = { Icon(Icons.Rounded.Download, null) }, enabled = owner != null && !newChat && !loading,
+        onClick = { dismiss(); export() })
     AgoraDropdownMenuItem(text = { Text(stringResource(R.string.owu_compare_answers)) },
         leadingIcon = { Icon(Icons.Rounded.Compare, null) }, enabled = owner != null,
         onClick = { dismiss(); compare() })

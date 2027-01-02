@@ -183,11 +183,7 @@ class OpenWebUiProvider(
             text = segments.filter { it.type == "answer" }.joinToString("\n") { it.content }
             thought = segments.filter { it.type == "thought" }.joinToString("\n") { it.content }
             send(StreamEvent.SegmentsSnapshot(segments, raw.flag("done")))
-            (raw.array("sources") + raw.array("citations")).mapNotNull { it as? JsonObject }.forEach { source ->
-                val info = source.obj("source")
-                CitationPolicy.create("open_web_ui", "web", title = info.string("name"), url = info.string("url"),
-                    providerSourceId = source.string("id").ifBlank { info.string("id") })?.let { send(StreamEvent.CitationUpdate(it)) }
-            }
+            owuCitations(raw).forEach { send(StreamEvent.CitationUpdate(it)) }
             val pending = pendingCalls(raw)
             if (pending.isNotEmpty()) bridge.handlePending(local, remoteChat.copy(currentId = responseId), pending.first())
             if (finished.size == responses.size) done.complete(Unit)

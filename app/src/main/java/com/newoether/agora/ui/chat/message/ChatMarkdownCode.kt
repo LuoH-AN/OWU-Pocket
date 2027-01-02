@@ -160,7 +160,6 @@ internal fun SearchHighlightedMarkdownCode(
     }
     val block: @Composable (String, String?, TextStyle) -> Unit = { code, language, style ->
         val previewEligible = fenced && htmlPreviewLanguage(language) &&
-            LocalShellMarkdownMedia.current != null &&
             completedHtmlFence(model.content, model.node, LocalHtmlPreviewStreaming.current)
         val embeddedHtmlFile = if (previewEligible && language.equals("html-preview", ignoreCase = true)) {
             embeddedHtmlFenceFileLink(code)

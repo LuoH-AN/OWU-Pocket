@@ -46,6 +46,7 @@ class OpenWebUiBridge(
             avatar = user.string("profile_image_url"),
             server = client.endpoint.root,
             role = user.string("role"),
+            timezone = user.string("timezone").ifBlank { "UTC" },
             permissions = user.obj("permissions"),
             bio = user.string("bio"),
             statusEmoji = user.string("status_emoji"),
@@ -387,7 +388,7 @@ class OpenWebUiBridge(
                 text = model.text, thoughts = model.thoughts,
                 images = attachments.first,
                 attachmentMeta = wireJson.encodeToString(attachments.second),
-                status = if (raw.obj("error").isNotEmpty()) MessageStatus.ERROR else MessageStatus.SUCCESS,
+                status = model.status,
                 modelName = raw.string("model").takeIf(String::isNotBlank)?.let { "$OPEN_WEB_UI_ID:$it" },
                 toolCallJson = wireJson.encodeToString(segments),
             )

@@ -105,7 +105,7 @@ class OwuConversationSync(private val context: Context, private val bridge: Open
     }
     fun requestModels(local: String, primary: String): List<String> {
         val selected = selectedModels(local)
-        return (if (selected.size <= 1) listOf(primary) else if (primary in selected) listOf(primary) + selected.filter { it != primary } else selected).distinct().also {
+        return (if (selected.isEmpty()) listOf(primary) else if (primary in selected) listOf(primary) + selected.filter { it != primary } else selected).distinct().also {
             check(it.size == 1 || multipleAllowed()) { "此账户不允许多个模型同时回答" }
             require(owuModelSelectionCompatible(it)) { context.getString(R.string.owu_agent_single_only) }
         }

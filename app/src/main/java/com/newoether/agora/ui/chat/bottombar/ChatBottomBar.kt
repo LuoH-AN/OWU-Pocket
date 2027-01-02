@@ -92,6 +92,10 @@ internal fun ChatBottomBar(
     isSwitching: Boolean = false,
     enabledModels: Set<String>,
     selectedModel: String,
+    selectedAnswerModels: List<String> = listOf(selectedModel),
+    multipleModelSelection: Boolean = false,
+    modelSelectionBusy: Boolean = false,
+    modelSelectionError: String? = null,
     modelAliases: Map<String, String> = emptyMap(),
     modelProviderNames: Map<String, Boolean> = emptyMap(),
     customProviders: List<CustomProviderConfig> = emptyList(),
@@ -355,6 +359,7 @@ internal fun ChatBottomBar(
                 )
                 val capabilityControlsEnabled = !lowContextModeEnabled
                 val displayText = when {
+                    multipleModelSelection && selectedAnswerModels.size > 1 -> "${modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames))} +${selectedAnswerModels.size - 1}"
                     isModelValid -> modelDisplayName(selectedModel, modelAliases, customProviders, modelProviderNameShown(selectedModel, modelProviderNames))
                     enabledModels.isNotEmpty() -> stringResource(R.string.select_model)
                     else -> stringResource(R.string.no_model_selected)
@@ -376,6 +381,13 @@ internal fun ChatBottomBar(
                         }
                     },
                 ) {
+                    if (multipleModelSelection) {
+                        Text(stringResource(R.string.owu_models_selection_hint), style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp))
+                        if (modelSelectionBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        modelSelectionError?.let { Text(it, color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 20.dp, vertical = 8.dp)) }
+                    }
                     if (enabledModels.isEmpty()) {
                         AgoraDropdownMenuItem(
                             text = { Text(stringResource(R.string.models_no_models)) },
@@ -414,12 +426,15 @@ internal fun ChatBottomBar(
                         sortedModels.forEach { model ->
                             ComposerModelMenuItem(
                                 displayText = modelDisplayName(model, modelAliases, customProviders, modelProviderNameShown(model, modelProviderNames)),
-                                selected = model == selectedModel,
+                                selected = if (multipleModelSelection) model in selectedAnswerModels else model == selectedModel,
+                                enabled = !modelSelectionBusy && (!multipleModelSelection || !isLoading),
                                 onClick = {
                                     haptics.selection()
                                     onModelSelect(model)
-                                    activeMenu = null
-                                    lastModelDismissTime = 0L
+                                    if (!multipleModelSelection) {
+                                        activeMenu = null
+                                        lastModelDismissTime = 0L
+                                    }
                                 }
                             )
                         }

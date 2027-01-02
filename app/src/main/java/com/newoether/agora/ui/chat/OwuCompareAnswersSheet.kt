@@ -33,6 +33,7 @@ import com.newoether.agora.viewmodel.ChatViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
 internal fun OwuCompareAnswersSheet(viewModel: ChatViewModel, owner: String, onDismiss: () -> Unit) {
@@ -114,13 +115,13 @@ internal fun OwuCompareAnswersSheet(viewModel: ChatViewModel, owner: String, onD
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                         Text(stringResource(R.string.owu_compare_question, questions.indexOfFirst { it === question } + 1, questions.size),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(plainOwuUserText(question?.string("content").orEmpty()), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(plainOwuUserText(contentText(question?.get("content"))), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Rounded.KeyboardArrowDown, null)
                 }
                 AgoraDropdownMenu(questionMenu, { questionMenu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     questions.forEachIndexed { index, candidate ->
-                        ComposerModelMenuItem("${index + 1}. ${plainOwuUserText(candidate.string("content"))}", candidate === question,
+                        ComposerModelMenuItem("${index + 1}. ${plainOwuUserText(contentText(candidate["content"]))}", candidate === question,
                             onClick = { questionId = candidate.string("id"); persist(question = questionId, first = null, second = null); questionMenu = false; haptics.selection() })
                     }
                 }
@@ -182,8 +183,11 @@ private fun OwuCompareAnswerPane(answer: JsonObject, answers: List<JsonObject>, 
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = smoothSheetBottomPadding())) {
+            owuErrorText(answer["error"]).takeIf(String::isNotBlank)?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
+            }
             MessageItem(message = message, onEdit = { _, _ -> }, segmentAppearanceRegistry = registry,
-                isStreaming = !answer.flag("done"), isLoading = !answer.flag("done"),
+                isStreaming = answer["done"] == JsonPrimitive(false), isLoading = answer["done"] == JsonPrimitive(false),
                 showActions = false, readOnlyActions = true, showBranchSelector = false)
         }
     }

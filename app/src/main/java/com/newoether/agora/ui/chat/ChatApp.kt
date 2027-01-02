@@ -120,6 +120,9 @@ fun ChatApp(
     val generationSnapshot by viewModel.generationSnapshot.collectAsState()
     val selectedConversationGenerationSnapshot by viewModel.selectedConversationGenerationSnapshot.collectAsState()
     val selectedModel by viewModel.currentActiveModel.collectAsState()
+    val answerModels by viewModel.selectedAnswerModels.collectAsState()
+    val modelSaves by viewModel.openWebUi.autosave.pending.collectAsState()
+    val modelErrors by viewModel.openWebUi.autosave.errors.collectAsState()
     val localToolIncapableModels by viewModel.settings.localToolIncapableModels.collectAsState()
     // A local model whose template dropped tools gets its composer tool switches greyed (#218).
     val selectedModelToolIncapable = remember(selectedModel, localToolIncapableModels) {
@@ -707,6 +710,10 @@ fun ChatApp(
                         isSwitching = isSwitching,
                         enabledModels = chatEnabledModels,
                         selectedModel = selectedModel,
+                        selectedAnswerModels = answerModels,
+                        multipleModelSelection = selectedModel.startsWith("${com.newoether.agora.data.OPEN_WEB_UI_ID}:"),
+                        modelSelectionBusy = viewModel.openWebUi.autosave.key(currentConversationId.takeUnless { isNewChatMode }, "models") in modelSaves,
+                        modelSelectionError = modelErrors[viewModel.openWebUi.autosave.key(currentConversationId.takeUnless { isNewChatMode }, "models")],
                         modelAliases = chatModelAliases,
                         modelProviderNames = modelProviderNames,
                         customProviders = customProviders,
@@ -744,7 +751,10 @@ fun ChatApp(
                         },
                         // The model row owns its selection tick. Repeating it here produced the
                         // previous double buzz for one physical tap.
-                        onModelSelect = { viewModel.setActiveModel(it) },
+                        onModelSelect = { model ->
+                            if (model.startsWith("${com.newoether.agora.data.OPEN_WEB_UI_ID}:")) viewModel.toggleAnswerModel(currentConversationId.takeUnless { isNewChatMode }, model)
+                            else viewModel.setActiveModel(model)
+                        },
                         onAllMediaClick = { urls, idx -> onMediaClick(urls, idx) },
                         onFileContentClick = { name, content -> viewModel.mediaPreview.showFile(name, content) },
                         modifier = Modifier,
