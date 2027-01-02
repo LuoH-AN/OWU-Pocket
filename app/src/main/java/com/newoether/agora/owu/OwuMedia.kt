@@ -26,6 +26,8 @@ data class OwuMediaCatalog(val images: List<OwuChoice>, val videos: List<OwuChoi
 class OwuMedia internal constructor(private val context: Context, private val bridge: OpenWebUiBridge) {
     private val mutableState = MutableStateFlow(OwuMediaState())
     val state = mutableState.asStateFlow()
+    private val mutableLastResult = MutableStateFlow<OwuMediaState?>(null)
+    val lastResult = mutableLastResult.asStateFlow()
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
     private val prefs = context.getSharedPreferences("owu-media-settings", Context.MODE_PRIVATE)
@@ -41,7 +43,7 @@ class OwuMedia internal constructor(private val context: Context, private val br
     fun savePreferences(kind: OwuMediaKind, data: JsonObject, expectedIdentity: String) {
         if (expectedIdentity.isNotBlank() && identity() == expectedIdentity) prefs.edit().putString(expectedIdentity + ":" + kind.name, data.toString()).apply()
     }
-    internal fun clearAccount() { requestSeq.incrementAndGet(); job?.cancel(); pending = null; mutableState.value = OwuMediaState(); mutableBusy.value = false }
+    internal fun clearAccount() { requestSeq.incrementAndGet(); job?.cancel(); pending = null; mutableState.value = OwuMediaState(); mutableLastResult.value = null; mutableBusy.value = false }
 
     suspend fun catalog(): OwuMediaCatalog {
         val client = checkNotNull(bridge.api) { "请先登录 OpenWebUI" }
@@ -60,11 +62,13 @@ class OwuMedia internal constructor(private val context: Context, private val br
     fun generate(owner: String, kind: OwuMediaKind, body: JsonObject, references: Map<String, List<String>>, expectedIdentity: String) {
         check(expectedIdentity.isNotBlank() && expectedIdentity == identity()) { "OpenWebUI 账户已切换，请重新打开生成页面" }
         check(!busy.value) { "请等待当前媒体请求完成" }
+        check(pending == null || mutableState.value.phase == OwuMediaPhase.SUCCEEDED) { "请先重试保存已有生成结果，再开始下一次生成" }
         bridge.requireAccountIdle(); bridge.requireChatAccount(owner)
         check(bridge.remoteChat(owner) != null) { "请先在此聊天发送一条消息" }
         val client = checkNotNull(bridge.api) { "请先登录 OpenWebUI" }
         val identity = identity()
         val request = requestSeq.incrementAndGet()
+        mutableState.value.takeIf { it.files.isNotEmpty() }?.let { mutableLastResult.value = it }
         pending = null; mutableBusy.value = true
         mutableState.value = OwuMediaState(identity, owner, OwuMediaPhase.GENERATING, kind, startedAt = System.currentTimeMillis())
         job = bridge.scope.launch {
@@ -98,7 +102,7 @@ class OwuMedia internal constructor(private val context: Context, private val br
                 if (requestSeq.get() == request) mutableState.value = mutableState.value.copy(
                     phase = if (failure is java.io.InterruptedIOException) OwuMediaPhase.TIMED_OUT else OwuMediaPhase.FAILED,
                     error = (failure.message ?: "媒体请求失败") + if (failure is java.io.InterruptedIOException && pending == null) "；供应商任务可能仍在运行，当前接口无法查询其状态" else "")
-            } finally { if (requestSeq.get() == request) mutableBusy.value = false }
+            } finally { if (requestSeq.get() == request) { mutableState.value.takeIf { it.files.isNotEmpty() }?.let { mutableLastResult.value = it }; mutableBusy.value = false } }
         }
     }
     private suspend fun savePending() {

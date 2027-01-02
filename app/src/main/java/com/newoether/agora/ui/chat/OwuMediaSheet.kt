@@ -43,6 +43,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
     val account by viewModel.openWebUi.account.collectAsState()
     val accountIdentity = account?.let { it.server + "|" + it.id }.orEmpty()
     val state by media.state.collectAsState()
+    val lastResult by media.lastResult.collectAsState()
     val busy by media.busy.collectAsState()
     val context = LocalContext.current
     var kind by remember(account?.id, account?.server) { mutableStateOf(OwuMediaKind.IMAGE) }
@@ -132,8 +133,17 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
         }
         val summary = listOf(fields.string("size"), if (kind == OwuMediaKind.VIDEO) fields.string("seconds").takeIf(String::isNotBlank)?.let { "$it 秒" }.orEmpty() else fields.string("n").takeIf(String::isNotBlank)?.let { "$it 张" }.orEmpty()).filter(String::isNotBlank)
         if (summary.isNotEmpty()) Text(summary.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = ::generate, enabled = allowed && selected != null && !busy && owner != null && viewModel.openWebUi.remoteChat(owner) != null && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Button(onClick = ::generate, enabled = allowed && selected != null && !busy && (state.files.isEmpty() || state.phase == OwuMediaPhase.SUCCEEDED) && owner != null && viewModel.openWebUi.remoteChat(owner) != null && prompt.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(kind.label())
+        }
+    }
+    lastResult?.takeIf { it.identity == media.identity() && it.startedAt != state.startedAt && it.files.isNotEmpty() }?.let { previous ->
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("已有生成结果", style = MaterialTheme.typography.titleMedium)
+                Text("${previous.kind.label()} · ${previous.files.size} 个文件", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = { preview = previous.files }, modifier = Modifier.fillMaxWidth()) { Text("查看已有结果") }
+            }
         }
     }
     var elapsed by remember(state.startedAt) { mutableLongStateOf(0) }
