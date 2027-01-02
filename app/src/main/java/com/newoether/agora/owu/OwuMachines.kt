@@ -6,6 +6,7 @@ import okhttp3.MultipartBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import okio.source
 
 internal fun owuSegment(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 internal fun OwuApi.query(route: String, vararg values: Pair<String, String>): String = endpoint.url(route).toHttpUrl()
@@ -38,7 +39,7 @@ internal class OwuMachineTarget(val bridge: OpenWebUiBridge, val api: OwuApi, va
             object : okhttp3.RequestBody() {
                 override fun contentType() = mime.toMediaType()
                 override fun contentLength() = file.length()
-                override fun writeTo(sink: okio.BufferedSink) { file.inputStream().use { sink.writeAll(okio.source(it)) } }
+                override fun writeTo(sink: okio.BufferedSink) { file.inputStream().use { sink.writeAll(it.source()) } }
             }).build()
         api.transfer(api.query(route("files/upload"), "directory" to directory), body) { response ->
             val text = response.body.string(); val result = runCatching { wireJson.parseToJsonElement(text) }.getOrNull()

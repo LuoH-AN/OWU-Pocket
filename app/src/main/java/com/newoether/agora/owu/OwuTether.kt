@@ -27,6 +27,8 @@ internal class OwuTether(private val bridge: OpenWebUiBridge, private val api: O
     private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(300, TimeUnit.SECONDS).retryOnConnectionFailure(false)
         .followRedirects(false).followSslRedirects(false).build()
     private val streams = ConcurrentHashMap<String, Relay>()
+    private val completed = ConcurrentHashMap.newKeySet<String>()
+    private val completedOrder = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private var socket: WebSocket? = null
     private var open = false
     private val window = 256 * 1024
@@ -52,6 +54,7 @@ internal class OwuTether(private val bridge: OpenWebUiBridge, private val api: O
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 try { require(bridge.api === api && open) { "账户连接已切换" }
                     val packet = decode(bytes.toByteArray()); val id = packet.header.string("stream")
+                    if (id in completed || !streams.containsKey(id) && packet.header.string("type") in setOf("cancel", "close", "window")) return
                     val relay = streams[id] ?: run {
                         require(packet.header.string("type") in setOf("http-open", "ws-open") && packet.header.string("service") == "native_terminal") { "不支持的 Tether 服务" }
                         require(streams.size < 4) { "Tether 并发连接已满" }
@@ -121,7 +124,7 @@ internal class OwuTether(private val bridge: OpenWebUiBridge, private val api: O
             finally { stop() }
         } }
         fun fail(message: String) { scope.launch { runCatching { send("error", fields = mapOf("message" to message.j())) }; stop() } }
-        fun stop() { if (stopped) return; stopped = true; incoming.close(); output.close(); call?.cancel(); localSocket?.cancel(); upload?.delete(); streams.remove(id); job?.cancel() }
+        fun stop() { if (stopped) return; stopped = true; incoming.close(); output.close(); call?.cancel(); localSocket?.cancel(); upload?.delete(); streams.remove(id); completed.add(id); completedOrder.add(id); while (completedOrder.size > 1024) completedOrder.poll()?.let(completed::remove); job?.cancel() }
         private suspend fun send(type: String, bytes: ByteArray = byteArrayOf(), fields: Map<String, JsonElement> = emptyMap()) {
             require(bytes.size <= 65536)
             while (true) { withTimeout(300000) { credit.first { it >= bytes.size } }; val sent = lock.withLock {
@@ -149,6 +152,7 @@ internal class OwuTether(private val bridge: OpenWebUiBridge, private val api: O
             val body = if (method in setOf("GET", "HEAD")) null else upload!!.asRequestBody(header.obj("headers").entries.firstOrNull { it.key.equals("content-type", true) }?.value?.jsonPrimitive?.content?.toMediaTypeOrNull())
             val request = localRequest(header, false).method(method, body).build()
             val localCall = http.newCall(request); call = localCall
+            
             try { localCall.execute().use { response ->
                 val headers = buildJsonObject { response.headers.forEach { (name, value) -> if (name.lowercase() !in setOf("set-cookie", "connection", "transfer-encoding")) put(name, value) } }
                 send("http-response", fields = mapOf("status" to JsonPrimitive(response.code), "headers" to headers))

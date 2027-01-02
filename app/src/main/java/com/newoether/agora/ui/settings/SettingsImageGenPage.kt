@@ -269,9 +269,7 @@ fun SettingsImageGenPage(viewModel: ChatViewModel, onBack: () -> Unit) {
     }
     CollapsingSettingsScaffold(title = stringResource(R.string.owu_generated_media), onBack = onBack) {
         SettingsGroupColumn {
-            SettingsGroup(title = "", items = listOf({
-                OwuValueRow(stringResource(R.string.owu_native_image_settings), "") { nativeSettings = true }
-            }))
+            TextButton(onClick = { nativeSettings = true }) { Text(stringResource(R.string.owu_native_image_settings)) }
             com.newoether.agora.ui.chat.OwuMediaForm(viewModel, owner.takeUnless { newChat })
         }
     }

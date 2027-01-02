@@ -28,6 +28,7 @@ internal fun SettingsMachinesPage(viewModel: ChatViewModel, onBack: () -> Unit) 
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun OwuMachinesHome(viewModel: ChatViewModel, api: OwuApi, adminAllowed: Boolean) {
     val admin = remember(api) { OwuMachineAdmin(viewModel.openWebUi, api) }
     val machines by viewModel.openWebUi.machines.collectAsState()
@@ -39,6 +40,16 @@ private fun OwuMachinesHome(viewModel: ChatViewModel, api: OwuApi, adminAllowed:
     var selected by remember { mutableStateOf<JsonObject?>(null) }
     var adding by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var progress by remember { mutableStateOf<Map<String, JsonObject>>(emptyMap()) }
+    LaunchedEffect(api) { viewModel.openWebUi.socket.events.collect { envelope ->
+        if (viewModel.openWebUi.api !== api) return@collect
+        val event = envelope.obj("data")
+        if (event.string("type") in setOf("machines:progress", "runtimes:progress")) {
+            progress = progress + (event.string("id") to event)
+            if (event.string("step") in setOf("ready", "error")) reload++
+        }
+        if (event.string("type") in setOf("machines:changed", "client:reconnected")) reload++
+    } }
     LaunchedEffect(reload, section) {
         error = null; loading = true
         try {
@@ -60,6 +71,9 @@ private fun OwuMachinesHome(viewModel: ChatViewModel, api: OwuApi, adminAllowed:
     }
     error?.let { OwuStatusCard(it, true) { reload++ } }
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    progress.values.filter { event -> if (section == 0) event.string("type") == "machines:progress" else if (section == 1) event.string("type") == "runtimes:progress" else false }.forEach { event ->
+        OwuStatusCard(listOf(event.string("id"), event.string("step"), event.string("message"), event.string("output")).filter(String::isNotBlank).joinToString("\n"), event.string("step") == "error")
+    }
     when (section) {
         0 -> {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

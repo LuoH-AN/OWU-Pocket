@@ -38,7 +38,8 @@ internal fun OwuMachineAction(title: String, initial: Map<String, String>, label
             error?.let { OwuStatusCard(it, true) }
             result?.let { OwuStatusCard(it) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(enabled = !busy, onClick = { busy = true; error = null; result = null
+            if (result != null) OutlinedButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text("完成") }
+            else Button(enabled = !busy, onClick = { busy = true; error = null; result = null
                 scope.launch { try { result = submit(fields); if (result == null) dismiss() }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { error = failure.message ?: "操作失败" }

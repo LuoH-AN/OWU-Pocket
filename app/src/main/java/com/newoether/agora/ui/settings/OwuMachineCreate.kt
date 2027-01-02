@@ -36,7 +36,7 @@ internal fun OwuMachineCreate(admin: OwuMachineAdmin, local: Boolean, runtime: B
     }
     SmoothBottomSheet(onDismissRequest = { if (!busy) dismiss() }, contentAtTop = { scroll.value == 0 }, header = { OwuSheetHeader(if (runtime) "安装运行时" else if (local) "添加服务端本地机器" else "添加 SSH 机器", dismiss, !busy) }, content = {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (local) OwuStatusCard("安装位置是 OpenWebUI 所在计算机。手机内独立 OpenWebUI 与迁移项目仍暂停。")
+            if (local) OwuStatusCard("安装在 OpenWebUI 所在计算机；本地机器功能为实验性功能。")
             val keys = when (stage) { 0 -> listOf("host", "port", "username"); 1 -> listOf("password", "private_key", "passphrase"); else -> if (runtime) listOf("name") else listOf("name", "version", "start_dir", "flags") }
             val labels = mapOf("host" to "SSH 主机", "port" to "SSH 端口", "username" to "SSH 用户名", "password" to "一次性登录密码", "private_key" to "已有私钥（可选）", "passphrase" to "私钥口令（可选）", "name" to "名称", "version" to "Open Terminal 版本", "start_dir" to "初始目录（可选）", "flags" to "启动参数（可选）")
             keys.forEach { key -> OutlinedTextField(fields[key].orEmpty(), { value -> fields = LinkedHashMap(fields + (key to value)) }, label = { Text(labels[key].orEmpty()) },

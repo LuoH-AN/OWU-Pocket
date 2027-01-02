@@ -59,15 +59,27 @@ private fun OwuRuntimeModels(admin: OwuMachineAdmin, id: String, dismiss: () -> 
     var repos by remember { mutableStateOf<List<JsonObject>?>(null) }
     var variants by remember { mutableStateOf<List<JsonObject>?>(null) }
     var repo by remember { mutableStateOf("") }
+    var pull by remember { mutableStateOf<JsonObject?>(null) }
+    LaunchedEffect(admin.api, id) { admin.bridge.socket.events.collect { envelope ->
+        if (admin.bridge.api !== admin.api) return@collect
+        val event = envelope.obj("data")
+        if (event.string("type") == "runtimes:pull" && event.string("id") == id) { pull = event; if (event.string("step") in setOf("done", "error")) reload++ }
+    } }
     LaunchedEffect(reload) { error = null; try { data = admin.request(route) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message } }
     val scroll = rememberScrollState()
     SmoothBottomSheet(onDismissRequest = dismiss, contentAtTop = { scroll.value == 0 }, header = { OwuSheetHeader("运行时模型", dismiss) }, content = {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Button({ action = "search" }) { Text("下载模型") }; OutlinedButton({ reload++ }) { Text("刷新") }; TextButton({ action = "cancel" }) { Text("停止下载") } }
             error?.let { OwuStatusCard(it, true) { reload++ } }
+            pull?.let { event ->
+                val bytes = (event["bytes"] as? JsonPrimitive)?.longOrNull
+                val total = (event["total"] as? JsonPrimitive)?.longOrNull
+                val label = when (event.string("step")) { "done" -> "服务端已完成模型下载"; "error" -> "模型下载失败"; "progress" -> "已下载 ${bytes ?: 0} / ${total ?: 0} 字节"; else -> event.string("step") }
+                OwuStatusCard(label + event.string("message").takeIf(String::isNotBlank)?.let { "\n$it" }.orEmpty(), event.string("step") == "error")
+            }
             val rows = (data as? JsonArray) ?: (data as? JsonObject)?.array("models")
             if (rows?.isEmpty() == true) OwuStatusCard("暂无已安装模型")
-            rows.orEmpty().mapNotNull { it as? JsonObject }.forEach { row -> OwuValueRow(row.string("name").ifBlank { row.string("stem") }, machineStatus(row)) { selected = row; action = "model" } }
+            rows.orEmpty().mapNotNull { it as? JsonObject }.forEach { row -> OwuValueRow(row.string("name").ifBlank { row.string("stem") }, listOf(machineStatus(row), row["size"]?.let { "$it 字节" }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")) { selected = row; action = "model" } }
             (data as? JsonObject)?.let { obj -> obj.filterKeys { it != "models" }.takeIf { it.isNotEmpty() }?.let { OwuStatusCard(JsonObject(it).toString()) } }
         }
     })
@@ -78,7 +90,7 @@ private fun OwuRuntimeModels(admin: OwuMachineAdmin, id: String, dismiss: () -> 
         }, dismiss = { if (action == "search") action = null })
         "repos" -> OwuChoiceSheet("模型仓库", repos.orEmpty().map { it.string("repo").ifBlank { it.string("id") } to it.string("repo").ifBlank { it.string("id") } }, emptySet(), onSelect = { repo = it; action = "variants" }, dismiss = { if (action == "repos") action = null })
         "variants" -> {
-            LaunchedEffect(repo) { try { variants = (admin.request(admin.api.query("api/v1/runtimes/huggingface", "repo" to repo)) as JsonArray).map { it.jsonObject } } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message; action = null } }
+            LaunchedEffect(repo) { variants = null; try { variants = (admin.request(admin.api.query("api/v1/runtimes/huggingface", "repo" to repo)) as JsonArray).map { it.jsonObject } } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message; action = null } }
             OwuChoiceSheet("GGUF 版本", variants.orEmpty().map { it.string("stem") to listOf(it.string("stem"), it["size"]?.let { size -> "$size 字节" }.orEmpty()).joinToString(" · ") }, emptySet(), onSelect = { selected = jsonObject("stem" to it.j()); action = "pull" }, dismiss = { if (action == "variants") action = null })
         }
         "model" -> OwuChoiceSheet("已安装模型", listOf("info" to "查看文件信息", "remove" to "删除模型"), emptySet(), onSelect = { action = it }, dismiss = { if (action == "model") action = null })

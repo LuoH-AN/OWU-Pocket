@@ -53,6 +53,7 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf<String?>(null) }
+    var preview by remember(account?.server, account?.id) { mutableStateOf<List<JsonObject>?>(null) }
     var fileField by remember { mutableStateOf("image") }
     var pickerTicket by remember { mutableStateOf("") }
     val currentTicket = "$accountIdentity|$owner|${kind.name}"
@@ -152,10 +153,12 @@ internal fun OwuMediaForm(viewModel: ChatViewModel, owner: String?) {
         if (state.owner != owner) Text("结果保存到发起生成时的聊天", style = MaterialTheme.typography.bodyMedium)
         Text(if (busy) "当前任务" else "最近结果", style = MaterialTheme.typography.titleMedium)
         OwuStatusCard(title + state.error?.let { "\n$it" }.orEmpty(), state.phase in setOf(OwuMediaPhase.FAILED, OwuMediaPhase.TIMED_OUT))
+        if (!busy && state.files.isNotEmpty()) OutlinedButton(onClick = { preview = state.files }, modifier = Modifier.fillMaxWidth()) { Text("查看 ${state.files.size} 个生成结果") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.phase == OwuMediaPhase.GENERATING) TextButton(onClick = media::cancelWait) { Text("停止本机等待") }
         if (!busy && state.files.isNotEmpty() && state.phase != OwuMediaPhase.SUCCEEDED) TextButton(onClick = { runCatching { media.retrySave() }.onFailure { error = it.message } }) { Text("重试保存已有结果") }
     }
+    preview?.let { OwuMediaResultPreview(viewModel, it) { preview = null } }
     if (choosing in setOf("options", "references")) {
         val page = choosing
         val optionScroll = rememberScrollState()
