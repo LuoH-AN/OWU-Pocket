@@ -18,7 +18,7 @@
     <string name="openai_search">Wyszukiwanie OpenAI</string>
     <string name="thinking">Myślenie</string>
     <string name="web_search">Wyszukiwanie w internecie</string>
-    <string name="ask_agora">Zapytaj Agorę o cokolwiek...</string>
+    <string name="ask_agora">Zapytaj OpenWebUI o cokolwiek...</string>
     <string name="send">Wyślij</string>
 
     <!-- Tool Display -->

@@ -43,7 +43,7 @@
     <string name="local_model_idle_retention_desc">本地模型空闲后在卸载前继续驻留内存的时长</string>
     <string name="local_model_idle_retention_immediate">立即</string>
     <string name="local_model_idle_retention_minutes">%1$d 分钟</string>
-    <string name="local_mmproj_path">视觉投影器 路径（可选）</string>
+    <string name="local_mmproj_path">视觉投影器路径（可选）</string>
     <string name="local_mmproj_path_hint">为视觉模型选择 mmproj .gguf 文件</string>
     <string name="local_mmproj_path_label">视觉投影器 (.mmproj)</string>
 
@@ -61,7 +61,7 @@
     <string name="file_unknown_type">未知文件类型</string>
     <string name="file_unsupported_type">不支持的文件类型: %1$s</string>
     <string name="file_too_large">文件过大（最大 100 MiB）</string>
-    <string name="file_sandbox_required">请安装并开启 本地沙箱 后重试。</string>
+    <string name="file_sandbox_required">请安装并开启本地沙箱后重试。</string>
     <string name="attachment_copy_failed_image">图片加载失败</string>
     <string name="attachment_copy_failed_file">文件加载失败</string>
     <string name="pdf_render_failed">PDF 渲染失败</string>
@@ -197,7 +197,7 @@
     <string name="no_messages_to_cache">没有需要缓存的消息。</string>
     <string name="all_messages_already_cached">所有 %1$d 条消息均已缓存。</string>
     <string name="no_api_key_configured">未配置 API 密钥。</string>
-    <string name="no_api_key_for_provider">未配置 %s 的凭证，请在设置中添加 API 密钥或 基础 URL。</string>
+    <string name="no_api_key_for_provider">未配置 %s 的凭证，请在设置中添加 API 密钥或基础 URL。</string>
     <string name="local_model_not_found">本地模型文件不存在，请重新导入模型。</string>
     <string name="local_context_exceeded">这段对话需要 %1$d 个提示词元，但本地模型上下文只有 %2$d 个词元。请减少上下文窗口，或调高模型上下文大小。</string>
     <string name="all_messages_cached">已缓存全部 %1$d 条消息。</string>

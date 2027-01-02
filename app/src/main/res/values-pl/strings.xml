@@ -16,7 +16,7 @@
     <string name="video_playback_failed">Nie można odtworzyć tego wideo. Plik może nie istnieć lub być uszkodzony.</string>
     <string name="audio_playback_failed">Nie można odtworzyć tego nagrania audio. Plik może nie istnieć lub być uszkodzony.</string>
     <string name="total_tokens">Łącznie tokenów: %1$d</string>
-    <string name="welcome_to_agora">Witamy w Agorze.</string>
+    <string name="welcome_to_agora">Witamy w OpenWebUI.</string>
     <string name="database_incompatible">Niezgodna baza danych</string>
     <string name="database_incompatible_desc">Baza danych jest niezgodna z tą wersją Agory. Wyczyść bazę danych i uruchom ponownie aplikację.</string>
     <string name="quit">Wyjdź</string>
@@ -396,7 +396,7 @@
     <string name="context_part_free">Wolne</string>
     <string name="context_part_reserved">Zarezerwowane</string>
     <string name="context_part_used">Użyte</string>
-    <string name="ask_agora_action">Zapytaj Agorę</string>
+    <string name="ask_agora_action">Zapytaj OpenWebUI</string>
     <string name="context_compact_streaming">Kompaktowanie kontekstu…</string>
     <string name="context_compact_error">Błąd kompaktowania</string>
     <string name="context_compact_stopped">Kompaktowanie zatrzymane</string>
