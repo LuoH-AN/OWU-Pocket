@@ -13,3 +13,12 @@
 保留第一至第七阶段、Agora 系统/本地/云端 STT/TTS、账户隔离、普通模型多选 / Agent 单选、回答比较、HTML 预览、临时聊天、原媒体查看器与保存链路。本版未实施 Realtime WebSocket 语音桥。
 
 按用户约束，不运行测试、模拟器、额外验证工作流或子代理；只执行必要签名 ARM64 Release 编译与 Nightly 交付，`skip_tests=true`、`verify_only=false`。发布完成后补充构建与 APK 记录。不宣称设备体验验收。
+
+## 发布
+
+- 主体实现：`748683e89`；最终构建提交：`764edd38da109c62bfea407328c92954a2495cea`。
+- [Release 构建 53272529928](https://github.com/LuoH-AN/OWU-Pocket/actions/runs/53272529928) 为 success；永久签名密钥恢复、ARM64 APK 编译与 Nightly 发布成功。测试、验证构建和测试报告均为 skipped。
+- Nightly：[`nightly-20270102-53272529928-1`](https://github.com/LuoH-AN/OWU-Pocket/releases/tag/nightly-20270102-53272529928-1)，递增版本 `20270102.83.1`，版本号 `1083`。
+- [永久签名 ARM64 APK](https://github.com/LuoH-AN/OWU-Pocket/releases/download/nightly-20270102-53272529928-1/Open-Web-UI-nightly-20270102-53272529928-1-arm64-v8a.apk)，GitHub 资产为 uploaded，大小 71,138,636 字节；发布目标与最终构建提交一致。
+
+只推送 owu。原未提交路线图、未跟踪规划/交接文件与 `pre-upstream-20270101 local OWU planning docs` stash 保留。未运行测试、模拟器或额外验证工作流，未进行设备体验验收；暂停的手机内独立 OpenWebUI 与完整迁移项目继续暂停。
