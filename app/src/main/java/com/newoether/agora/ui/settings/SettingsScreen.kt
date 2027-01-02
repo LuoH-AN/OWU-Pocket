@@ -300,6 +300,7 @@ internal val baseSettingsGroups = listOf(
         SettingsCategory("sync", R.string.peer_title, R.string.peer_desc, SyncDesktopIcon),
     )),
     SettingsGroupData(titleRes = R.string.settings_group_memory_data, items = listOf(
+        SettingsCategory("collaboration", R.string.owu_collaboration, null, Icons.Rounded.Groups),
         SettingsCategory("knowledge", R.string.owu_knowledge, R.string.owu_knowledge_scope_desc, Icons.Rounded.MenuBook),
         SettingsCategory("memory", R.string.settings_memory, R.string.settings_memory_desc, Icons.Rounded.Bookmarks),
         SettingsCategory("skills", R.string.settings_skills, R.string.settings_skills_desc, Icons.Rounded.AutoAwesome),

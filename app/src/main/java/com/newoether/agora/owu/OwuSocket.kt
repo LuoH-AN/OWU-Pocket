@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.*
 import org.json.JSONObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -19,6 +20,8 @@ class OwuSocket {
     val connected = MutableStateFlow(false)
     val events = MutableSharedFlow<JsonObject>(extraBufferCapacity = 256)
     val interactions = MutableSharedFlow<OwuInteraction>(extraBufferCapacity = 16)
+    internal val collaborationEvents = MutableSharedFlow<JsonObject>(extraBufferCapacity = 256)
+    internal val documents = MutableSharedFlow<JsonObject>(extraBufferCapacity = 128)
     private var socket: Socket? = null
     private var activeChat: String? = null
 
@@ -48,6 +51,17 @@ class OwuSocket {
             connected.value = false
             OwuDiagnostics.record("SOCKET ERROR", args.joinToString(), listOf(session.token))
         }
+        created.on("events:channel") { args ->
+            args.firstOrNull()?.let { runCatching { wireJson.parseToJsonElement(it.toString()).jsonObject }
+                .getOrNull()?.let(collaborationEvents::tryEmit) }
+        }
+        listOf("ydoc:document:state", "ydoc:document:update", "error").forEach { name ->
+            created.on(name) { args -> args.firstOrNull()?.let { raw ->
+                runCatching { wireJson.parseToJsonElement(raw.toString()).jsonObject }.getOrNull()?.let { value ->
+                    documents.tryEmit(JsonObject(value + ("event" to name.j())))
+                }
+            } }
+        }
         created.on("events") { args ->
             args.firstOrNull()?.let { item ->
                 runCatching { wireJson.parseToJsonElement(item.toString()).jsonObject }
@@ -65,7 +79,7 @@ class OwuSocket {
                             ack.call(value)
                         })
                     } else if (ack != null) ack.call(JSONObject().put("error", "This interaction requires the OWU web client"))
-                    else events.tryEmit(envelope)
+                    else { events.tryEmit(envelope); collaborationEvents.tryEmit(envelope) }
                 }
             }
         }
@@ -73,6 +87,21 @@ class OwuSocket {
     }
 
     suspend fun sessionId(): String? = withTimeoutOrNull(7000) { connected.first { it }; socket?.id() }
+    internal fun emit(name: String, data: JsonObject) { socket?.emit(name, JSONObject(data.toString())) }
+    internal suspend fun request(name: String, data: JsonObject): JsonElement {
+        val connection = checkNotNull(socket) { "实时连接不可用，请重试" }
+        check(connected.value) { "实时连接已断开，请等待重连" }
+        return checkNotNull(withTimeoutOrNull(15000) {
+            suspendCancellableCoroutine<JsonElement> { continuation ->
+                connection.emit(name, JSONObject(data.toString()), Ack { args ->
+                    if (continuation.isActive) continuation.resumeWith(runCatching {
+                        check(connection === socket && connected.value) { "实时连接已切换" }
+                        wireJson.parseToJsonElement(args.firstOrNull()?.toString() ?: "null")
+                    })
+                })
+            }
+        }) { "服务端未确认保存，结果未知；请重新读取后再操作" }
+    }
     fun join(chatId: String) {
         if (activeChat != null && activeChat != chatId) emitRoom(activeChat!!, "leave")
         activeChat = chatId

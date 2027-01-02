@@ -39,7 +39,7 @@ internal fun OwuAccessEditor(grants: JsonArray, enabled: Boolean, onChange: (Jso
                 } }))
                 val entries: List<@Composable () -> Unit> = buildList {
                     people.forEach { grant -> add {
-                    SettingsItem(headlineContent = { Text(stringResource(if (grant.string("principal_type") == "group") R.string.owu_group else R.string.owu_ui_user)) },
+                    SettingsItem(headlineContent = { Text(if (grant.string("principal_type") == "team") "团队" else stringResource(if (grant.string("principal_type") == "group") R.string.owu_group else R.string.owu_ui_user)) },
                         supportingContent = { Text(grant.string("principal_id"), maxLines = 2) }, trailingContent = {
                             Row {
                                 Switch(grant.string("permission") == "write", enabled = enabled, onCheckedChange = { write ->
@@ -58,19 +58,20 @@ internal fun OwuAccessEditor(grants: JsonArray, enabled: Boolean, onChange: (Jso
     }
     if (adding) {
         var principal by remember { mutableStateOf("") }
-        var group by remember { mutableStateOf(false) }
+        var principalType by remember { mutableStateOf("user") }
         var write by remember { mutableStateOf(false) }
         AlertDialog(onDismissRequest = { adding = false }, title = { Text(stringResource(R.string.owu_ui_add_grant)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!group, { group = false }, label = { Text(stringResource(R.string.owu_ui_user)) })
-                    FilterChip(group, { group = true }, label = { Text(stringResource(R.string.owu_group)) })
+                    FilterChip(principalType == "user", { principalType = "user" }, label = { Text(stringResource(R.string.owu_ui_user)) })
+                    FilterChip(principalType == "group", { principalType = "group" }, label = { Text(stringResource(R.string.owu_group)) })
+                    FilterChip(principalType == "team", { principalType = "team" }, label = { Text("团队") })
                 }
-                OutlinedTextField(principal, { principal = it }, singleLine = true, label = { Text(stringResource(if (group) R.string.owu_group_id else R.string.owu_user_id)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(principal, { principal = it }, singleLine = true, label = { Text(if (principalType == "team") "团队 ID" else stringResource(if (principalType == "group") R.string.owu_group_id else R.string.owu_user_id)) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                 OwuToggleRow(stringResource(R.string.owu_can_edit), write) { write = it }
             }
         }, confirmButton = { TextButton(enabled = enabled && principal.trim().isNotBlank() && principal.trim() != "*", onClick = {
-            val type = if (group) "group" else "user"
+            val type = principalType
             val id = principal.trim()
             val previous = people.firstOrNull { it.string("principal_type") == type && it.string("principal_id") == id }
             val grant = JsonObject(previous.orEmpty() + mapOf("principal_type" to type.j(), "principal_id" to id.j(), "permission" to (if (write) "write" else "read").j()))

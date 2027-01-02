@@ -272,6 +272,16 @@ class OpenWebUiBridge(
     }
     internal fun bindChat(local: String, remote: String) { requireChatAccount(local); chatIds[local] = remote; projectionOwners[local] = identity; saveIndex() }
     internal fun remoteChat(local: String): String? = chatIds[local]
+    internal suspend fun openWorkspaceChat(client: OwuApi, remote: String): String {
+        check(api === client) { "OpenWebUI 连接已切换" }
+        val chat = client.chat(remote)
+        check(api === client) { "OpenWebUI 连接已切换" }
+        val local = localChat(remote)
+        project(local, chat)
+        check(api === client) { "OpenWebUI 连接已切换" }
+        rememberChat(local, chat)
+        return local
+    }
     internal fun bindMessage(chat: String, local: String, remote: String) { messageIds["$chat|$local"] = remote; saveIndex() }
     internal fun remoteMessage(chat: String, local: String): String = messageIds["$chat|$local"] ?: local
     private fun localChat(remote: String): String = chatIds.entries.firstOrNull { it.value == remote }?.key

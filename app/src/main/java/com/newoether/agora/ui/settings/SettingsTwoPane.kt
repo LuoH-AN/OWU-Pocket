@@ -372,6 +372,7 @@ internal fun SettingsDestination(
         "phoneuse" -> SettingsPhoneUsePage(viewModel, onBack)
         "shell" -> SettingsShellPage(viewModel, onBack)
         "machines" -> SettingsMachinesPage(viewModel, onBack)
+        "collaboration" -> OwuCollaborationPage(viewModel, onBack)
         "interaction" -> SettingsInteractionPage(viewModel, onBack)
         "todo" -> SettingsTodoPage(viewModel, onBack)
         "subagents" -> SettingsSubagentPage(viewModel, onBack)

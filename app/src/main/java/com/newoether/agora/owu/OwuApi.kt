@@ -65,8 +65,8 @@ class OwuApi(val endpoint: OwuEndpoint, val token: String, private val client: O
     private suspend fun jsonOnce(path: String, body: JsonElement? = null, method: String = if (body == null) "GET" else "POST"): JsonElement = withContext(Dispatchers.IO) {
         val id = OwuDiagnostics.requestId()
         val started = System.nanoTime()
-        val secrets = listOf(token) + listOf("password", "new_password", "private_key", "passphrase", "key").mapNotNull { (body as? JsonObject)?.string(it)?.takeIf(String::isNotBlank) }
-        val confidential = path.startsWith("api/v1/auths") || path.startsWith("api/v1/users/user") || "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path || path.startsWith("api/v1/machines") || path.startsWith("api/v1/configs/machines") || path.startsWith("api/v1/runtimes")
+        val secrets = listOf(token) + listOf("password", "new_password", "private_key", "passphrase", "key", "api_key").mapNotNull { (body as? JsonObject)?.string(it)?.takeIf(String::isNotBlank) }
+        val confidential = listOf("channels", "teams", "notes", "canvases", "artifacts", "apps").any { path.startsWith("api/v1/$it") } || path.startsWith("api/v1/auths") || path.startsWith("api/v1/users/user") || "/valves" in path || path.startsWith("api/v1/configs/connectors") || "/mcp/app/rpc" in path || path.startsWith("api/v1/machines") || path.startsWith("api/v1/configs/machines") || path.startsWith("api/v1/runtimes")
         OwuDiagnostics.record("REQUEST $id", "$method ${endpoint.url(path)}\n${if (confidential) "[private parameters]" else body ?: ""}", secrets)
         try {
             client.newCall(request(path, body, method)).execute().use { response ->
